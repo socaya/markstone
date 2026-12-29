@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Markstone App</string>
+    <string name="brand_short">Markstone</string>
+    <string name="brand_descriptor">Land mapping &amp; measurement</string>
+</resources>
