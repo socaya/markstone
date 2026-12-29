@@ -16,7 +16,7 @@ data class Position(val lat: Double, val lon: Double) {
 data class Sample(val p: Position, val radius: Double, val time: Long, val tick: Long,
                   val altitude: Double?, val mock: Boolean)
 
-enum class Method { GPS, MAP, MANUAL }
+enum class Method { GPS, MAP, MANUAL, IMPORT }
 data class Vertex(val p: Position, val method: Method, val samples: List<Sample> = emptyList())
 data class Ring(val hole: Boolean = false, val points: List<Vertex> = emptyList())
 data class Parcel(
@@ -38,7 +38,7 @@ data class Parcel(
     })
 }
 
-data class Metrics(val area: Double, val perimeter: Double, val outer: Double)
+data class Metrics(val area: Double, val perimeter: Double, val outer: Double, val gross: Double = area)
 data class Review(val error: String? = null, val totals: Metrics? = null)
 
 object Survey {
@@ -60,6 +60,7 @@ object Survey {
         val problem = IsValidOp(factory.createMultiPolygon(polygons.toTypedArray())).validationError
         if (problem != null) return Review("Check boundary · ${problem.message}")
         var net = 0.0
+        var gross = 0.0
         var all = 0.0
         var outer = 0.0
         for (r in parcel.rings) {
@@ -68,9 +69,9 @@ object Survey {
             val result = acc.Compute(false, true)
             net += abs(result.area) * if (r.hole) -1 else 1
             all += result.perimeter
-            if (!r.hole) outer += result.perimeter
+            if (!r.hole) { outer += result.perimeter; gross += abs(result.area) }
         }
-        return if (net.isFinite() && net > 0) Review(totals = Metrics(net, all, outer))
+        return if (net.isFinite() && net > 0) Review(totals = Metrics(net, all, outer, gross))
                else Review("Check area and coordinates")
     }
 }

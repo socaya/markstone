@@ -1,0 +1,4 @@
+module CGeodesic {
+    header "geodesic.h"
+    export *
+}

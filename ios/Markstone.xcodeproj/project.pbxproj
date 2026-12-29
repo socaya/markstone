@@ -1,0 +1,351 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		000000000000000000000064 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Markstone/FieldBook.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000C8 = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000064;
+		};
+		000000000000000000000065 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Markstone/FieldMap.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000C9 = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000065;
+		};
+		000000000000000000000066 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Markstone/MarkstoneApp.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000CA = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000066;
+		};
+		000000000000000000000067 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Markstone/Panels.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000CB = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000067;
+		};
+		000000000000000000000068 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Markstone/Receiver.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000CC = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000068;
+		};
+		000000000000000000000069 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.c.c";
+			path = "Sources/CGeodesic/geodesic.c";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000CD = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000069;
+		};
+		00000000000000000000006A = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.c.h";
+			path = "Sources/CGeodesic/include/geodesic.h";
+			sourceTree = "<group>";
+		};
+		00000000000000000000006B = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.module-map";
+			path = "Sources/CGeodesic/include/module.modulemap";
+			sourceTree = "<group>";
+		};
+		00000000000000000000006C = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Sources/SurveyCore/Archive.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000D0 = {
+			isa = "PBXBuildFile";
+			fileRef = 00000000000000000000006C;
+		};
+		00000000000000000000006D = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Sources/SurveyCore/Capture.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000D1 = {
+			isa = "PBXBuildFile";
+			fileRef = 00000000000000000000006D;
+		};
+		00000000000000000000006E = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Sources/SurveyCore/GeoJSON.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000D2 = {
+			isa = "PBXBuildFile";
+			fileRef = 00000000000000000000006E;
+		};
+		00000000000000000000006F = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Sources/SurveyCore/Survey.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000D3 = {
+			isa = "PBXBuildFile";
+			fileRef = 00000000000000000000006F;
+		};
+		000000000000000000000070 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "folder.assetcatalog";
+			path = "Markstone/Assets.xcassets";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000D4 = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000070;
+		};
+		000000000000000000000071 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text.xml";
+			path = "Markstone/PrivacyInfo.xcprivacy";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000D5 = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000071;
+		};
+		000000000000000000000072 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text";
+			path = "GEODESIC-LICENSE.txt";
+			sourceTree = "<group>";
+		};
+		000000000000000000000003 = {
+			isa = "PBXFileReference";
+			explicitFileType = "wrapper.application";
+			includeInIndex = 0;
+			path = "Markstone.app";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		000000000000000000000004 = {
+			isa = "PBXGroup";
+			children = (
+				000000000000000000000003,
+			);
+			name = "Products";
+			sourceTree = "<group>";
+		};
+		000000000000000000000005 = {
+			isa = "PBXGroup";
+			children = (
+				000000000000000000000064,
+				000000000000000000000065,
+				000000000000000000000066,
+				000000000000000000000067,
+				000000000000000000000068,
+				000000000000000000000069,
+				00000000000000000000006A,
+				00000000000000000000006B,
+				00000000000000000000006C,
+				00000000000000000000006D,
+				00000000000000000000006E,
+				00000000000000000000006F,
+				000000000000000000000070,
+				000000000000000000000071,
+				000000000000000000000072,
+				000000000000000000000004,
+			);
+			sourceTree = "<group>";
+		};
+		000000000000000000000006 = {
+			isa = "PBXSourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000000000C8,
+				0000000000000000000000C9,
+				0000000000000000000000CA,
+				0000000000000000000000CB,
+				0000000000000000000000CC,
+				0000000000000000000000CD,
+				0000000000000000000000D0,
+				0000000000000000000000D1,
+				0000000000000000000000D2,
+				0000000000000000000000D3,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000007 = {
+			isa = "PBXFrameworksBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000008 = {
+			isa = "PBXResourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000000000D4,
+				0000000000000000000000D5,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		00000000000000000000000B = {
+			isa = "XCBuildConfiguration";
+			name = "Debug";
+			buildSettings = {
+				SDKROOT = "iphoneos";
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				CLANG_ENABLE_MODULES = "YES";
+				GCC_C_LANGUAGE_STANDARD = "gnu11";
+				SWIFT_VERSION = "5.0";
+				CLANG_ENABLE_OBJC_ARC = "YES";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				ENABLE_TESTABILITY = "YES";
+				DEBUG_INFORMATION_FORMAT = "dwarf";
+			};
+		};
+		00000000000000000000000C = {
+			isa = "XCBuildConfiguration";
+			name = "Release";
+			buildSettings = {
+				SDKROOT = "iphoneos";
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				CLANG_ENABLE_MODULES = "YES";
+				GCC_C_LANGUAGE_STANDARD = "gnu11";
+				SWIFT_VERSION = "5.0";
+				CLANG_ENABLE_OBJC_ARC = "YES";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				ENABLE_TESTABILITY = "NO";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+		};
+		00000000000000000000000A = {
+			isa = "XCConfigurationList";
+			buildConfigurations = (
+				00000000000000000000000B,
+				00000000000000000000000C,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		000000000000000000000015 = {
+			isa = "XCBuildConfiguration";
+			name = "Debug";
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "com.vitalworks.markstone";
+				PRODUCT_NAME = "Markstone";
+				CODE_SIGN_STYLE = "Automatic";
+				GENERATE_INFOPLIST_FILE = "YES";
+				INFOPLIST_KEY_CFBundleDisplayName = "Markstone App";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Markstone uses precise location to record plot corners while you are capturing a boundary.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = "YES";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = "YES";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				MARKETING_VERSION = "0.2.0";
+				CURRENT_PROJECT_VERSION = "1";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/Sources/CGeodesic/include";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Sources/CGeodesic/include";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = "NO";
+			};
+		};
+		000000000000000000000016 = {
+			isa = "XCBuildConfiguration";
+			name = "Release";
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "com.vitalworks.markstone";
+				PRODUCT_NAME = "Markstone";
+				CODE_SIGN_STYLE = "Automatic";
+				GENERATE_INFOPLIST_FILE = "YES";
+				INFOPLIST_KEY_CFBundleDisplayName = "Markstone App";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Markstone uses precise location to record plot corners while you are capturing a boundary.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = "YES";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = "YES";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				MARKETING_VERSION = "0.2.0";
+				CURRENT_PROJECT_VERSION = "1";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/Sources/CGeodesic/include";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Sources/CGeodesic/include";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = "NO";
+			};
+		};
+		000000000000000000000014 = {
+			isa = "XCConfigurationList";
+			buildConfigurations = (
+				000000000000000000000015,
+				000000000000000000000016,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		000000000000000000000002 = {
+			isa = "PBXNativeTarget";
+			buildConfigurationList = 000000000000000000000014;
+			buildPhases = (
+				000000000000000000000006,
+				000000000000000000000007,
+				000000000000000000000008,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Markstone";
+			productName = "Markstone";
+			productReference = 000000000000000000000003;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000001 = {
+			isa = "PBXProject";
+			attributes = {
+				BuildIndependentTargetsInParallel = "YES";
+				LastUpgradeCheck = "1600";
+			};
+			buildConfigurationList = 00000000000000000000000A;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "en";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"en",
+				"Base",
+			);
+			mainGroup = 000000000000000000000005;
+			productRefGroup = 000000000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000000000002,
+			);
+		};
+	};
+	rootObject = 000000000000000000000001;
+}

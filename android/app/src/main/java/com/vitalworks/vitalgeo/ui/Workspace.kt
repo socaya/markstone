@@ -34,6 +34,8 @@ import com.vitalworks.vitalgeo.field.*
 import kotlinx.coroutines.*
 import java.util.Locale
 
+private enum class Mode { GPS, MAP, MANUAL }
+
 internal fun Double.fmt(n: Int = 1) = String.format(Locale.US, "%,.${n}f", this)
 internal fun Metrics.display(unit: AreaUnit): String {
     val x = area / unit.divisor
@@ -51,6 +53,7 @@ private fun GpsSession(vm: FieldModel, active: Boolean) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
                 coroutineScope {
+                    val started = SystemClock.elapsedRealtime()
                     val sampler = Capture(vm.threshold.toDouble())
                     launch {
                         while (isActive) {
@@ -63,6 +66,7 @@ private fun GpsSession(vm: FieldModel, active: Boolean) {
                         }
                     }
                     phoneFixes(ctx).collect { s ->
+                        if (s.tick < started) return@collect
                         vm.quality = sampler.add(s, SystemClock.elapsedRealtime())
                         vm.fix = s.takeUnless { it.mock || it.radius <= 0 || SystemClock.elapsedRealtime() - it.tick !in 0L..3000L }
                     }
@@ -82,7 +86,7 @@ private fun GpsSession(vm: FieldModel, active: Boolean) {
 fun Workspace(vm: FieldModel) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     var sheet by rememberSaveable { mutableStateOf("") }
-    var mode by rememberSaveable { mutableStateOf(Method.GPS) }
+    var mode by rememberSaveable { mutableStateOf(Mode.GPS) }
     var gps by rememberSaveable { mutableStateOf(false) }
     var layer by rememberSaveable { mutableStateOf(Base.FIELD) }
     var locate by remember { mutableIntStateOf(0) }
@@ -94,11 +98,12 @@ fun Workspace(vm: FieldModel) {
     val export = rememberLauncherForActivityResult(CreateDocument("application/geo+json")) {
         if (it != null) vm.export(it, vm.draft)
     }
+    val picker = rememberLauncherForActivityResult(OpenDocument()) { it?.let(vm::preview) }
     val host = remember { SnackbarHostState() }
     val p = vm.draft
     val review = remember(p) { Survey.check(p) }
     val valid = review.totals != null
-    val active = gps && mode == Method.GPS && page == 0
+    val active = gps && mode == Mode.GPS && page == 0
     GpsSession(vm, active)
     LaunchedEffect(vm.notice) {
         vm.notice?.let { host.showSnackbar(it); vm.notice = null }
@@ -151,7 +156,7 @@ fun Workspace(vm: FieldModel) {
                                     vm.notice = "Layer unavailable. Showing the offline grid."
                                     layer = Base.FIELD
                                 }) {
-                                if (mode == Method.MAP) vm.mark(Vertex(it, Method.MAP))
+                                if (mode == Mode.MAP) vm.mark(Vertex(it, Method.MAP))
                                 else vm.notice = "Select Draw to place corners on the map"
                             }
                             Surface(modifier = Modifier.padding(12.dp).align(Alignment.TopStart),
@@ -188,13 +193,13 @@ fun Workspace(vm: FieldModel) {
                             Text(review.totals?.let { "${it.display(vm.unit)}   ·   ${it.outer.fmt()} m outer" }
                                 ?: review.error.orEmpty(), color = MaterialTheme.colorScheme.primary,
                                 fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(Method.GPS to "GPS", Method.MAP to "Draw", Method.MANUAL to "Enter").forEach { (m, title) ->
-                                    FilterChip(mode == m, { mode = m }, { Text(title) }, leadingIcon = {
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                listOf(Mode.GPS to "GPS", Mode.MAP to "Draw", Mode.MANUAL to "Enter").forEach { (m, title) ->
+                                    SegmentedButton(mode == m, { mode = m }, SegmentedButtonDefaults.itemShape(m.ordinal, 3), label = { Text(title) }, icon = {
                                         Icon(when(m) {
-                                            Method.GPS -> Icons.Outlined.GpsFixed
-                                            Method.MAP -> Icons.Outlined.TouchApp
-                                            Method.MANUAL -> Icons.Outlined.Keyboard
+                                            Mode.GPS -> Icons.Outlined.GpsFixed
+                                            Mode.MAP -> Icons.Outlined.TouchApp
+                                            Mode.MANUAL -> Icons.Outlined.Keyboard
                                         }, null, Modifier.size(18.dp))
                                     })
                                 }
@@ -215,18 +220,18 @@ fun Workspace(vm: FieldModel) {
                                 shape = RoundedCornerShape(16.dp), enabled = !active || vm.quality.vertex != null,
                                 onClick = {
                                     when (mode) {
-                                        Method.MAP -> page = 2
-                                        Method.MANUAL -> sheet = "Enter coordinates"
-                                        Method.GPS -> if (!gps) {
+                                        Mode.MAP -> page = 2
+                                        Mode.MANUAL -> sheet = "Enter coordinates"
+                                        Mode.GPS -> if (!gps) {
                                             if (ctx.checkSelfPermission(ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) gps = true
                                             else permission.launch(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION))
                                         } else vm.quality.vertex?.let { vm.mark(it) }
                                     }
                                 }) {
                                 Text(when(mode) {
-                                    Method.MAP -> "Tap map to draw  ·  Review corners"
-                                    Method.MANUAL -> "Enter corner ${p.corners+1}"
-                                    Method.GPS -> if (gps) "Mark corner ${p.corners+1}" else "Start GPS capture"
+                                    Mode.MAP -> "Tap map to draw  ·  Review corners"
+                                    Mode.MANUAL -> "Enter corner ${p.corners+1}"
+                                    Mode.GPS -> if (gps) "Mark corner ${p.corners+1}" else "Start GPS capture"
                                 }, fontWeight = FontWeight.SemiBold)
                             }
                         }
@@ -239,11 +244,18 @@ fun Workspace(vm: FieldModel) {
                         controls(Modifier.heightIn(max = 285.dp))
                     }
                 }
-                1 -> Portfolio(vm) { if (it == null) sheet = "New plot" else { vm.open(it); page = 0 } }
+                1 -> Portfolio(vm, { picker.launch(arrayOf("*/*")) }) { if (it == null) sheet = "New plot" else { vm.open(it); page = 0 } }
                 2 -> ReviewPanel(vm, review) { export.launch("${p.name.ifBlank { "Markstone" }}.geojson") }
                 3 -> Preferences(vm)
             }
         }
+    }
+    vm.imported?.let { plot ->
+        val area = remember(plot, vm.unit) { Survey.check(plot).totals?.display(vm.unit) }
+        AlertDialog(onDismissRequest = { vm.imported = null }, title = { Text(plot.name) },
+            text = { Text("$area · ${plot.corners} corners\n\nOpen as a new draft? Unsaved changes will be replaced. Imported corners do not carry GPS evidence.") },
+            confirmButton = { TextButton({ vm.open(plot); vm.imported = null; page = 0 }, enabled = vm.failure == null) { Text("Open draft") } },
+            dismissButton = { TextButton({ vm.imported = null }) { Text("Cancel") } })
     }
     if (sheet.isNotEmpty()) FieldSheet(sheet, vm, valid, layer, { layer = it }, { sheet = it }, { page = 0 })
 }
