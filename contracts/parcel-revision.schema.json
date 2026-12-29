@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Markstone published parcel revision v1",
+  "$defs": {
+    "position": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "ring": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/position"
+      },
+      "minItems": 4
+    },
+    "polygon": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ring"
+      },
+      "minItems": 1
+    },
+    "geometry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "coordinates"
+          ],
+          "properties": {
+            "type": {
+              "const": "Polygon"
+            },
+            "coordinates": {
+              "$ref": "#/$defs/polygon"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "coordinates"
+          ],
+          "properties": {
+            "type": {
+              "const": "MultiPolygon"
+            },
+            "coordinates": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/polygon"
+              },
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "parcelId",
+    "revisionId",
+    "baseRevisionId",
+    "alias",
+    "savedAt",
+    "methods",
+    "measurement",
+    "status",
+    "geometry",
+    "metrics"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "parcelId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revisionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "baseRevisionId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "alias": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "\\S"
+    },
+    "savedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "methods": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "gps",
+          "external",
+          "map",
+          "manual",
+          "traverse",
+          "walk",
+          "import"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "measurement": {
+      "const": "wgs84-geodesic-v1"
+    },
+    "status": {
+      "const": "indicative"
+    },
+    "geometry": {
+      "$ref": "#/$defs/geometry"
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grossM2",
+        "excludedM2",
+        "netM2",
+        "outerM",
+        "allEdgesM"
+      ],
+      "properties": {
+        "grossM2": {
+          "type": "number",
+          "minimum": 0
+        },
+        "excludedM2": {
+          "type": "number",
+          "minimum": 0
+        },
+        "netM2": {
+          "type": "number",
+          "minimum": 0
+        },
+        "outerM": {
+          "type": "number",
+          "minimum": 0
+        },
+        "allEdgesM": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

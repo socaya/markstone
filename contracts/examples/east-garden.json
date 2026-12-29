@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "parcelId": "10ac1111-2222-4333-8444-555555555550",
+  "revisionId": "20ac1111-2222-4333-8444-555555555550",
+  "baseRevisionId": null,
+  "alias": "East Garden",
+  "savedAt": "2026-12-29T09:00:00Z",
+  "methods": [
+    "manual"
+  ],
+  "measurement": "wgs84-geodesic-v1",
+  "status": "indicative",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          32,
+          0
+        ],
+        [
+          32.001,
+          0
+        ],
+        [
+          32.001,
+          0.001
+        ],
+        [
+          32,
+          0.001
+        ],
+        [
+          32,
+          0
+        ]
+      ]
+    ]
+  },
+  "metrics": {
+    "grossM2": 12309.072079,
+    "excludedM2": 0,
+    "netM2": 12309.072079,
+    "outerM": 443.787533,
+    "allEdgesM": 443.787533
+  }
+}

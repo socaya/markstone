@@ -1,0 +1,334 @@
+openapi: 3.1.0
+info:
+  title: Markstone owner publication API
+  version: 1.0.0
+  description: Design contract only. Owner access only. No live service implied.
+servers:
+- url: /v1
+security:
+- bearer: []
+paths:
+  /parcels:
+    get:
+      operationId: listParcels
+      summary: List latest authorised summaries only
+      responses:
+        '200':
+          description: Latest visible revisions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Absent or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Retry later
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '400':
+          description: Invalid or expired cursor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+  /parcels/{parcelId}:
+    parameters:
+    - name: parcelId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getParcel
+      summary: Read latest permitted geometry
+      responses:
+        '200':
+          description: Latest visible publication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Published'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Absent or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Retry later
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    delete:
+      operationId: withdrawParcel
+      summary: Withdraw all online visibility of the specified parcel
+      responses:
+        '204':
+          description: Withdrawal committed
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Absent or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Retry later
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Stale current revision or key reuse
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-Base-Revision
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /parcels/{parcelId}/revisions:
+    parameters:
+    - name: parcelId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: publishRevision
+      summary: Publish one approved immutable revision
+      responses:
+        '201':
+          description: Publication committed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Published'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Absent or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Retry later
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Stale base, reused revision or changed payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Geometry, profile, metrics or provenance error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Revision'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  schemas:
+    Summary:
+      type: object
+      additionalProperties: false
+      required:
+      - parcelId
+      - revisionId
+      - alias
+      - savedAt
+      - publishedAt
+      - methods
+      - parts
+      - netM2
+      properties:
+        parcelId:
+          type: string
+          format: uuid
+        revisionId:
+          type: string
+          format: uuid
+        alias:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: \S
+        savedAt:
+          type: string
+          format: date-time
+        publishedAt:
+          type: string
+          format: date-time
+        methods:
+          type: array
+          items:
+            enum:
+            - gps
+            - external
+            - map
+            - manual
+            - traverse
+            - walk
+            - import
+          minItems: 1
+          uniqueItems: true
+        parts:
+          type: integer
+          minimum: 1
+        netM2:
+          type: number
+          minimum: 0
+    Page:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Summary'
+          minItems: 0
+        nextCursor:
+          type:
+          - string
+          - 'null'
+    Revision:
+      $ref: ./parcel-revision.schema.json
+    Published:
+      type: object
+      additionalProperties: false
+      required:
+      - revision
+      - publishedAt
+      properties:
+        revision:
+          $ref: '#/components/schemas/Revision'
+        publishedAt:
+          type: string
+          format: date-time
+    Problem:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - requestId
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
