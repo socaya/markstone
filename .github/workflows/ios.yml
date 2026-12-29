@@ -1,0 +1,28 @@
+name: iOS build and core tests
+
+on:
+  push:
+    paths: ['ios/**', 'contracts/examples/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', 'contracts/examples/**', '.github/workflows/ios.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: swift test
+      - name: Compile the iOS app without signing
+        run: |
+          xcodebuild -project Markstone.xcodeproj -scheme Markstone \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug CODE_SIGNING_ALLOWED=NO build
