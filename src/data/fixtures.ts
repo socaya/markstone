@@ -22,7 +22,7 @@ export const SYNTHETIC_PARCELS: LocalParcelRecord[] = [
       reference: 'SYN-EST-456',
       location: 'Kampala Metro Corridor (UTM 36N)',
       tenure: 'Mailo',
-      notes: 'Synthetic 240 × 190 m estate for multi-row subdivision, universal road access, and VitalArchitect handoff.',
+      notes: 'Synthetic 240 × 190 m estate for multi-row subdivision, universal road access, and CAD/GIS boundary API export.',
     },
   },
   {

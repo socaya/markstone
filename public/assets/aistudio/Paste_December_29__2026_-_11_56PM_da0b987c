@@ -1,0 +1,949 @@
+# MARKSTONE — COMPREHENSIVE UI/UX ENHANCEMENT AND DESIGN SYSTEM REFINEMENT
+
+## 1. Primary objective
+
+Act as a principal UI/UX designer, enterprise SaaS product designer, geospatial application specialist and senior frontend engineer.
+
+Conduct a comprehensive audit and redesign of the entire Markstone application.
+
+Markstone must become a premium, professional, production-grade land surveying, mapping, property management and geospatial SaaS platform.
+
+The existing application must be refined to eliminate generic AI-generated design patterns, excessive decoration, unnecessary colours, visual clutter and inconsistent components.
+
+The resulting application must feel intentionally designed by an experienced enterprise product design team.
+
+Do not rebuild working business logic unnecessarily. Improve the presentation, usability, accessibility, navigation and interaction design while preserving all existing functionality.
+
+## 2. Design philosophy
+
+Adopt the following design principles:
+
+- Professional minimalism.
+- Soft, clean and sophisticated visual presentation.
+- Map-first and data-first interfaces.
+- Functional rather than decorative design.
+- Neutral surfaces with restrained brand accents.
+- Clear information hierarchy.
+- Consistent typography and spacing.
+- High information density without visual clutter.
+- Predictable navigation and interactions.
+- Excellent accessibility.
+- Responsive layouts.
+- Professional surveying and engineering workflows.
+- Long-term maintainability.
+
+Use the design maturity of applications such as Linear, Stripe, ArcGIS, Mapbox Studio, Autodesk and modern enterprise management platforms as inspiration.
+
+Do not directly copy their branding or interfaces.
+
+## 3. Remove generic AI-generated design patterns
+
+Audit every screen and systematically remove:
+
+- Excessive rounded cards.
+- Unnecessary coloured chips and badges.
+- Decorative pill-shaped labels.
+- Random pastel background colours.
+- Purple and blue gradients.
+- Gradient buttons.
+- Gradient page headers.
+- Decorative coloured icon containers.
+- Oversized dashboard statistics.
+- Excessively large headings.
+- Unnecessary subtitles and explanatory text.
+- Repetitive card-based layouts.
+- Excessive whitespace that reduces information density.
+- Heavy drop shadows.
+- Glowing elements.
+- Glassmorphism and unnecessary transparency.
+- Decorative illustrations unrelated to surveying.
+- Floating decorative shapes.
+- Excessive animations.
+- Unnecessary emoji icons.
+- Colour-coded navigation items.
+- Inconsistent border radii.
+- Excessively rounded buttons and input fields.
+- Repeated headings and section descriptions.
+- Generic welcome banners.
+- Unnecessary promotional messages within authenticated workspaces.
+- Multiple nested containers that do not serve a functional purpose.
+- Unnecessary horizontal dividers.
+- Excessive use of uppercase text.
+- Decorative AI-generated marketing phrases.
+
+Do not use colour as a substitute for information hierarchy.
+
+Do not replace removed decoration with different decoration.
+
+## 4. Establish a unified Markstone design system
+
+Create a centralised design system that governs every application screen.
+
+Define reusable design tokens for:
+
+- Brand colours.
+- Neutral colours.
+- Semantic colours.
+- Surface colours.
+- Typography.
+- Font weights.
+- Spacing.
+- Border radii.
+- Borders.
+- Elevation.
+- Icon sizes.
+- Component heights.
+- Responsive breakpoints.
+- Interaction states.
+- Animation durations.
+- Map-specific styling.
+
+All components must consume these shared tokens.
+
+Remove hardcoded colours, arbitrary spacing values and inconsistent component-level styling.
+
+Do not create a separate visual language for every module.
+
+## 5. Colour system
+
+Use a predominantly neutral interface with a restrained surveying-inspired brand accent.
+
+Recommended initial palette:
+
+| Token | Colour | Purpose |
+|---|---|---|
+| Brand primary | #245747 | Primary actions and selected states |
+| Brand hover | #1C4639 | Hover and active actions |
+| Brand subtle | #F0F5F2 | Restrained selection backgrounds |
+| Page background | #F8F9FA | Application canvas |
+| Surface | #FFFFFF | Panels and content |
+| Secondary surface | #F3F4F6 | Secondary controls |
+| Primary text | #20252B | Main content |
+| Secondary text | #626B75 | Supporting information |
+| Muted text | #858D96 | Non-critical metadata |
+| Border | #E3E6E9 | Subtle separation |
+| Success | #347A50 | Successful operations |
+| Warning | #9A681C | Accuracy and operational warnings |
+| Error | #B43C3C | Errors and destructive operations |
+| Information | #426D96 | Essential informational states |
+
+Treat this palette as a starting point. If approved Markstone brand guidelines already exist, reconcile the tokens with those guidelines.
+
+The dominant interface colours must be white, off-white, soft grey and dark neutral text.
+
+Use the primary brand colour sparingly.
+
+Do not apply green backgrounds to every card, icon, menu item or section.
+
+Avoid large areas of saturated colour.
+
+Semantic colours must communicate actual operational meaning.
+
+Geospatial layers may use distinct colours where necessary to distinguish parcels, features, survey points and boundaries.
+
+## 6. Typography
+
+Use a professional, highly readable sans-serif typeface.
+
+Preferred options:
+
+- Inter.
+- IBM Plex Sans.
+- Geist.
+
+Select one primary interface typeface.
+
+Use tabular numerals for coordinates, distances, measurements, financial figures and statistics.
+
+Recommended typography scale:
+
+| Element | Size | Weight |
+|---|---:|---:|
+| Main page heading | 24–28px | 600 |
+| Section heading | 18–20px | 600 |
+| Panel heading | 15–16px | 600 |
+| Standard body | 14px | 400 |
+| Navigation | 14px | 450–500 |
+| Table content | 13–14px | 400 |
+| Form labels | 13px | 500 |
+| Supporting metadata | 12px | 400 |
+| Coordinate readouts | 13–14px | 500 |
+
+Avoid excessively bold text, oversized headings and unnecessary typography variations.
+
+Maintain a clear hierarchy through size, weight, alignment and spacing.
+
+## 7. Layout and spacing
+
+Use a consistent spacing system based on 4px increments.
+
+Preferred spacing values:
+
+4px, 8px, 12px, 16px, 20px, 24px, 32px, 40px and 48px.
+
+Recommended desktop application dimensions:
+
+- Expanded sidebar: 232–248px.
+- Collapsed sidebar: 56–64px.
+- Top navigation bar: 56–64px.
+- Standard page padding: 24px.
+- Compact page padding: 16px.
+- Standard input height: 36–40px.
+- Standard button height: 36–40px.
+- Table row height: 44–48px.
+- Standard icon size: 18–20px.
+- Component corner radius: 4–8px.
+
+Use larger touch targets on mobile devices.
+
+Avoid excessive spacing between related information.
+
+Do not unnecessarily constrain maps, tables or surveying workspaces to narrow content containers.
+
+## 8. Application shell
+
+Redesign the entire application shell.
+
+### Sidebar
+
+Create a clean, compact and collapsible sidebar.
+
+Use:
+
+- Markstone brand icon and wordmark.
+- Workspace or organisation switcher.
+- Consistent outline icons.
+- Clearly grouped navigation modules.
+- Expandable submenus where required.
+- Subtle active navigation indicators.
+- Persistent navigation state.
+- Tooltips in collapsed mode.
+
+Remove:
+
+- Coloured icon backgrounds.
+- Gradient sidebar backgrounds.
+- Oversized navigation buttons.
+- Unnecessary badges beside menu items.
+- Large promotional cards.
+- Repeated branding.
+- Excessive section labels.
+
+Active navigation should use a subtle neutral or brand-tinted background, restrained text emphasis and an optional narrow indicator.
+
+### Top navigation
+
+Provide a compact top bar containing only relevant controls:
+
+- Breadcrumb navigation.
+- Contextual search.
+- Workspace controls where appropriate.
+- Synchronisation status.
+- Notifications.
+- Help.
+- User account menu.
+
+Avoid duplicate navigation controls and decorative elements.
+
+### Page headers
+
+Standardise all page headers.
+
+Each page should contain:
+
+- A clear page title.
+- Optional short supporting description when necessary.
+- Relevant primary action.
+- Secondary actions.
+- Contextual navigation or tabs.
+
+Do not create oversized hero sections within authenticated applications.
+
+## 9. Dashboard redesign
+
+Transform the dashboard into a practical surveying operations overview.
+
+Prioritise:
+
+- Recent surveys.
+- Land parcels.
+- Properties.
+- Active projects.
+- Survey assignments.
+- Pending reviews.
+- Synchronisation issues.
+- Recent field activities.
+- Relevant geographic overview.
+
+Use compact metrics with restrained typography.
+
+Display statistics without decorative coloured icon boxes.
+
+Where possible, combine related statistics within a single structured panel rather than separate oversized cards.
+
+Use professional tables, compact activity lists and a meaningful map preview.
+
+Charts must use restrained colours, subtle gridlines and readable labels.
+
+Remove generic welcome banners, unnecessary greetings, decorative illustrations and artificial growth indicators.
+
+Never display fabricated statistics.
+
+## 10. Map-first workspace
+
+The map must be a primary working surface, not a decorative dashboard component.
+
+Redesign Map Explorer and surveying interfaces to maximise usable map area.
+
+Provide:
+
+- Full-height interactive map.
+- Collapsible layer panel.
+- Contextual property and parcel explorer.
+- Compact map toolbar.
+- Basemap selector.
+- Search and location tools.
+- Measurement tools.
+- Survey drawing tools.
+- Coordinate display.
+- Scale indicator.
+- North indicator.
+- Coordinate reference system selector.
+- Selected feature information.
+- Map legend.
+- Fullscreen mode.
+- Contextual editing controls.
+
+Map controls must use neutral surfaces, subtle borders and consistent icons.
+
+Avoid covering the map with oversized floating cards.
+
+Use docked or collapsible panels for complex information.
+
+### Map feature styling
+
+Establish consistent visual rules for:
+
+- Land parcel boundaries.
+- Property boundaries.
+- Selected parcels.
+- Survey points.
+- Control points.
+- Beacons.
+- Traverse lines.
+- Draft boundaries.
+- Approved boundary revisions.
+- Overlapping parcels.
+- Disputed boundaries.
+- Measurement lines.
+
+Use thin, precise boundary strokes.
+
+Polygon fills should generally remain transparent or use low opacity to preserve underlying map visibility.
+
+Use stronger emphasis only for selected or actively edited features.
+
+Use line styles, symbols and labels in addition to colour.
+
+Ensure map colours remain readable across street, satellite and terrain basemaps.
+
+## 11. Surveys, parcels and properties
+
+Replace generic card grids with professional record-management interfaces.
+
+Default to structured tables for operational records.
+
+Provide:
+
+- Search.
+- Filters.
+- Sorting.
+- Column visibility.
+- Pagination.
+- Bulk selection.
+- Saved views.
+- Map view.
+- Export.
+- Contextual row actions.
+
+Use cards only when they provide a meaningful advantage over tables.
+
+### Record detail pages
+
+Create consistent detail-page layouts containing:
+
+- Record name and identifier.
+- Relevant status.
+- Primary actions.
+- Compact metadata.
+- Contextual tabs.
+- Associated map.
+- Related records.
+- Documents.
+- Measurements.
+- Activity and revision history.
+
+Use split-panel layouts for geographically referenced records.
+
+Do not display every field inside an individual card.
+
+Group related information into structured sections.
+
+### Survey detail experience
+
+Support professional navigation between:
+
+- Overview.
+- Map.
+- Observations.
+- Coordinates.
+- Boundary points.
+- Measurements.
+- Traverse.
+- Accuracy.
+- Evidence.
+- Documents.
+- Review.
+- Revisions.
+- Reports.
+
+Maintain a consistent layout across survey types.
+
+## 12. Tables and data presentation
+
+Tables must be treated as first-class enterprise components.
+
+Implement:
+
+- Subtle header styling.
+- Neutral row backgrounds.
+- Light row separators.
+- Restrained hover states.
+- Sticky headers where appropriate.
+- Consistent alignment.
+- Right-aligned numeric values.
+- Tabular numerals.
+- Compact contextual action menus.
+- Keyboard navigation.
+- Responsive horizontal scrolling.
+- Accessible selection controls.
+- Configurable density.
+
+Avoid:
+
+- Coloured table rows without semantic justification.
+- Excessive zebra striping.
+- Pill-shaped labels in every column.
+- Large avatars for ordinary records.
+- Excessive row heights.
+- Multiple visible action buttons in every row.
+
+Use meaningful empty states and real loading states.
+
+## 13. Status indicators, chips and badges
+
+Remove unnecessary chips throughout the application.
+
+Use plain text for:
+
+- Survey types.
+- Property categories.
+- Measurement units.
+- User roles.
+- Dates.
+- Record identifiers.
+- Geographic classifications.
+- Ordinary metadata.
+
+Use compact status indicators only when operationally necessary.
+
+For example:
+
+- Draft: neutral text and a small grey indicator.
+- In progress: restrained blue indicator.
+- Under review: restrained amber indicator.
+- Approved: restrained green indicator.
+- Rejected: restrained red indicator.
+- Archived: muted neutral text.
+
+Prefer a small status dot and text over a large coloured pill.
+
+Do not use coloured backgrounds for ordinary categories.
+
+Retain badges only for genuine alerts, counts or exceptional statuses.
+
+## 14. Forms and data entry
+
+Redesign all forms for professional, efficient data entry.
+
+Use:
+
+- Persistent field labels.
+- Consistent input heights.
+- Subtle borders.
+- Logical field grouping.
+- Clear validation messages.
+- Required-field indicators.
+- Contextual help.
+- Keyboard accessibility.
+- Appropriate numeric input types.
+- Unit selectors.
+- Consistent date and time formats.
+
+Avoid using placeholders as the only field labels.
+
+Avoid oversized rounded inputs and filled pastel backgrounds.
+
+For complex survey forms, organise related fields into logical sections.
+
+Use multi-column layouts where appropriate on desktop and single-column layouts on mobile.
+
+Preserve unsaved changes when navigating between relevant sections.
+
+Provide explicit save, cancel and destructive-action confirmation behaviour.
+
+## 15. Surveying and coordinate capture interfaces
+
+Design surveying screens for real field operations.
+
+Prioritise:
+
+- Current GPS coordinates.
+- Horizontal accuracy.
+- Vertical accuracy where available.
+- Elevation.
+- Coordinate reference system.
+- Fix type.
+- Observation timestamp.
+- Capture method.
+- Satellite information where supported.
+- GNSS receiver connection.
+- RTK correction status where supported.
+- Boundary point count.
+- Calculated area.
+- Perimeter.
+- Distance and bearing.
+- Observation quality.
+
+Accuracy information must be immediately understandable.
+
+Use precise numeric presentation rather than decorative gauges.
+
+Distinguish measured, manually entered, imported and calculated coordinates.
+
+Do not imply survey-grade accuracy when the hardware or observation quality does not support it.
+
+Provide large, accessible capture controls for outdoor mobile use.
+
+Ensure important information remains readable in bright sunlight.
+
+## 16. Buttons and interaction design
+
+Standardise all buttons into the following hierarchy:
+
+- Primary.
+- Secondary.
+- Outline.
+- Ghost.
+- Destructive.
+- Icon-only.
+
+Primary buttons should use the approved Markstone brand colour.
+
+Secondary buttons should generally use white or neutral backgrounds with subtle borders.
+
+Destructive actions should use semantic red only when necessary.
+
+Avoid gradient buttons, oversized pills, decorative shadows and excessive animations.
+
+Use a single dominant primary action per action group.
+
+Provide tooltips for icon-only controls.
+
+All buttons must have appropriate hover, focus, active, disabled and loading states.
+
+## 17. Panels, dialogs and cards
+
+Reduce unnecessary card usage throughout the application.
+
+Prefer:
+
+- Flat content sections.
+- Structured tables.
+- Docked panels.
+- Contextual side drawers.
+- Split views.
+- Subtle section separation.
+
+Use cards only where content genuinely needs independent grouping.
+
+Cards should have:
+
+- Neutral backgrounds.
+- Thin borders where necessary.
+- Modest corner radii.
+- Minimal or no shadows.
+- Consistent internal spacing.
+
+Dialogs must be appropriately sized for their purpose.
+
+Use side drawers for record inspection and contextual editing when they improve workflow continuity.
+
+Do not use full-screen dialogs for simple actions.
+
+## 18. Icons and branding
+
+Use one consistent professional outline icon library, preferably Lucide or an equivalent maintained library.
+
+Standardise:
+
+- Icon size.
+- Stroke width.
+- Alignment.
+- Semantic meaning.
+- Interactive states.
+
+Do not mix multiple icon libraries unnecessarily.
+
+Do not use emoji as interface icons.
+
+Do not place every icon inside a coloured square or circular background.
+
+The Markstone brand icon should communicate surveying, geographic precision, land boundaries or a survey monument through a simple geometric identity.
+
+Use the approved Markstone logo consistently across:
+
+- Sidebar.
+- Authentication pages.
+- Application launcher.
+- Favicon.
+- Mobile application.
+- Reports.
+- Public website.
+
+Do not generate unrelated logos for individual modules.
+
+## 19. Mobile application refinement
+
+Apply the same design language to Android and iOS while respecting native platform conventions.
+
+Use a clean bottom navigation structure:
+
+- Home.
+- Map.
+- Survey.
+- Lands.
+- More.
+
+Prioritise one-handed operation, offline usability and outdoor readability.
+
+Provide:
+
+- Large touch targets.
+- Compact bottom sheets.
+- Clear capture controls.
+- Accessible coordinate displays.
+- Minimal interruptions.
+- Persistent offline indicators where necessary.
+- Reliable synchronisation feedback.
+- Native permission handling.
+- Appropriate safe-area spacing.
+
+Avoid simply shrinking the desktop application into a mobile layout.
+
+## 20. SaaS platform administration
+
+The platform administration interface must be professional, compact and operationally focused.
+
+Apply the unified design system to:
+
+- Organisations.
+- Users.
+- Modules.
+- Subscription plans.
+- Billing.
+- Entitlements.
+- Integrations.
+- Geospatial services.
+- Security.
+- Audit logs.
+- Support.
+- System operations.
+- Analytics.
+- Configuration.
+
+Use structured tables, contextual detail panels and efficient management workflows.
+
+Avoid excessive dashboard cards and decorative statistics.
+
+## 21. Responsive design
+
+Ensure the application works professionally across:
+
+- Large desktop monitors.
+- Standard laptops.
+- Tablets.
+- Mobile devices.
+
+Use adaptive layouts rather than arbitrary scaling.
+
+On smaller screens:
+
+- Collapse the sidebar.
+- Simplify toolbars.
+- Convert suitable panels into drawers.
+- Preserve access to essential actions.
+- Maintain map usability.
+- Avoid horizontal page overflow.
+- Adapt tables appropriately.
+- Preserve readable typography.
+
+Do not hide essential surveying functionality solely to simplify the mobile layout.
+
+## 22. Accessibility
+
+Target WCAG 2.2 AA accessibility.
+
+Ensure:
+
+- Sufficient text contrast.
+- Visible keyboard focus.
+- Accessible form labels.
+- Logical tab order.
+- Screen-reader compatibility.
+- Accessible dialogs.
+- Appropriate touch targets.
+- Reduced-motion support.
+- Colour-independent status communication.
+- Accessible validation feedback.
+- Keyboard-operable map alternatives where practical.
+
+Do not sacrifice readability for visual softness.
+
+## 23. Loading, empty and error states
+
+Standardise all application states.
+
+Loading states should use restrained skeletons or progress indicators.
+
+Empty states should explain:
+
+- What information is missing.
+- Why the page is empty where relevant.
+- The next useful action.
+
+Error states should provide meaningful messages and recovery actions.
+
+Avoid decorative illustrations, exaggerated messages and unnecessary coloured containers.
+
+Never display placeholder data as actual operational information.
+
+## 24. Dark mode
+
+If dark mode is supported, implement it through the centralised design token system.
+
+Use neutral charcoal surfaces rather than pure black or saturated blue backgrounds.
+
+Maintain accessible contrast and consistent semantic colours.
+
+Ensure map controls and overlays remain readable.
+
+Do not implement dark mode by simply inverting light-mode colours.
+
+Prioritise a complete, polished light theme before introducing additional themes.
+
+## 25. Functional preservation
+
+This is a comprehensive UI/UX enhancement, not an uncontrolled application rewrite.
+
+Preserve:
+
+- Existing routes.
+- Existing APIs.
+- Authentication.
+- Authorisation.
+- Database schemas unless changes are justified.
+- Survey calculations.
+- GPS capture.
+- Coordinate transformations.
+- Map functionality.
+- Offline storage.
+- Synchronisation.
+- Land parcel management.
+- Property management.
+- Existing user records.
+- Subscription entitlements.
+- Working integrations.
+
+Do not remove features because their current presentation is poor.
+
+Do not replace working functionality with static mockups.
+
+Do not introduce non-functional buttons or navigation items.
+
+## 26. Implementation procedure
+
+Execute the redesign systematically.
+
+### Phase 1 — UI audit
+
+Inspect every existing route, screen, component, stylesheet and shared layout.
+
+Identify:
+
+- AI-generated visual patterns.
+- Inconsistent colours.
+- Hardcoded styling.
+- Unnecessary chips.
+- Excessive cards.
+- Typography inconsistencies.
+- Layout problems.
+- Accessibility failures.
+- Responsive design failures.
+- Duplicate components.
+- Broken interactions.
+
+Document findings in `docs/design/UI-UX-AUDIT.md`.
+
+### Phase 2 — Design system
+
+Create or consolidate:
+
+- Design tokens.
+- Global styles.
+- Typography.
+- Colour system.
+- Component variants.
+- Icon standards.
+- Layout primitives.
+- Responsive utilities.
+
+Document the system in `docs/design/DESIGN-SYSTEM.md`.
+
+### Phase 3 — Shared application components
+
+Refactor:
+
+- Application shell.
+- Sidebar.
+- Header.
+- Breadcrumbs.
+- Buttons.
+- Inputs.
+- Tables.
+- Tabs.
+- Dropdowns.
+- Dialogs.
+- Drawers.
+- Status indicators.
+- Notifications.
+- Empty states.
+- Loading states.
+
+### Phase 4 — Module-by-module enhancement
+
+Apply the new design system across all existing modules, including:
+
+1. Dashboard.
+2. Map Explorer.
+3. Surveys.
+4. Land Parcels.
+5. Properties.
+6. Projects.
+7. Survey Points.
+8. Map Layers.
+9. Survey Tools.
+10. Field Operations.
+11. Clients.
+12. Documents.
+13. Reports.
+14. Quality Assurance.
+15. Business Management.
+16. Team Management.
+17. Integrations.
+18. Synchronisation.
+19. Settings.
+20. Platform Administration.
+21. Client Portal.
+22. Authentication.
+23. Public Website.
+
+Apply changes to modules that exist. Record unimplemented modules separately rather than creating deceptive placeholders.
+
+### Phase 5 — Responsive and accessibility testing
+
+Review every modified screen across supported screen sizes.
+
+Test keyboard navigation, contrast, focus states, touch interactions and map usability.
+
+### Phase 6 — Final visual quality assurance
+
+Review the application as a complete product.
+
+Remove remaining inconsistent styling and unnecessary decoration.
+
+Verify that all existing functionality remains operational.
+
+## 27. Acceptance criteria
+
+The enhancement is complete only when:
+
+- All existing screens follow a consistent design system.
+- Generic AI-generated visual patterns have been removed.
+- Unnecessary coloured chips and badges have been removed.
+- Random pastel and saturated backgrounds have been removed.
+- Navigation is compact, clear and consistent.
+- Tables are professional and efficient.
+- Maps have sufficient usable workspace.
+- Surveying interfaces prioritise accurate field information.
+- Forms are consistent and accessible.
+- Typography and spacing are standardised.
+- Existing functionality remains operational.
+- No decorative component compromises usability.
+- No new non-functional actions have been introduced.
+- Responsive layouts work correctly.
+- Accessibility requirements have been tested.
+- Design tokens replace arbitrary styling.
+- Documentation reflects the implemented design system.
+- Actual build and test results have been recorded.
+
+## 28. Required documentation
+
+Maintain the following documentation:
+
+- `docs/design/UI-UX-AUDIT.md`
+- `docs/design/DESIGN-SYSTEM.md`
+- `docs/design/COMPONENT-STANDARDS.md`
+- `docs/design/COLOUR-AND-TYPOGRAPHY.md`
+- `docs/design/MAP-UI-STANDARDS.md`
+- `docs/design/MOBILE-UI-STANDARDS.md`
+- `docs/design/ACCESSIBILITY-STANDARDS.md`
+- `docs/design/UI-ENHANCEMENT-TRACKER.md`
+
+Maintain an implementation tracker recording each screen, identified issue, applied enhancement, functional verification and completion status.
+
+## 29. Final execution instruction
+
+Begin by auditing the entire existing Markstone application.
+
+Do not stop after generating recommendations or design mockups.
+
+Implement the design system and apply it systematically across all existing screens, components and modules.
+
+Make actual source-code changes where the environment permits.
+
+Preserve all existing functionality.
+
+Run available builds, tests and linting checks.
+
+Inspect the rendered application at relevant screen sizes.
+
+Do not fabricate implementation progress, screenshots or test results.
+
+Where access or execution limitations prevent implementation, document the blocker and provide the exact changes or commands required.
+
+Continue through all unblocked implementation phases.
+
+The final Markstone application must look like a professionally engineered, premium geospatial SaaS platform: clean, soft, precise, mature, functional and visually consistent.
+
+Begin implementation now.

@@ -29,7 +29,15 @@ import {
   computeRingGeodesic,
   validateAndAnalyzeRevision,
 } from '../surveyEngine';
-import { buildVitalArchitectPackage } from '../vitalArchitect';
+import { buildBoundaryExportPackage } from '../boundaryPackage';
+import {
+  getActiveClientShares,
+  hasPermission,
+  INITIAL_MODULE_REGISTRY,
+  INITIAL_SHARE_GRANTS,
+  isModuleEntitled,
+  isPlatformOperator,
+} from '../platformStore';
 import type { GnssSample, LocalParcelRecord, ParcelRevision, Position } from '../../types/parcel';
 
 const eastGarden = eastGardenRaw as ParcelRevision;
@@ -464,10 +472,10 @@ describe('ESRI Shapefile (.shp/.shx/.dbf/.prj/.zip) Binary Writer & Reader', () 
   });
 });
 
-describe('VitalArchitect Boundary Package, NMEA-0183 RTK & SaaS Quote Engine', () => {
-  it('builds a signed vitalarchitect-site-v1 package with metric ENU & reduced setback envelope', async () => {
-    const pkg = await buildVitalArchitectPackage(eastGarden, 3);
-    expect(pkg.schema).toBe('vitalarchitect-site-v1');
+describe('Generic Markstone Boundary Package, NMEA-0183 RTK & SaaS Quote Engine', () => {
+  it('builds a signed markstone-boundary-v1 package with metric ENU & reduced setback envelope', async () => {
+    const pkg = await buildBoundaryExportPackage(eastGarden, 3);
+    expect(pkg.schema).toBe('markstone-boundary-v1');
     expect(pkg.projection.projectedUtmEpsg).toBe(32636);
     expect(pkg.metrics.netM2).toBeCloseTo(eastGarden.metrics.netM2, 2);
     expect(pkg.metrics.buildableEnvelopeM2).toBeGreaterThan(0);
@@ -500,7 +508,7 @@ describe('VitalArchitect Boundary Package, NMEA-0183 RTK & SaaS Quote Engine', (
       areaM2: 40468.564224, // 10 acres
       lotCount: 15,
       includeRoadDesign: true,
-      includeShapefileVitalPack: true,
+      includeShapefilePack: true,
       rates: DEFAULT_RATE_CARD,
     });
     expect(quote.items.length).toBe(5);
@@ -509,4 +517,43 @@ describe('VitalArchitect Boundary Package, NMEA-0183 RTK & SaaS Quote Engine', (
     expect(quote.grandTotal).toBeCloseTo(quote.subtotal + quote.taxAmount, 1);
   });
 });
+
+describe('Master Plan RBAC, Module Registry Entitlements & Explicit Share Revocation', () => {
+  it('enforces deny-by-default RBAC and separates platform operator privileges from subscriber roles', () => {
+    expect(isPlatformOperator('platform_superadmin')).toBe(true);
+    expect(isPlatformOperator('org_owner')).toBe(false);
+    expect(isPlatformOperator('licensed_surveyor')).toBe(false);
+    expect(isPlatformOperator('client_viewer')).toBe(false);
+
+    expect(hasPermission('licensed_surveyor', 'survey.approve')).toBe(true);
+    expect(hasPermission('qa_reviewer', 'survey.approve')).toBe(true);
+    expect(hasPermission('field_surveyor', 'survey.approve')).toBe(false);
+    expect(hasPermission('client_viewer', 'survey.approve')).toBe(false);
+
+    expect(hasPermission('org_owner', 'api_keys.manage')).toBe(true);
+    expect(hasPermission('field_surveyor', 'api_keys.manage')).toBe(false);
+  });
+
+  it('evaluates versioned module entitlements by enabled flag and minimum plan tier', () => {
+    const apiMod = INITIAL_MODULE_REGISTRY.find((m) => m.key === 'rest-api-webhooks')!;
+    expect(isModuleEntitled(apiMod, 'personal').entitled).toBe(false);
+    expect(isModuleEntitled(apiMod, 'professional').entitled).toBe(false);
+    expect(isModuleEntitled(apiMod, 'business').entitled).toBe(true);
+    expect(isModuleEntitled({ ...apiMod, enabled: false }, 'enterprise').entitled).toBe(false);
+  });
+
+  it('excludes revoked share grants immediately from Client Portal active shares', () => {
+    const activeBefore = getActiveClientShares(INITIAL_SHARE_GRANTS, 'cli-kira');
+    expect(activeBefore.length).toBe(1);
+
+    const revokedList = INITIAL_SHARE_GRANTS.map((g) => ({
+      ...g,
+      status: 'revoked' as const,
+      revokedAtUtc: '2026-05-15T10:00:00Z',
+    }));
+    const activeAfter = getActiveClientShares(revokedList, 'cli-kira');
+    expect(activeAfter.length).toBe(0);
+  });
+});
+
 

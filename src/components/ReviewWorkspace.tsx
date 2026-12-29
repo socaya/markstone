@@ -253,7 +253,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             aria-selected={subTab === 'print'}
             onClick={() => setSubTab('print')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
-              subTab === 'print' ? 'bg-[#00634F] text-white' : 'text-slate-700 hover:text-[#122E26]'
+              subTab === 'print' ? 'bg-ms-brand text-white' : 'text-slate-700 hover:text-ms-ink'
             }`}
           >
             <Printer className="w-3.5 h-3.5" />
@@ -266,8 +266,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             onClick={() => setSubTab('validation')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
               subTab === 'validation'
-                ? 'bg-[#00634F] text-white'
-                : 'text-slate-700 hover:text-[#122E26]'
+                ? 'bg-ms-brand text-white'
+                : 'text-slate-700 hover:text-ms-ink'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -279,7 +279,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             aria-selected={subTab === 'specs'}
             onClick={() => setSubTab('specs')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
-              subTab === 'specs' ? 'bg-[#00634F] text-white' : 'text-slate-700 hover:text-[#122E26]'
+              subTab === 'specs' ? 'bg-ms-brand text-white' : 'text-slate-700 hover:text-ms-ink'
             }`}
           >
             <FileCheck2 className="w-3.5 h-3.5" />
@@ -292,8 +292,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             onClick={() => setSubTab('settings')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
               subTab === 'settings'
-                ? 'bg-[#00634F] text-white'
-                : 'text-slate-700 hover:text-[#122E26]'
+                ? 'bg-ms-brand text-white'
+                : 'text-slate-700 hover:text-ms-ink'
             }`}
           >
             <Settings className="w-3.5 h-3.5" />
@@ -325,7 +325,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               type="button"
               onClick={() => window.print()}
               disabled={!analysis.valid}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D] disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-ms-brand text-white font-medium hover:bg-ms-brand-hover disabled:opacity-40 whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" />
               Print / Save PDF
@@ -342,13 +342,13 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           }`}
         >
           {/* Sheet Title Block */}
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b-2 border-[#122E26]">
+          <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b-2 border-ms-ink">
             <div>
               <div className="text-xs font-mono text-slate-600">
                 MARKSTONE VECTOR SURVEY PLAN · {paperSize} {orientation.toUpperCase()} · INDICATIVE
                 MEASUREMENT
               </div>
-              <h2 className="mt-1 text-2xl font-bold text-[#122E26]">{revision.alias}</h2>
+              <h2 className="mt-1 text-2xl font-bold text-ms-ink">{revision.alias}</h2>
               <div className="mt-1 text-xs text-slate-600">
                 {parcel.metadata?.reference ? `Ref: ${parcel.metadata.reference} · ` : ''}
                 {parcel.metadata?.location ? `${parcel.metadata.location} · ` : ''}
@@ -391,7 +391,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                       d={pathD}
                       fill="rgba(0, 99, 79, 0.10)"
                       fillRule="evenodd"
-                      stroke="#122e26"
+                      stroke="#20252B"
                       strokeWidth={2}
                     />
                     {poly.slice(1).map((hole, hIdx) => {
@@ -416,14 +416,14 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 const [vx, vy] = printSvg.proj([e.longitude, e.latitude]);
                 return (
                   <g key={e.id}>
-                    <circle cx={vx} cy={vy} r={7} fill="#ffffff" stroke="#122e26" strokeWidth={1.5} />
+                    <circle cx={vx} cy={vy} r={7} fill="#ffffff" stroke="#20252B" strokeWidth={1.5} />
                     <text
                       x={vx}
                       y={vy + 3}
                       textAnchor="middle"
                       fontSize={8.5}
                       fontWeight={600}
-                      fill="#122e26"
+                      fill="#20252B"
                       className="font-mono"
                     >
                       {e.sequence}
@@ -446,7 +446,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 py-3 border-y border-slate-200 text-xs">
             <div>
               <div className="text-slate-500">Net Area</div>
-              <div className="font-mono font-bold tabular-nums text-sm text-[#122E26]">
+              <div className="font-mono font-bold tabular-nums text-sm text-ms-ink">
                 {formatArea(revision.metrics.netM2, areaUnit)}
               </div>
             </div>
@@ -478,7 +478,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
           {/* Printed Coordinate & Bearing Register (REP02) */}
           <div>
-            <h3 className="text-xs font-semibold text-[#122E26] mb-2">
+            <h3 className="text-xs font-semibold text-ms-ink mb-2">
               Coordinate, Bearing & Interior Angle Register (WGS84 / UTM)
             </h3>
             <table className="w-full text-left border-collapse text-[11px] border border-slate-200">
@@ -544,7 +544,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold text-[#122E26]">
+              <h2 className="text-base font-semibold text-ms-ink">
                 Deterministic Geometry & Interoperability Test Suite
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
@@ -553,7 +553,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               </p>
             </div>
             <div className="text-right font-mono text-xs">
-              <div className="font-semibold text-[#00634F]">
+              <div className="font-semibold text-ms-brand">
                 {passedCount} / {suiteResults.length} checks passed
               </div>
               <div className="text-slate-500">Algorithm: wgs84-geodesic-v1</div>
@@ -568,12 +568,12 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-start gap-2.5 min-w-0">
                       {r.passed ? (
-                        <CheckCircle2 className="w-4 h-4 text-[#00634F] shrink-0 mt-0.5" />
+                        <CheckCircle2 className="w-4 h-4 text-ms-brand shrink-0 mt-0.5" />
                       ) : (
                         <XCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
                       )}
                       <div className="min-w-0">
-                        <div className="text-sm font-medium text-[#122E26]">{r.name}</div>
+                        <div className="text-sm font-medium text-ms-ink">{r.name}</div>
                         <div className="text-xs text-slate-500 mt-0.5">
                           {r.ticketRef} · Expected: {r.expectedLabel} · Observed: {r.actualLabel}
                         </div>
@@ -625,7 +625,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200">
-              <h2 className="text-sm font-semibold text-[#122E26]">
+              <h2 className="text-sm font-semibold text-ms-ink">
                 Ordered Delivery Backlog (plan.md)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -666,11 +666,11 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 },
               ].map((m) => (
                 <div key={m.id} className="px-5 py-3 flex items-start gap-3">
-                  <span className="font-mono font-semibold text-[#00634F] w-16 shrink-0">
+                  <span className="font-mono font-semibold text-ms-brand w-16 shrink-0">
                     {m.id}
                   </span>
                   <div>
-                    <div className="font-medium text-[#122E26]">{m.title}</div>
+                    <div className="font-medium text-ms-ink">{m.title}</div>
                     <div className="text-slate-600 mt-0.5">{m.detail}</div>
                   </div>
                 </div>
@@ -680,7 +680,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200">
-              <h2 className="text-sm font-semibold text-[#122E26]">
+              <h2 className="text-sm font-semibold text-ms-ink">
                 Core Surveying Invariants (docs/survey-engine.md)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -689,27 +689,27 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             </div>
             <ul className="divide-y divide-slate-200 text-xs text-slate-700">
               <li className="px-5 py-3">
-                <strong className="text-[#122E26]">WGS84 Ellipsoidal Geodesics:</strong> Area,
+                <strong className="text-ms-ink">WGS84 Ellipsoidal Geodesics:</strong> Area,
                 perimeter, and true forward bearings are computed on the WGS84 ellipsoid
                 (GeographicLib) — never in Web Mercator pixels or square degrees.
               </li>
               <li className="px-5 py-3">
-                <strong className="text-[#122E26]">Canonical RFC 7946 Geometry:</strong> Exterior
+                <strong className="text-ms-ink">Canonical RFC 7946 Geometry:</strong> Exterior
                 rings wind counter-clockwise, holes wind clockwise, closure is emitted explicitly,
                 and invalid topology (bow-ties, outside holes, overlaps) is rejected.
               </li>
               <li className="px-5 py-3">
-                <strong className="text-[#122E26]">Offline-First Private Storage:</strong> Zero
+                <strong className="text-ms-ink">Offline-First Private Storage:</strong> Zero
                 mandatory login or network requirement for capture, calculation, validation, print
                 plans, or local GIS file exchange.
               </li>
               <li className="px-5 py-3">
-                <strong className="text-[#122E26]">Indicative Disclosure:</strong> Phone GPS
+                <strong className="text-ms-ink">Indicative Disclosure:</strong> Phone GPS
                 clusters, imagery traces, and subdivision proposals never constitute an official
                 cadastral boundary or legal determination.
               </li>
               <li className="px-5 py-3">
-                <strong className="text-[#122E26]">Exact Unit Divisors (MET02):</strong> 1 acre =
+                <strong className="text-ms-ink">Exact Unit Divisors (MET02):</strong> 1 acre =
                 4,046.8564224 m², 1 decimal = 40.468564224 m², 1 ha = 10,000 m², 1 ft = 0.3048 m.
                 Calculated unrounded in base SI units and formatted on display only.
               </li>
@@ -723,7 +723,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200">
-              <h2 className="text-sm font-semibold text-[#122E26]">
+              <h2 className="text-sm font-semibold text-ms-ink">
                 Default Measurement & Capture Preferences
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -733,7 +733,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             <div className="p-5 space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1">
-                  <span className="font-medium text-[#122E26]">Default Area Unit</span>
+                  <span className="font-medium text-ms-ink">Default Area Unit</span>
                   <select
                     value={preferences.areaUnit}
                     onChange={(e) =>
@@ -755,7 +755,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 </label>
 
                 <label className="space-y-1">
-                  <span className="font-medium text-[#122E26]">Default Length Unit</span>
+                  <span className="font-medium text-ms-ink">Default Length Unit</span>
                   <select
                     value={preferences.lengthUnit}
                     onChange={(e) =>
@@ -775,7 +775,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 </label>
 
                 <label className="space-y-1">
-                  <span className="font-medium text-[#122E26]">Coordinate Display</span>
+                  <span className="font-medium text-ms-ink">Coordinate Display</span>
                   <select
                     value={preferences.coordFormat}
                     onChange={(e) =>
@@ -793,7 +793,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 </label>
 
                 <label className="space-y-1">
-                  <span className="font-medium text-[#122E26]">GNSS Screening Gate</span>
+                  <span className="font-medium text-ms-ink">GNSS Screening Gate</span>
                   <select
                     value={preferences.gnssGateM}
                     onChange={(e) =>
@@ -815,7 +815,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200">
-              <h2 className="text-sm font-semibold text-[#122E26]">
+              <h2 className="text-sm font-semibold text-ms-ink">
                 Local Storage & SHA-256 Verified Backup (IO09)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -826,19 +826,19 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               <dl className="grid grid-cols-3 gap-3 p-3 rounded-md bg-slate-50 border border-slate-200">
                 <div>
                   <dt className="text-slate-500">Saved Parcels</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-[#122E26] mt-0.5">
+                  <dd className="font-mono font-semibold tabular-nums text-ms-ink mt-0.5">
                     {allParcels.length}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-slate-500">Total Revisions</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-[#122E26] mt-0.5">
+                  <dd className="font-mono font-semibold tabular-nums text-ms-ink mt-0.5">
                     {allParcels.reduce((acc, p) => acc + p.history.length, 0)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-slate-500">Local Footprint</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-[#122E26] mt-0.5">
+                  <dd className="font-mono font-semibold tabular-nums text-ms-ink mt-0.5">
                     {(estimateLocalStorageBytes() / 1024).toFixed(1)} KB
                   </dd>
                 </div>
@@ -848,7 +848,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 <div
                   className={`p-3 rounded-md border ${
                     backupStatus.kind === 'ok'
-                      ? 'bg-[#E6F4EE] border-[#00634F]/25 text-[#122E26]'
+                      ? 'bg-ms-brand-subtle border-ms-brand/25 text-ms-ink'
                       : 'bg-red-50 border-red-200 text-red-900'
                   }`}
                 >
@@ -860,7 +860,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={handleExportBackup}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D]"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-ms-brand text-white font-medium hover:bg-ms-brand-hover"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Export Verified Backup

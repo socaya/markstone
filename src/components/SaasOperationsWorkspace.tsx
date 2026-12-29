@@ -54,7 +54,7 @@ const SERVICE_LABELS: Record<SurveyServiceType, string> = {
   'large-land-survey': 'Large Land Survey',
   'subdivision-beaconing': 'Subdivision & Road Design',
   'topographic-gis': 'Topographic & GIS Mapping',
-  'vitalarchitect-handoff': 'VitalArchitect Site Handoff',
+  'gis-cad-handoff': 'GIS / CAD Boundary API Package',
 };
 
 const JOB_STATUS_LABELS: Record<JobCardStatus, string> = {
@@ -174,7 +174,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
       areaM2: quoteParcel?.revision.metrics.netM2 ?? 10000,
       lotCount: quoteLots,
       includeRoadDesign: quoteIncludeRoad,
-      includeShapefileVitalPack: quoteIncludePack,
+      includeShapefilePack: quoteIncludePack,
       rates,
     });
   }, [quoteService, quoteParcel, quoteLots, quoteIncludeRoad, quoteIncludePack, rates]);
@@ -257,7 +257,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
       areaM2: job.estimatedAreaM2,
       lotCount: job.targetLotCount,
       includeRoadDesign: job.serviceType === 'subdivision-beaconing',
-      includeShapefileVitalPack: true,
+      includeShapefilePack: true,
       rates,
     });
     const invNum = `INV-2026-${String(1043 + invoices.length)}`;
@@ -380,8 +380,8 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                 onClick={() => setActiveTab(t.id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
                   activeTab === t.id
-                    ? 'bg-white text-[#122E26] shadow-xs'
-                    : 'text-slate-600 hover:text-[#122E26]'
+                    ? 'bg-white text-ms-ink shadow-xs'
+                    : 'text-slate-600 hover:text-ms-ink'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -394,13 +394,13 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
         <div className="flex items-center gap-5 text-xs">
           <div>
             <span className="text-slate-500">Active Jobs: </span>
-            <span className="font-mono font-semibold tabular-nums text-[#122E26]">
+            <span className="font-mono font-semibold tabular-nums text-ms-ink">
               {billingTotals.activeJobs}
             </span>
           </div>
           <div>
             <span className="text-slate-500">Collected: </span>
-            <span className="font-mono font-semibold tabular-nums text-[#00634F]">
+            <span className="font-mono font-semibold tabular-nums text-ms-brand">
               {fmtMoney(billingTotals.paid, rates.currency)}
             </span>
           </div>
@@ -412,13 +412,13 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
           </div>
           <div>
             <span className="text-slate-500">Plan: </span>
-            <span className="font-semibold text-[#122E26]">{activePlan.name}</span>
+            <span className="font-semibold text-ms-ink">{activePlan.name}</span>
           </div>
         </div>
       </div>
 
       {opsNotice && (
-        <div className="no-print px-4 py-2 rounded-md bg-[#E6F4EE] border border-[#00634F]/25 text-xs text-[#122E26] flex items-center justify-between">
+        <div className="no-print px-4 py-2 rounded-md bg-ms-brand-subtle border border-ms-brand/25 text-xs text-ms-ink flex items-center justify-between">
           <span>{opsNotice}</span>
           <button
             type="button"
@@ -463,7 +463,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
               <button
                 type="button"
                 onClick={() => setShowNewJobForm((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[#00634F] text-white hover:bg-[#004D3D] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-ms-brand text-white hover:bg-ms-brand-hover whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 New Job Card
@@ -588,7 +588,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-1.5 rounded bg-[#00634F] text-white font-medium hover:bg-[#004D3D]"
+                    className="px-4 py-1.5 rounded bg-ms-brand text-white font-medium hover:bg-ms-brand-hover"
                   >
                     Save Job Card
                   </button>
@@ -616,14 +616,14 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                         key={job.id}
                         onClick={() => setSelectedJobId(job.id)}
                         className={`cursor-pointer ${
-                          isSel ? 'bg-[#E6F4EE]' : 'hover:bg-slate-50'
+                          isSel ? 'bg-ms-brand-subtle' : 'hover:bg-slate-50'
                         }`}
                       >
-                        <td className="py-2.5 px-4 font-mono font-semibold text-[#122E26] whitespace-nowrap">
+                        <td className="py-2.5 px-4 font-mono font-semibold text-ms-ink whitespace-nowrap">
                           {job.jobCode}
                         </td>
                         <td className="py-2.5 px-4">
-                          <div className="font-medium text-[#122E26]">{job.title}</div>
+                          <div className="font-medium text-ms-ink">{job.title}</div>
                           <div className="text-[11px] text-slate-500">
                             {job.clientName} · {job.surveyorLead}
                           </div>
@@ -641,7 +641,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                           <span
                             className={
                               job.status === 'completed'
-                                ? 'text-[#00634F]'
+                                ? 'text-ms-brand'
                                 : job.status === 'qa-review'
                                   ? 'text-blue-700'
                                   : job.status === 'in-progress'
@@ -678,23 +678,23 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <h3 className="text-sm font-semibold text-[#122E26]">{activeJob.title}</h3>
+                  <h3 className="text-sm font-semibold text-ms-ink">{activeJob.title}</h3>
                   <div className="text-slate-600">
-                    Client: <span className="font-medium text-[#122E26]">{activeJob.clientName}</span>{' '}
+                    Client: <span className="font-medium text-ms-ink">{activeJob.clientName}</span>{' '}
                     ({activeJob.clientContact})
                   </div>
                 </div>
 
                 <div className="p-4 space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#122E26]">Workflow Stage</span>
+                    <span className="font-semibold text-ms-ink">Workflow Stage</span>
                     <select
                       aria-label="Job workflow stage"
                       value={activeJob.status}
                       onChange={(e) =>
                         handleUpdateJobStatus(activeJob.id, e.target.value as JobCardStatus)
                       }
-                      className="px-2.5 py-1 border border-slate-200 rounded bg-white font-medium text-[#122E26]"
+                      className="px-2.5 py-1 border border-slate-200 rounded bg-white font-medium text-ms-ink"
                     >
                       {Object.entries(JOB_STATUS_LABELS).map(([k, label]) => (
                         <option key={k} value={k}>
@@ -707,19 +707,19 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   <dl className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
                     <div>
                       <dt className="text-slate-500">Linked Parcel</dt>
-                      <dd className="font-medium text-[#122E26]">{activeJob.parcelAlias}</dd>
+                      <dd className="font-medium text-ms-ink">{activeJob.parcelAlias}</dd>
                     </div>
                     <div>
                       <dt className="text-slate-500">Surveyor Lead</dt>
-                      <dd className="font-medium text-[#122E26]">{activeJob.surveyorLead}</dd>
+                      <dd className="font-medium text-ms-ink">{activeJob.surveyorLead}</dd>
                     </div>
                     <div>
                       <dt className="text-slate-500">Instrument Kit</dt>
-                      <dd className="font-medium text-[#122E26]">{activeJob.equipmentKit}</dd>
+                      <dd className="font-medium text-ms-ink">{activeJob.equipmentKit}</dd>
                     </div>
                     <div>
                       <dt className="text-slate-500">Estimated Area</dt>
-                      <dd className="font-mono tabular-nums font-medium text-[#122E26]">
+                      <dd className="font-mono tabular-nums font-medium text-ms-ink">
                         {formatArea(activeJob.estimatedAreaM2, areaUnit)}
                       </dd>
                     </div>
@@ -727,7 +727,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                 </div>
 
                 <div className="p-4 space-y-2">
-                  <div className="font-semibold text-[#122E26]">Field & QA Checklist</div>
+                  <div className="font-semibold text-ms-ink">Field & QA Checklist</div>
                   <div className="space-y-1.5">
                     {activeJob.checklist.map((item) => (
                       <label
@@ -738,7 +738,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                           type="checkbox"
                           checked={item.done}
                           onChange={() => handleToggleChecklist(activeJob.id, item.id)}
-                          className="mt-0.5 accent-[#00634F]"
+                          className="mt-0.5 accent-ms-brand"
                         />
                         <span className={item.done ? 'line-through text-slate-400' : ''}>
                           {item.label}
@@ -754,7 +754,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                       <button
                         type="button"
                         onClick={() => onOpenParcel(activeJob.parcelId!)}
-                        className="px-3 py-2 rounded-md border border-slate-300 bg-white text-[#122E26] font-medium hover:bg-slate-50"
+                        className="px-3 py-2 rounded-md border border-slate-300 bg-white text-ms-ink font-medium hover:bg-slate-50"
                       >
                         Inspect Parcel
                       </button>
@@ -763,7 +763,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                       <button
                         type="button"
                         onClick={() => onOpenSubdivision(activeJob.parcelId!)}
-                        className="px-3 py-2 rounded-md border border-slate-300 bg-white text-[#122E26] font-medium hover:bg-slate-50"
+                        className="px-3 py-2 rounded-md border border-slate-300 bg-white text-ms-ink font-medium hover:bg-slate-50"
                       >
                         Plan Subdivision
                       </button>
@@ -772,7 +772,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   <button
                     type="button"
                     onClick={() => handleGenerateInvoiceFromJob(activeJob)}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D]"
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-ms-brand text-white font-medium hover:bg-ms-brand-hover"
                   >
                     <Receipt className="w-3.5 h-3.5" />
                     Generate Invoice from Job Card
@@ -795,7 +795,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
           <div className="no-print flex flex-col gap-4">
             <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 text-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#122E26]">Service Rate Card</h3>
+                <h3 className="text-sm font-semibold text-ms-ink">Service Rate Card</h3>
                 <select
                   aria-label="Billing currency"
                   value={rates.currency}
@@ -884,7 +884,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
             </div>
 
             <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 text-xs">
-              <h3 className="text-sm font-semibold text-[#122E26]">Instant Quote Builder</h3>
+              <h3 className="text-sm font-semibold text-ms-ink">Instant Quote Builder</h3>
               <div className="space-y-2">
                 <label className="block space-y-1">
                   <span className="text-slate-600">Parcel for Area Sizing</span>
@@ -951,7 +951,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                       type="checkbox"
                       checked={quoteIncludeRoad}
                       onChange={(e) => setQuoteIncludeRoad(e.target.checked)}
-                      className="accent-[#00634F]"
+                      className="accent-ms-brand"
                     />
                     Include Universal Access Road Network Design
                   </label>
@@ -960,9 +960,9 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                       type="checkbox"
                       checked={quoteIncludePack}
                       onChange={(e) => setQuoteIncludePack(e.target.checked)}
-                      className="accent-[#00634F]"
+                      className="accent-ms-brand"
                     />
-                    Include ESRI Shapefile & VitalArchitect Site Pack
+                    Include ESRI Shapefile & Signed Boundary API Pack
                   </label>
                 </div>
               </div>
@@ -970,14 +970,14 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
               <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
                 <div>
                   <div className="text-slate-500">Estimated Total (incl. {rates.taxRatePct}% tax)</div>
-                  <div className="text-base font-mono font-bold tabular-nums text-[#00634F]">
+                  <div className="text-base font-mono font-bold tabular-nums text-ms-brand">
                     {fmtMoney(liveQuote.grandTotal, rates.currency)}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={handleCreateInvoiceFromQuote}
-                  className="px-3.5 py-2 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D] whitespace-nowrap"
+                  className="px-3.5 py-2 rounded-md bg-ms-brand text-white font-medium hover:bg-ms-brand-hover whitespace-nowrap"
                 >
                   Issue Invoice
                 </button>
@@ -988,7 +988,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
           {/* Right: Invoice Register & Printable Tax Invoice Sheet */}
           <div className="flex flex-col gap-4 min-w-0">
             <div className="no-print bg-white border border-slate-200 rounded-lg overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-slate-200 font-semibold text-xs text-[#122E26]">
+              <div className="px-4 py-2.5 border-b border-slate-200 font-semibold text-xs text-ms-ink">
                 Invoice Ledger ({invoices.length})
               </div>
               <div className="overflow-x-auto">
@@ -1008,10 +1008,10 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                         key={inv.id}
                         onClick={() => setSelectedInvoiceId(inv.id)}
                         className={`cursor-pointer ${
-                          selectedInvoice?.id === inv.id ? 'bg-[#E6F4EE]' : 'hover:bg-slate-50'
+                          selectedInvoice?.id === inv.id ? 'bg-ms-brand-subtle' : 'hover:bg-slate-50'
                         }`}
                       >
-                        <td className="py-2 px-4 font-mono font-semibold text-[#122E26]">
+                        <td className="py-2 px-4 font-mono font-semibold text-ms-ink">
                           {inv.invoiceNumber}
                         </td>
                         <td className="py-2 px-4 text-slate-800">{inv.clientName}</td>
@@ -1022,7 +1022,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                           <span
                             className={
                               inv.status === 'paid'
-                                ? 'text-[#00634F]'
+                                ? 'text-ms-brand'
                                 : inv.status === 'overdue'
                                   ? 'text-red-700'
                                   : 'text-amber-800'
@@ -1031,7 +1031,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                             {inv.status}
                           </span>
                         </td>
-                        <td className="py-2 px-4 text-right font-mono font-semibold tabular-nums text-[#122E26]">
+                        <td className="py-2 px-4 text-right font-mono font-semibold tabular-nums text-ms-ink">
                           {fmtMoney(inv.grandTotal, inv.currency)}
                         </td>
                       </tr>
@@ -1045,7 +1045,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
               <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5 text-xs">
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4">
                   <div>
-                    <div className="text-base font-bold text-[#122E26]">
+                    <div className="text-base font-bold text-ms-ink">
                       {subscription.organizationName}
                     </div>
                     <div className="text-slate-500 mt-0.5">
@@ -1057,7 +1057,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                       <button
                         type="button"
                         onClick={() => handleSetInvoiceStatus(selectedInvoice.id, 'paid')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D]"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ms-brand text-white font-medium hover:bg-ms-brand-hover"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Mark Paid
@@ -1066,7 +1066,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                     <button
                       type="button"
                       onClick={() => window.print()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-[#122E26] font-medium hover:bg-slate-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-ms-ink font-medium hover:bg-slate-50"
                     >
                       <Printer className="w-3.5 h-3.5" />
                       Print Invoice
@@ -1077,7 +1077,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <div className="text-slate-500">Billed To</div>
-                    <div className="font-semibold text-[#122E26] mt-0.5">
+                    <div className="font-semibold text-ms-ink mt-0.5">
                       {selectedInvoice.clientName}
                     </div>
                     <div className="text-slate-600">{selectedInvoice.clientEmail}</div>
@@ -1085,7 +1085,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   <div className="text-right font-mono tabular-nums space-y-0.5">
                     <div>Issued: {selectedInvoice.issuedDate}</div>
                     <div>Due: {selectedInvoice.dueDate}</div>
-                    <div className="font-sans font-semibold uppercase text-[#00634F]">
+                    <div className="font-sans font-semibold capitalize text-ms-brand">
                       Status: {selectedInvoice.status}
                     </div>
                   </div>
@@ -1103,14 +1103,14 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   <tbody className="divide-y divide-slate-100">
                     {selectedInvoice.items.map((item) => (
                       <tr key={item.id}>
-                        <td className="py-2 px-3 text-[#122E26]">{item.description}</td>
+                        <td className="py-2 px-3 text-ms-ink">{item.description}</td>
                         <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-700">
                           {item.quantity} {item.unit}
                         </td>
                         <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-700">
                           {fmtMoney(item.unitPrice, selectedInvoice.currency)}
                         </td>
-                        <td className="py-2 px-3 text-right font-mono font-medium tabular-nums text-[#122E26]">
+                        <td className="py-2 px-3 text-right font-mono font-medium tabular-nums text-ms-ink">
                           {fmtMoney(item.total, selectedInvoice.currency)}
                         </td>
                       </tr>
@@ -1128,7 +1128,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                       <dt>Tax ({selectedInvoice.taxRatePct}%)</dt>
                       <dd>{fmtMoney(selectedInvoice.taxAmount, selectedInvoice.currency)}</dd>
                     </div>
-                    <div className="flex justify-between text-sm font-bold text-[#122E26] border-t border-slate-200 pt-1.5">
+                    <div className="flex justify-between text-sm font-bold text-ms-ink border-t border-slate-200 pt-1.5">
                       <dt>Total Due</dt>
                       <dd>{fmtMoney(selectedInvoice.grandTotal, selectedInvoice.currency)}</dd>
                     </div>
@@ -1153,7 +1153,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
           <div className="bg-white border border-slate-200 rounded-lg p-5">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
               <div>
-                <h2 className="text-base font-semibold text-[#122E26]">
+                <h2 className="text-base font-semibold text-ms-ink">
                   {subscription.organizationName} · {activePlan.name}
                 </h2>
                 <p className="text-xs text-slate-600 mt-0.5">
@@ -1167,7 +1167,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   onClick={() => setSubscription({ ...subscription, billingCycle: 'monthly' })}
                   className={`px-3 py-1.5 rounded font-medium ${
                     subscription.billingCycle === 'monthly'
-                      ? 'bg-white text-[#122E26] shadow-xs'
+                      ? 'bg-white text-ms-ink shadow-xs'
                       : 'text-slate-600'
                   }`}
                 >
@@ -1178,7 +1178,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   onClick={() => setSubscription({ ...subscription, billingCycle: 'annual' })}
                   className={`px-3 py-1.5 rounded font-medium ${
                     subscription.billingCycle === 'annual'
-                      ? 'bg-white text-[#122E26] shadow-xs'
+                      ? 'bg-white text-ms-ink shadow-xs'
                       : 'text-slate-600'
                   }`}
                 >
@@ -1190,21 +1190,21 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-4 text-xs">
               <div className="space-y-1">
                 <div className="text-slate-500">Portfolio Parcels</div>
-                <div className="text-lg font-mono font-bold tabular-nums text-[#122E26]">
+                <div className="text-lg font-mono font-bold tabular-nums text-ms-ink">
                   {parcels.length}
                 </div>
                 <div className="text-[11px] text-slate-500">Limit: {activePlan.limits.activeParcels}</div>
               </div>
               <div className="space-y-1">
                 <div className="text-slate-500">Team Seats</div>
-                <div className="text-lg font-mono font-bold tabular-nums text-[#122E26]">
+                <div className="text-lg font-mono font-bold tabular-nums text-ms-ink">
                   {subscription.seatsUsed} / {activePlan.limits.teamSeats}
                 </div>
                 <div className="text-[11px] text-slate-500">Licensed surveyors & GIS analysts</div>
               </div>
               <div className="space-y-1">
                 <div className="text-slate-500">Shapefile (.zip) Exports</div>
-                <div className="text-lg font-mono font-bold tabular-nums text-[#122E26]">
+                <div className="text-lg font-mono font-bold tabular-nums text-ms-ink">
                   {subscription.shapefileExportsThisMonth + shapefileExportCount}
                 </div>
                 <div className="text-[11px] text-slate-500">
@@ -1212,12 +1212,12 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                 </div>
               </div>
               <div className="space-y-1">
-                <div className="text-slate-500">VitalArchitect API Calls</div>
-                <div className="text-lg font-mono font-bold tabular-nums text-[#122E26]">
+                <div className="text-slate-500">Markstone REST API Calls</div>
+                <div className="text-lg font-mono font-bold tabular-nums text-ms-ink">
                   {(subscription.apiCallsThisMonth + apiCallCount).toLocaleString()}
                 </div>
                 <div className="text-[11px] text-slate-500">
-                  Allowance: {activePlan.limits.vitalArchitectApiCalls}
+                  Allowance: {activePlan.limits.restApiCalls}
                 </div>
               </div>
             </div>
@@ -1233,17 +1233,17 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                 <div
                   key={plan.id}
                   className={`bg-white rounded-lg p-5 flex flex-col justify-between gap-4 border ${
-                    isCurrent ? 'border-[#00634F] ring-1 ring-[#00634F]/20' : 'border-slate-200'
+                    isCurrent ? 'border-ms-brand ring-1 ring-ms-brand/20' : 'border-slate-200'
                   }`}
                 >
                   <div className="space-y-3">
                     <div>
                       <div className="text-xs text-slate-500">{plan.audience}</div>
-                      <h3 className="text-base font-bold text-[#122E26] mt-0.5">{plan.name}</h3>
+                      <h3 className="text-base font-bold text-ms-ink mt-0.5">{plan.name}</h3>
                     </div>
 
                     <div className="flex items-baseline gap-1">
-                      <span className="text-2xl font-mono font-bold tabular-nums text-[#122E26]">
+                      <span className="text-2xl font-mono font-bold tabular-nums text-ms-ink">
                         ${price}
                       </span>
                       <span className="text-xs text-slate-500">
@@ -1254,37 +1254,37 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                     <dl className="space-y-2 pt-2 border-t border-slate-100 text-xs">
                       <div className="flex justify-between gap-2">
                         <dt className="text-slate-500">Plots</dt>
-                        <dd className="font-medium text-[#122E26] text-right">
+                        <dd className="font-medium text-ms-ink text-right">
                           {plan.limits.activeParcels}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-2">
                         <dt className="text-slate-500">Large Land Cap</dt>
-                        <dd className="font-medium text-[#122E26] text-right">
+                        <dd className="font-medium text-ms-ink text-right">
                           {plan.limits.largeLandMaxHa}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-2">
                         <dt className="text-slate-500">Road Subdivision</dt>
-                        <dd className="font-medium text-[#122E26] text-right">
+                        <dd className="font-medium text-ms-ink text-right">
                           {plan.limits.subdivisionPlanner}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-2">
                         <dt className="text-slate-500">Shapefiles</dt>
-                        <dd className="font-medium text-[#122E26] text-right">
+                        <dd className="font-medium text-ms-ink text-right">
                           {plan.limits.shapefileExportsPerMo}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-2">
-                        <dt className="text-slate-500">VitalArchitect API</dt>
-                        <dd className="font-medium text-[#122E26] text-right">
-                          {plan.limits.vitalArchitectApiCalls}
+                        <dt className="text-slate-500">Markstone REST API</dt>
+                        <dd className="font-medium text-ms-ink text-right">
+                          {plan.limits.restApiCalls}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-2">
                         <dt className="text-slate-500">Satellite & RTK</dt>
-                        <dd className="font-medium text-[#122E26] text-right">
+                        <dd className="font-medium text-ms-ink text-right">
                           {plan.limits.satelliteGisRtk}
                         </dd>
                       </div>
@@ -1297,8 +1297,8 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                     onClick={() => handleSwitchPlan(plan.id)}
                     className={`w-full py-2 px-3 rounded-md text-xs font-medium inline-flex items-center justify-center gap-1.5 ${
                       isCurrent
-                        ? 'bg-[#E6F4EE] text-[#00634F] cursor-default'
-                        : 'bg-[#00634F] text-white hover:bg-[#004D3D]'
+                        ? 'bg-ms-brand-subtle text-ms-brand cursor-default'
+                        : 'bg-ms-brand text-white hover:bg-ms-brand-hover'
                     }`}
                   >
                     {isCurrent ? (
@@ -1317,8 +1317,8 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
 
           {/* Subscription Billing History */}
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-4 py-2.5 border-b border-slate-200 text-xs font-semibold text-[#122E26] flex items-center gap-2">
-              <FileText className="w-3.5 h-3.5 text-[#00634F]" />
+            <div className="px-4 py-2.5 border-b border-slate-200 text-xs font-semibold text-ms-ink flex items-center gap-2">
+              <FileText className="w-3.5 h-3.5 text-ms-brand" />
               Subscription Billing Ledger
             </div>
             <table className="w-full text-left border-collapse text-xs">
@@ -1334,11 +1334,11 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                 {subscription.billingHistory.map((row) => (
                   <tr key={row.id}>
                     <td className="py-2 px-4 font-mono tabular-nums text-slate-600">{row.date}</td>
-                    <td className="py-2 px-4 text-[#122E26]">{row.description}</td>
+                    <td className="py-2 px-4 text-ms-ink">{row.description}</td>
                     <td className="py-2 px-4 capitalize font-medium text-slate-700">
                       {row.status}
                     </td>
-                    <td className="py-2 px-4 text-right font-mono font-semibold tabular-nums text-[#122E26]">
+                    <td className="py-2 px-4 text-right font-mono font-semibold tabular-nums text-ms-ink">
                       ${row.amountUsd.toFixed(2)}
                     </td>
                   </tr>

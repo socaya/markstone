@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Building2,
   Check,
   CheckCircle2,
   Code2,
@@ -14,32 +13,42 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  Webhook,
 } from 'lucide-react';
+import { buildBoundaryExportPackage } from '../engine/boundaryPackage';
 import {
   exportParcelsToShapefileZip,
   importShapefileFromZip,
 } from '../engine/shapefileEngine';
 import { formatArea } from '../engine/surveyEngine';
-import { buildVitalArchitectPackage } from '../engine/vitalArchitect';
 import type {
   AreaUnit,
+  BoundaryExportPackage,
   LocalParcelRecord,
   ParcelRevision,
-  VitalArchitectSitePackage,
 } from '../types/parcel';
+import {
+  Button,
+  EmptyState,
+  NoticeBanner,
+  PageHeader,
+  StatusIndicator,
+} from './ui/DesignSystem';
+
+export type HubTab = 'api' | 'webhooks' | 'shapefiles';
 
 interface ApiGisHubWorkspaceProps {
   parcels: LocalParcelRecord[];
   selectedParcelId: string;
   areaUnit: AreaUnit;
   initialTab?: HubTab;
+  canManageApiKeys?: boolean;
   onImportRevisions: (revisions: ParcelRevision[], sourceLabel: string) => void;
   onApiActivity?: () => void;
   onShapefileExported?: () => void;
+  onAuditRecord?: (action: string, targetType: string, targetId: string, summary: string) => void;
   onOpenReviewWorkspace?: (tab?: 'print' | 'validation' | 'specs' | 'settings') => void;
 }
-
-type HubTab = 'vitalarchitect' | 'shapefiles' | 'api';
 
 interface ApiTokenSummary {
   id: string;
@@ -50,7 +59,7 @@ interface ApiTokenSummary {
   lastUsedAt: string | null;
 }
 
-interface SyncEventItem {
+interface WebhookDeliveryItem {
   id: string;
   parcelId: string;
   alias: string;
@@ -60,40 +69,46 @@ interface SyncEventItem {
   signatureSha256: string;
   status: string;
   httpStatus: number | null;
-  syncedAt: string;
+  deliveredAt: string;
   detail: string;
 }
+
+const INPUT_CLASS =
+  'w-full h-9 px-3 border border-ms-border rounded-[6px] bg-ms-surface text-[13px] text-ms-ink placeholder:text-ms-muted';
 
 export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
   parcels,
   selectedParcelId,
   areaUnit,
-  initialTab = 'vitalarchitect',
+  initialTab = 'api',
+  canManageApiKeys = true,
   onImportRevisions,
   onApiActivity,
   onShapefileExported,
+  onAuditRecord,
   onOpenReviewWorkspace,
 }) => {
   const [activeTab, setActiveTab] = useState<HubTab>(initialTab);
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
-  // VitalArchitect Bridge state
-  const [vaParcelId, setVaParcelId] = useState<string>(
+  // Generic Boundary Package & Webhook state
+  const [selectedExportParcelId, setSelectedExportParcelId] = useState<string>(
     selectedParcelId || parcels[0]?.id || ''
   );
   const [setbackM, setSetbackM] = useState<number>(3);
   const [webhookUrl, setWebhookUrl] = useState<string>('');
   const [dryRun, setDryRun] = useState<boolean>(true);
-  const [sitePkg, setSitePkg] = useState<VitalArchitectSitePackage | null>(null);
-  const [syncEvents, setSyncEvents] = useState<SyncEventItem[]>([]);
-  const [syncing, setSyncing] = useState(false);
+  const [boundaryPkg, setBoundaryPkg] = useState<BoundaryExportPackage | null>(null);
+  const [deliveries, setDeliveries] = useState<WebhookDeliveryItem[]>([]);
+  const [dispatching, setDispatching] = useState(false);
 
-  // Shapefile Manager state
+  // Shapefile Studio state
   const [selectedShpIds, setSelectedShpIds] = useState<string[]>(() =>
     parcels.slice(0, 4).map((p) => p.id)
   );
@@ -120,13 +135,13 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
   const [masterKeyVerified, setMasterKeyVerified] = useState<string | null>(null);
 
   const [tokens, setTokens] = useState<ApiTokenSummary[]>([]);
-  const [newTokenName, setNewTokenName] = useState('VitalArchitect Production Bridge');
+  const [newTokenName, setNewTokenName] = useState('GIS & CAD Integration Client');
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [explorerEndpoint, setExplorerEndpoint] = useState<string>('/api/v1/health');
   const [explorerOutput, setExplorerOutput] = useState<string>('');
 
-  const vaParcel = parcels.find((p) => p.id === vaParcelId) ?? parcels[0] ?? null;
+  const exportParcel = parcels.find((p) => p.id === selectedExportParcelId) ?? parcels[0] ?? null;
 
   // Bootstrap ephemeral same-origin session token into React memory only
   useEffect(() => {
@@ -149,19 +164,19 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
     };
   }, []);
 
-  // Refresh VitalArchitect live preview package whenever parcel or setback changes
+  // Refresh signed markstone-boundary-v1 preview whenever parcel or setback changes
   useEffect(() => {
-    if (!vaParcel) return;
+    if (!exportParcel) return;
     let active = true;
-    buildVitalArchitectPackage(vaParcel.revision, setbackM).then((pkg) => {
-      if (active) setSitePkg(pkg);
+    buildBoundaryExportPackage(exportParcel.revision, setbackM).then((pkg) => {
+      if (active) setBoundaryPkg(pkg);
     });
     return () => {
       active = false;
     };
-  }, [vaParcel, setbackM]);
+  }, [exportParcel, setbackM]);
 
-  // Load master key status, tokens, and sync log once session token is acquired
+  // Load master key status, tokens, and webhook delivery log once session token is acquired
   useEffect(() => {
     if (!sessionToken) return;
     const headers = { Authorization: `Bearer ${sessionToken}` };
@@ -177,16 +192,16 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
         if (d?.tokens) setTokens(d.tokens);
       })
       .catch(() => {});
-    fetch('/api/v1/integrations/vitalarchitect/sync-log', { headers })
+    fetch('/api/v1/webhooks/deliveries', { headers })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.events) setSyncEvents(d.events);
+        if (d?.deliveries) setDeliveries(d.deliveries);
       })
       .catch(() => {});
   }, [sessionToken]);
 
   const handleGenerateMasterKey = async () => {
-    if (!sessionToken) return;
+    if (!sessionToken || !canManageApiKeys) return;
     setGeneratingMasterKey(true);
     setMasterKeyVerified(null);
     setNotice(null);
@@ -209,9 +224,15 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
         persistedInEnv: Boolean(data.envOverrideActive),
       });
       onApiActivity?.();
+      onAuditRecord?.(
+        'api_key.rotate',
+        'api_key',
+        data.prefix,
+        `Generated & activated MARKSTONE_API_KEY (${data.prefix})`
+      );
       setNotice({
         kind: 'ok',
-        text: 'Generated and activated MARKSTONE_API_KEY on the live Markstone API server (SHA-256 hash in memory). Save it in AI Studio Settings → Secrets to persist across restarts.',
+        text: 'Generated and activated MARKSTONE_API_KEY on the live Markstone REST API v1 server (SHA-256 hash stored in memory). Save it in AI Studio Settings → Secrets to persist across restarts.',
       });
     } catch {
       setNotice({ kind: 'error', text: 'Failed to contact Markstone API key provisioning endpoint.' });
@@ -250,21 +271,21 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
     }
   };
 
-  const handleSyncVitalArchitect = async () => {
-    if (!vaParcel) return;
-    setSyncing(true);
+  const handleDispatchWebhook = async () => {
+    if (!exportParcel) return;
+    setDispatching(true);
     setNotice(null);
     try {
       if (sessionToken) {
-        const res = await fetch('/api/v1/integrations/vitalarchitect/sync', {
+        const res = await fetch('/api/v1/webhooks/dispatch', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${sessionToken}`,
           },
           body: JSON.stringify({
-            parcelId: vaParcel.revision.parcelId,
-            revision: vaParcel.revision,
+            parcelId: exportParcel.revision.parcelId,
+            revision: exportParcel.revision,
             setbackM,
             webhookUrl: webhookUrl.trim() || undefined,
             dryRun,
@@ -272,33 +293,39 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
         });
         const data = await res.json();
         if (!res.ok) {
-          setNotice({ kind: 'error', text: data.message || 'VitalArchitect sync failed.' });
+          setNotice({ kind: 'error', text: data.message || 'Boundary dispatch failed.' });
           return;
         }
-        setSitePkg(data.sitePackage);
-        setSyncEvents((prev) => [data.event, ...prev]);
+        setBoundaryPkg(data.boundaryPackage);
+        setDeliveries((prev) => [data.delivery, ...prev]);
         onApiActivity?.();
-        setNotice({ kind: 'ok', text: data.event.detail });
-      } else if (sitePkg) {
+        onAuditRecord?.(
+          'webhook.dispatch',
+          'parcel',
+          exportParcel.revision.parcelId,
+          `Dispatched markstone-boundary-v1 for "${exportParcel.revision.alias}" (${data.delivery.status})`
+        );
+        setNotice({ kind: 'ok', text: data.delivery.detail });
+      } else if (boundaryPkg) {
         setNotice({
           kind: 'ok',
-          text: 'Generated local signed VitalArchitect site package (offline mode).',
+          text: 'Generated local signed markstone-boundary-v1 package (offline mode).',
         });
       }
     } catch {
-      setNotice({ kind: 'error', text: 'Failed to reach Markstone API sync endpoint.' });
+      setNotice({ kind: 'error', text: 'Failed to reach Markstone REST API webhook endpoint.' });
     } finally {
-      setSyncing(false);
+      setDispatching(false);
     }
   };
 
-  const handleDownloadVitalArchitectJson = () => {
-    if (!sitePkg || !vaParcel) return;
-    const blob = new Blob([JSON.stringify(sitePkg, null, 2)], { type: 'application/json' });
+  const handleDownloadBoundaryJson = () => {
+    if (!boundaryPkg || !exportParcel) return;
+    const blob = new Blob([JSON.stringify(boundaryPkg, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${vaParcel.revision.alias.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-vitalarchitect.json`;
+    a.download = `${exportParcel.revision.alias.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-boundary-v1.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -321,6 +348,12 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
     a.click();
     URL.revokeObjectURL(url);
     onShapefileExported?.();
+    onAuditRecord?.(
+      'shapefile.export',
+      'shapefile',
+      fileName,
+      `Exported ESRI Shapefile "${fileName}" with ${featureCount} polygon feature(s)`
+    );
     setNotice({
       kind: 'ok',
       text: `Created ESRI Shapefile bundle "${fileName}" (.shp, .shx, .dbf, .prj, .cpg) with ${featureCount} polygon feature${featureCount === 1 ? '' : 's'}.`,
@@ -356,7 +389,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
 
   const handleCreateToken = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sessionToken) return;
+    if (!sessionToken || !canManageApiKeys) return;
     try {
       const res = await fetch('/api/v1/integrations/tokens', {
         method: 'POST',
@@ -366,7 +399,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
         },
         body: JSON.stringify({
           name: newTokenName,
-          scopes: ['parcels:read', 'parcels:write', 'shapefiles:manage', 'vitalarchitect:sync'],
+          scopes: ['parcels:read', 'parcels:write', 'shapefiles:manage', 'webhooks:dispatch'],
         }),
       });
       const data = await res.json();
@@ -387,26 +420,32 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
         ...prev,
       ]);
       onApiActivity?.();
+      onAuditRecord?.('api_token.create', 'api_token', data.id, `Issued scoped API token "${data.name}"`);
     } catch {
       setNotice({ kind: 'error', text: 'Failed to create integration token.' });
     }
   };
 
   const handleRevokeToken = async (id: string) => {
-    if (!sessionToken) return;
+    if (!sessionToken || !canManageApiKeys) return;
     const res = await fetch(`/api/v1/integrations/tokens/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${sessionToken}` },
     });
     if (res.ok) {
       setTokens((prev) => prev.filter((t) => t.id !== id));
+      onAuditRecord?.('api_token.revoke', 'api_token', id, `Revoked scoped API token ${id}`);
     }
   };
 
   const handleRunExplorer = async () => {
     try {
       const headers: Record<string, string> = {};
-      if (sessionToken && explorerEndpoint !== '/api/v1/health' && explorerEndpoint !== '/api/v1/openapi.json') {
+      if (
+        sessionToken &&
+        explorerEndpoint !== '/api/v1/health' &&
+        explorerEndpoint !== '/api/v1/openapi.json'
+      ) {
         headers.Authorization = `Bearer ${sessionToken}`;
       }
       const res = await fetch(explorerEndpoint, { headers });
@@ -427,18 +466,42 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
   };
 
   const originUrl = typeof window !== 'undefined' ? window.location.origin : 'https://markstone.app';
-  const curlExample = `curl -H "Authorization: Bearer <MARKSTONE_API_TOKEN>" \\\n  "${originUrl}/api/v1/integrations/vitalarchitect/boundaries/${vaParcel?.revision.parcelId ?? '<parcelId>'}?setbackM=${setbackM}"`;
+  const curlExample = `curl -H "Authorization: Bearer <MARKSTONE_API_KEY>" \\\n  "${originUrl}/api/v1/parcels/${exportParcel?.revision.parcelId ?? '<parcelId>'}/boundary-package?setbackM=${setbackM}"`;
 
   return (
     <div className="flex flex-col gap-4">
+      <PageHeader
+        title={activeTab === 'shapefiles' ? 'ESRI Shapefile Studio' : 'Markstone API & Integrations'}
+        description="Manage REST API v1 keys, inspect OpenAPI 3.1 endpoints, dispatch signed boundary packages, and exchange standard ESRI Shapefiles."
+        actions={
+          <>
+            {onOpenReviewWorkspace && (
+              <Button variant="outline" onClick={() => onOpenReviewWorkspace('validation')}>
+                QA Suite, Print &amp; Backup
+              </Button>
+            )}
+            <StatusIndicator
+              status={apiOnline === null ? 'planned' : apiOnline ? 'active' : 'review'}
+              label={
+                apiOnline === null
+                  ? 'Connecting…'
+                  : apiOnline
+                    ? 'Markstone API v1.3 Active'
+                    : 'Offline Fallback'
+              }
+            />
+          </>
+        }
+      />
+
       {/* Sub-navigation bar */}
-      <div className="bg-white border border-slate-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
+      <div className="bg-ms-surface border border-ms-border rounded-[8px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-1 p-0.5 bg-ms-surface-secondary border border-ms-border rounded-[6px]">
           {(
             [
-              { id: 'vitalarchitect', label: 'VitalArchitect Bridge', icon: Building2 },
-              { id: 'shapefiles', label: 'ESRI Shapefile Manager', icon: FileArchive },
-              { id: 'api', label: 'Markstone API & Tokens', icon: Code2 },
+              { id: 'api', label: 'Markstone API & Keys', icon: Code2 },
+              { id: 'webhooks', label: 'Boundary Packages & Webhooks', icon: Webhook },
+              { id: 'shapefiles', label: 'ESRI Shapefile Studio', icon: FileArchive },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -447,10 +510,10 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] whitespace-nowrap shrink-0 transition-colors ${
                   activeTab === t.id
-                    ? 'bg-white text-[#122E26] shadow-xs'
-                    : 'text-slate-600 hover:text-[#122E26]'
+                    ? 'bg-ms-surface text-ms-ink border border-ms-border'
+                    : 'text-ms-secondary hover:text-ms-ink border border-transparent'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -460,62 +523,304 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
           })}
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-slate-600">
-          {onOpenReviewWorkspace && (
-            <button
-              type="button"
-              onClick={() => onOpenReviewWorkspace('validation')}
-              className="px-2.5 py-1.5 rounded border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium whitespace-nowrap"
-            >
-              QA Suite, Print &amp; Backup
-            </button>
-          )}
-          <div>
-            API Service:{' '}
-            <span className={`font-semibold ${apiOnline ? 'text-[#00634F]' : 'text-amber-800'}`}>
-              {apiOnline === null ? 'Connecting…' : apiOnline ? 'Markstone API v1 Active' : 'Offline Fallback'}
-            </span>
-          </div>
-        </div>
+        <a
+          href="/api/v1/openapi.json"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-xs font-medium text-ms-brand hover:underline"
+        >
+          OpenAPI 3.1 Specification →
+        </a>
       </div>
 
       {notice && (
-        <div
-          className={`px-4 py-2 rounded-md border text-xs flex items-center justify-between ${
-            notice.kind === 'ok'
-              ? 'bg-[#E6F4EE] border-[#00634F]/25 text-[#122E26]'
-              : 'bg-red-50 border-red-200 text-red-900'
-          }`}
+        <NoticeBanner
+          tone={notice.kind === 'ok' ? 'success' : 'error'}
+          onDismiss={() => setNotice(null)}
         >
-          <span>{notice.text}</span>
-          <button type="button" onClick={() => setNotice(null)} className="underline font-medium">
-            Dismiss
-          </button>
+          {notice.text}
+        </NoticeBanner>
+      )}
+
+      {/* TAB 1: LIVE MARKSTONE API EXPLORER, MARKSTONE_API_KEY & SCOPED TOKENS */}
+      {activeTab === 'api' && (
+        <div className="space-y-4">
+          {/* MARKSTONE_API_KEY Server Master Key Provisioning Card */}
+          <div className="bg-ms-surface border border-ms-border rounded-[8px] p-4 space-y-3 text-[13px]">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1 max-w-2xl">
+                <h2 className="text-sm font-semibold text-ms-ink flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-ms-brand" />
+                  MARKSTONE_API_KEY Server Key
+                </h2>
+                <p className="text-xs text-ms-secondary leading-relaxed">
+                  Generates a 256-bit cryptographic API key and applies its SHA-256 hash immediately
+                  to the running Markstone REST API v1 server. To persist across restarts without
+                  committing secrets to Git, store the value in AI Studio{' '}
+                  <span className="font-medium text-ms-ink">Settings → Secrets</span> as{' '}
+                  <code className="font-mono text-ms-ink">MARKSTONE_API_KEY</code>.
+                </p>
+              </div>
+              <Button
+                variant="primary"
+                disabled={!sessionToken || generatingMasterKey || !canManageApiKeys}
+                onClick={handleGenerateMasterKey}
+                title={
+                  canManageApiKeys
+                    ? 'Generate and activate MARKSTONE_API_KEY'
+                    : 'Current role lacks api_keys.manage permission'
+                }
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                {generatingMasterKey
+                  ? 'Generating…'
+                  : masterKeyStatus?.configured
+                    ? 'Rotate & Apply Key'
+                    : 'Generate & Apply MARKSTONE_API_KEY'}
+              </Button>
+            </div>
+
+            {!canManageApiKeys && (
+              <NoticeBanner tone="info">
+                API key generation and revocation require the <code className="font-mono">api_keys.manage</code>{' '}
+                permission (Organisation Owner or Platform Operator).
+              </NoticeBanner>
+            )}
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs text-ms-secondary pt-2.5 border-t border-ms-border">
+              <StatusIndicator
+                status={masterKeyStatus?.configured ? 'active' : 'review'}
+                label={
+                  masterKeyStatus?.configured
+                    ? masterKeyStatus.source === 'env'
+                      ? 'Active (Environment Secret)'
+                      : 'Active (Live Server Runtime)'
+                    : 'Not Yet Generated'
+                }
+              />
+              {masterKeyStatus?.prefix && (
+                <span>
+                  Active Prefix:{' '}
+                  <code className="font-mono text-ms-ink">{masterKeyStatus.prefix}</code>
+                </span>
+              )}
+              {masterKeyStatus?.activatedAt && (
+                <span>
+                  Activated UTC:{' '}
+                  <code className="font-mono tabular-nums text-ms-ink">
+                    {masterKeyStatus.activatedAt}
+                  </code>
+                </span>
+              )}
+            </div>
+
+            {generatedMasterKey && (
+              <div className="p-3.5 rounded-[6px] bg-ms-warning-subtle border border-ms-warning/30 text-ms-ink space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">
+                    MARKSTONE_API_KEY Active Now — Copy &amp; Store Safely (Shown Once)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleCopy(generatedMasterKey, 'master-raw')}
+                    >
+                      {copiedId === 'master-raw' ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      {copiedId === 'master-raw' ? 'Copied Key' : 'Copy Key'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        handleCopy(`MARKSTONE_API_KEY=${generatedMasterKey}`, 'master-env')
+                      }
+                    >
+                      {copiedId === 'master-env' ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      {copiedId === 'master-env' ? 'Copied .env Line' : 'Copy .env Line'}
+                    </Button>
+                    <Button variant="primary" size="sm" onClick={handleVerifyMasterKey}>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Verify Live Auth
+                    </Button>
+                  </div>
+                </div>
+                <code className="block break-all font-mono text-xs bg-ms-surface px-3 py-2 rounded-[6px] border border-ms-border text-ms-ink">
+                  {generatedMasterKey}
+                </code>
+                {masterKeyVerified && (
+                  <div className="text-xs font-medium text-ms-success">{masterKeyVerified}</div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)] gap-4">
+            {/* Left: Scoped Integration Token Manager */}
+            <div className="bg-ms-surface border border-ms-border rounded-[8px] p-4 space-y-4 text-[13px]">
+              <div>
+                <h2 className="text-sm font-semibold text-ms-ink flex items-center gap-1.5">
+                  <KeyRound className="w-4 h-4 text-ms-brand" />
+                  Scoped REST API Tokens
+                </h2>
+                <p className="text-xs text-ms-secondary mt-0.5">
+                  Issue least-privilege Bearer tokens for external GIS, CAD, ERP, or custom
+                  integrations. Only SHA-256 hashes are retained on the server.
+                </p>
+              </div>
+
+              <form onSubmit={handleCreateToken} className="flex gap-2">
+                <input
+                  type="text"
+                  value={newTokenName}
+                  onChange={(e) => setNewTokenName(e.target.value)}
+                  placeholder="Client integration name"
+                  className={INPUT_CLASS}
+                />
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={!sessionToken || !canManageApiKeys}
+                >
+                  Create Key
+                </Button>
+              </form>
+
+              {revealedToken && (
+                <div className="p-3 rounded-[6px] bg-ms-warning-subtle border border-ms-warning/30 text-ms-ink space-y-1.5">
+                  <div className="text-xs font-semibold">Copy your new API token now (shown once)</div>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 break-all font-mono text-[11px] bg-ms-surface px-2.5 py-1.5 rounded-[4px] border border-ms-border">
+                      {revealedToken}
+                    </code>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleCopy(revealedToken, 'tok')}
+                      aria-label="Copy token"
+                    >
+                      {copiedId === 'tok' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              <div className="divide-y divide-ms-border border border-ms-border rounded-[6px]">
+                {tokens.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-ms-muted">
+                    No external integration keys created yet.
+                  </div>
+                ) : (
+                  tokens.map((t) => (
+                    <div key={t.id} className="p-3 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-ms-ink truncate">{t.name}</div>
+                        <div className="font-mono text-[11px] text-ms-muted truncate">
+                          {t.prefix} · {t.scopes.join(', ')}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canManageApiKeys}
+                        onClick={() => handleRevokeToken(t.id)}
+                        className="p-1.5 text-ms-muted hover:text-ms-error disabled:opacity-40 shrink-0 rounded-[4px]"
+                        title="Revoke token"
+                        aria-label={`Revoke token ${t.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Right: Interactive Live REST API Console */}
+            <div className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden flex flex-col">
+              <div className="p-3.5 border-b border-ms-border flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Select Markstone API endpoint"
+                  value={explorerEndpoint}
+                  onChange={(e) => setExplorerEndpoint(e.target.value)}
+                  className="flex-1 min-w-[260px] h-9 px-3 border border-ms-border rounded-[6px] bg-ms-surface text-xs text-ms-ink font-mono"
+                >
+                  <option value="/api/v1/health">GET /api/v1/health</option>
+                  <option value="/api/v1/openapi.json">GET /api/v1/openapi.json (OpenAPI 3.1)</option>
+                  <option value="/api/v1/parcels">GET /api/v1/parcels</option>
+                  {exportParcel && (
+                    <option value={`/api/v1/parcels/${exportParcel.revision.parcelId}`}>
+                      GET /api/v1/parcels/{exportParcel.revision.parcelId.slice(0, 8)}…
+                    </option>
+                  )}
+                  {exportParcel && (
+                    <option
+                      value={`/api/v1/parcels/${exportParcel.revision.parcelId}/boundary-package?setbackM=${setbackM}`}
+                    >
+                      GET /api/v1/parcels/…/boundary-package?setbackM={setbackM}
+                    </option>
+                  )}
+                  <option value="/api/v1/workspaces">GET /api/v1/workspaces</option>
+                  <option value="/api/v1/modules">GET /api/v1/modules (Registry)</option>
+                  <option value="/api/v1/audit">GET /api/v1/audit (Audit Ledger)</option>
+                  <option value="/api/v1/webhooks/deliveries">GET /api/v1/webhooks/deliveries</option>
+                </select>
+
+                <Button variant="primary" onClick={handleRunExplorer}>
+                  <Play className="w-3.5 h-3.5" />
+                  Run Live Request
+                </Button>
+
+                <a
+                  href="/api/v1/openapi.json"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[6px] border border-ms-border bg-ms-surface text-xs font-medium text-ms-ink hover:bg-ms-surface-hover whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  OpenAPI JSON
+                </a>
+              </div>
+
+              <pre className="flex-1 p-4 bg-[#181D23] text-slate-100 font-mono text-xs min-h-[340px] max-h-[480px] overflow-auto">
+                {explorerOutput ||
+                  'Click "Run Live Request" to inspect live responses from the Markstone REST API v1 server.'}
+              </pre>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* TAB 1: VITALARCHITECT ARCHITECTURAL BOUNDARY BRIDGE */}
-      {activeTab === 'vitalarchitect' && (
+      {/* TAB 2: SIGNED BOUNDARY PACKAGES & GENERIC HTTPS WEBHOOKS */}
+      {activeTab === 'webhooks' && (
         <div className="grid grid-cols-1 lg:grid-cols-[390px_minmax(0,1fr)] gap-4">
-          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4 text-xs">
+          <div className="bg-ms-surface border border-ms-border rounded-[8px] p-4 space-y-4 text-[13px] h-fit">
             <div>
-              <h2 className="text-sm font-semibold text-[#122E26]">
-                VitalArchitect Boundary Integration
+              <h2 className="text-sm font-semibold text-ms-ink">
+                Standard Boundary Package &amp; Webhook Dispatch
               </h2>
-              <p className="text-slate-500 mt-0.5">
+              <p className="text-xs text-ms-secondary mt-0.5 leading-relaxed">
                 Packages validated WGS84 parcel geometry, UTM/EPSG projection, local metric ENU
-                site coordinates, and buildable setback envelopes for direct import into
-                VitalArchitect.
+                coordinates, and optional inward setback envelope into a signed{' '}
+                <code className="font-mono">markstone-boundary-v1</code> payload for any downstream
+                GIS, CAD, or ERP API.
               </p>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               <label className="block space-y-1">
-                <span className="font-medium text-[#122E26]">Parcel to Load into VitalArchitect</span>
+                <span className="text-xs font-medium text-ms-ink">Parcel to Export or Dispatch</span>
                 <select
-                  value={vaParcel?.id ?? ''}
-                  onChange={(e) => setVaParcelId(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded bg-white"
+                  value={exportParcel?.id ?? ''}
+                  onChange={(e) => setSelectedExportParcelId(e.target.value)}
+                  className={INPUT_CLASS}
                 >
                   {parcels.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -526,8 +831,8 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
               </label>
 
               <label className="block space-y-1">
-                <span className="font-medium text-[#122E26]">
-                  Architectural Perimeter Setback (metres)
+                <span className="text-xs font-medium text-ms-ink">
+                  Perimeter Setback Envelope (metres)
                 </span>
                 <input
                   type="number"
@@ -536,13 +841,13 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                   step={0.5}
                   value={setbackM}
                   onChange={(e) => setSetbackM(Number(e.target.value) || 0)}
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded font-mono tabular-nums"
+                  className={`${INPUT_CLASS} font-mono tabular-nums`}
                 />
               </label>
 
               <label className="block space-y-1">
-                <span className="font-medium text-[#122E26]">
-                  VitalArchitect HTTPS Webhook URL (Optional)
+                <span className="text-xs font-medium text-ms-ink">
+                  Target HTTPS Webhook URL (Optional)
                 </span>
                 <input
                   type="url"
@@ -551,175 +856,176 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                     setWebhookUrl(e.target.value);
                     if (e.target.value.trim()) setDryRun(false);
                   }}
-                  placeholder="https://api.vitalarchitect.example/v1/sites/intake"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded font-mono text-[11px]"
+                  placeholder="https://api.example.org/webhooks/markstone"
+                  className={`${INPUT_CLASS} font-mono text-xs`}
                 />
               </label>
 
-              <label className="inline-flex items-center gap-2 text-slate-700">
+              <label className="inline-flex items-center gap-2 text-xs text-ms-secondary cursor-pointer">
                 <input
                   type="checkbox"
                   checked={dryRun}
                   onChange={(e) => setDryRun(e.target.checked)}
-                  className="accent-[#00634F]"
+                  className="accent-ms-brand"
                 />
                 Stage on Markstone API for pull (no outbound webhook push)
               </label>
             </div>
 
-            {sitePkg && (
-              <dl className="p-3 rounded-md bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]">
+            {boundaryPkg && (
+              <dl className="p-3 rounded-[6px] bg-ms-surface-secondary border border-ms-border space-y-1.5 text-xs">
                 <div className="flex justify-between">
-                  <dt className="text-slate-500">Projected CRS</dt>
-                  <dd className="font-mono font-semibold text-[#122E26]">
-                    EPSG:{sitePkg.projection.projectedUtmEpsg} ({sitePkg.projection.utmZone})
+                  <dt className="text-ms-muted">Projected CRS</dt>
+                  <dd className="font-mono font-semibold text-ms-ink">
+                    EPSG:{boundaryPkg.projection.projectedUtmEpsg} ({boundaryPkg.projection.utmZone})
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-slate-500">Gross / Net Site Area</dt>
-                  <dd className="font-mono tabular-nums text-[#122E26]">
-                    {formatArea(sitePkg.metrics.netM2, areaUnit)}
+                  <dt className="text-ms-muted">Gross / Net Site Area</dt>
+                  <dd className="font-mono tabular-nums text-ms-ink">
+                    {formatArea(boundaryPkg.metrics.netM2, areaUnit)}
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-slate-500">Buildable Envelope ({setbackM} m setback)</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-[#00634F]">
-                    {formatArea(sitePkg.metrics.buildableEnvelopeM2, areaUnit)}
+                  <dt className="text-ms-muted">Buildable Envelope ({setbackM} m setback)</dt>
+                  <dd className="font-mono font-semibold tabular-nums text-ms-brand">
+                    {formatArea(boundaryPkg.metrics.buildableEnvelopeM2, areaUnit)}
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-slate-500">SHA-256 Provenance</dt>
-                  <dd className="font-mono text-slate-700">
-                    {sitePkg.signatureSha256.slice(0, 14)}…
+                  <dt className="text-ms-muted">SHA-256 Provenance</dt>
+                  <dd className="font-mono text-ms-secondary">
+                    {boundaryPkg.signatureSha256.slice(0, 14)}…
                   </dd>
                 </div>
               </dl>
             )}
 
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={syncing || !vaParcel}
-                onClick={handleSyncVitalArchitect}
-                className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D] disabled:opacity-50"
+              <Button
+                variant="primary"
+                disabled={dispatching || !exportParcel}
+                onClick={handleDispatchWebhook}
               >
                 <Send className="w-3.5 h-3.5" />
-                {syncing ? 'Syncing…' : 'Publish & Sync'}
-              </button>
-              <button
-                type="button"
-                disabled={!sitePkg}
-                onClick={handleDownloadVitalArchitectJson}
-                className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-md border border-slate-300 bg-white text-[#122E26] font-medium hover:bg-slate-50"
+                {dispatching ? 'Dispatching…' : 'Publish & Dispatch'}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!boundaryPkg}
+                onClick={handleDownloadBoundaryJson}
               >
                 <Download className="w-3.5 h-3.5" />
-                Download Site JSON
-              </button>
+                Download JSON
+              </Button>
             </div>
           </div>
 
-          {/* Right: Live Payload Preview + Pull Snippet + Sync History */}
+          {/* Right: Live Payload Preview + Pull Snippet + Delivery Log */}
           <div className="flex flex-col gap-4 min-w-0">
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#122E26]">
-                  VitalArchitect Site Pull Request & Payload (`vitalarchitect-site-v1`)
+            <div className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-ms-border flex items-center justify-between text-xs">
+                <span className="font-semibold text-ms-ink">
+                  REST Pull Example &amp; Signed Payload (<code className="font-mono">markstone-boundary-v1</code>)
                 </span>
                 <button
                   type="button"
                   onClick={() => handleCopy(curlExample, 'curl')}
-                  className="inline-flex items-center gap-1 text-[#00634F] font-medium"
+                  className="inline-flex items-center gap-1 text-ms-brand font-medium hover:underline"
                 >
                   {copiedId === 'curl' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   {copiedId === 'curl' ? 'Copied' : 'Copy cURL'}
                 </button>
               </div>
-              <pre className="p-3 bg-slate-900 text-emerald-200 text-[11px] font-mono overflow-x-auto">
+              <pre className="p-3 bg-[#181D23] text-slate-100 text-xs font-mono overflow-x-auto">
                 {curlExample}
               </pre>
-              <pre className="p-4 bg-slate-50 text-slate-800 text-[11px] font-mono max-h-64 overflow-auto border-t border-slate-200">
-                {sitePkg ? JSON.stringify(sitePkg, null, 2) : 'Select a parcel to preview payload.'}
+              <pre className="p-4 bg-ms-surface-secondary text-ms-ink text-[11px] font-mono max-h-64 overflow-auto border-t border-ms-border">
+                {boundaryPkg ? JSON.stringify(boundaryPkg, null, 2) : 'Select a parcel to preview payload.'}
               </pre>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-slate-200 text-xs font-semibold text-[#122E26]">
-                VitalArchitect Sync Audit Log ({syncEvents.length})
+            <div className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden">
+              <div className="px-4 py-3 border-b border-ms-border text-[13px] font-semibold text-ms-ink">
+                Webhook &amp; API Delivery Log ({deliveries.length})
               </div>
-              {syncEvents.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500">
-                  No sync events recorded yet. Click "Publish & Sync" to stage or deliver a signed
-                  site boundary package.
-                </div>
+              {deliveries.length === 0 ? (
+                <EmptyState
+                  title="No webhook deliveries yet"
+                  description="Click Publish & Dispatch to stage or send a signed markstone-boundary-v1 payload."
+                />
               ) : (
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                      <th className="py-2 px-4 font-medium">Parcel</th>
-                      <th className="py-2 px-4 font-medium">Target</th>
-                      <th className="py-2 px-4 font-medium">Status</th>
-                      <th className="py-2 px-4 font-medium">Timestamp</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {syncEvents.map((ev) => (
-                      <tr key={ev.id}>
-                        <td className="py-2 px-4 font-medium text-[#122E26]">{ev.alias}</td>
-                        <td className="py-2 px-4 font-mono text-[11px] text-slate-600">
-                          {ev.endpointHost}
-                        </td>
-                        <td className="py-2 px-4 capitalize font-medium text-[#00634F]">
-                          {ev.status}
-                        </td>
-                        <td className="py-2 px-4 font-mono tabular-nums text-slate-500">
-                          {ev.syncedAt}
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-[13px]">
+                    <thead>
+                      <tr className="border-b border-ms-border bg-ms-surface-secondary text-xs text-ms-secondary">
+                        <th className="py-2.5 px-4 font-medium">Parcel</th>
+                        <th className="py-2.5 px-4 font-medium">Target</th>
+                        <th className="py-2.5 px-4 font-medium">Status</th>
+                        <th className="py-2.5 px-4 font-medium">Timestamp</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-ms-border">
+                      {deliveries.map((ev) => (
+                        <tr key={ev.id} className="hover:bg-ms-surface-hover">
+                          <td className="py-2.5 px-4 font-medium text-ms-ink">{ev.alias}</td>
+                          <td className="py-2.5 px-4 font-mono text-xs text-ms-secondary">
+                            {ev.endpointHost}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <StatusIndicator status="active" label={ev.status} />
+                          </td>
+                          <td className="py-2.5 px-4 font-mono text-xs tabular-nums text-ms-muted">
+                            {ev.deliveredAt}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB 2: ESRI SHAPEFILE MANAGER (.SHP/.SHX/.DBF/.PRJ/.ZIP) */}
+      {/* TAB 3: ESRI SHAPEFILE STUDIO (.SHP/.SHX/.DBF/.PRJ/.ZIP) */}
       {activeTab === 'shapefiles' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Create & Export Shapefile Bundle */}
-          <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4 text-xs">
+          <div className="bg-ms-surface border border-ms-border rounded-[8px] p-5 space-y-4 text-[13px]">
             <div>
-              <h2 className="text-sm font-semibold text-[#122E26]">
-                Create & Export ESRI Shapefile Archive (.zip)
+              <h2 className="text-sm font-semibold text-ms-ink">
+                Create &amp; Export ESRI Shapefile Archive (.zip)
               </h2>
-              <p className="text-slate-500 mt-0.5">
-                Generates standards-compliant binary <code>.shp</code> (Polygon Type 5, ESRI
-                winding), <code>.shx</code> index, <code>.dbf</code> attribute table, WGS84{' '}
-                <code>.prj</code>, and <code>.cpg</code> ready for QGIS, ArcGIS, AutoCAD Civil 3D,
-                and VitalArchitect.
+              <p className="text-xs text-ms-secondary mt-0.5 leading-relaxed">
+                Generates standards-compliant binary <code className="font-mono">.shp</code>{' '}
+                (Polygon Type 5, ESRI winding), <code className="font-mono">.shx</code> index,{' '}
+                <code className="font-mono">.dbf</code> attribute table, WGS84{' '}
+                <code className="font-mono">.prj</code>, and <code className="font-mono">.cpg</code>{' '}
+                ready for QGIS, ArcGIS, AutoCAD Civil 3D, and any GIS/CAD toolchain.
               </p>
             </div>
 
             <label className="block space-y-1">
-              <span className="font-medium text-[#122E26]">Shapefile Layer Name</span>
+              <span className="text-xs font-medium text-ms-ink">Shapefile Layer Name</span>
               <input
                 type="text"
                 value={shpLayerName}
                 onChange={(e) => setShpLayerName(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-slate-200 rounded font-mono"
+                className={`${INPUT_CLASS} font-mono`}
               />
             </label>
 
-            <div className="space-y-1.5 max-h-60 overflow-y-auto border border-slate-200 rounded-md divide-y divide-slate-100">
+            <div className="max-h-60 overflow-y-auto border border-ms-border rounded-[6px] divide-y divide-ms-border">
               {parcels.map((p) => {
                 const checked = selectedShpIds.includes(p.id);
                 return (
                   <label
                     key={p.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer hover:bg-slate-50"
+                    className="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer hover:bg-ms-surface-hover"
                   >
-                    <span className="inline-flex items-center gap-2 min-w-0">
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
                       <input
                         type="checkbox"
                         checked={checked}
@@ -728,13 +1034,13 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                             checked ? prev.filter((id) => id !== p.id) : [...prev, p.id]
                           )
                         }
-                        className="accent-[#00634F]"
+                        className="accent-ms-brand"
                       />
-                      <span className="font-medium text-[#122E26] truncate">
+                      <span className="font-medium text-ms-ink truncate">
                         {p.revision.alias}
                       </span>
                     </span>
-                    <span className="font-mono tabular-nums text-slate-600 shrink-0">
+                    <span className="font-mono text-xs tabular-nums text-ms-secondary shrink-0">
                       {formatArea(p.revision.metrics.netM2, areaUnit)}
                     </span>
                   </label>
@@ -750,30 +1056,27 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                     selectedShpIds.length === parcels.length ? [] : parcels.map((p) => p.id)
                   )
                 }
-                className="text-[#00634F] underline font-medium"
+                className="text-xs text-ms-brand underline font-medium"
               >
                 {selectedShpIds.length === parcels.length ? 'Clear selection' : 'Select all parcels'}
               </button>
-              <button
-                type="button"
-                onClick={handleExportShapefileBatch}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D]"
-              >
+              <Button variant="primary" onClick={handleExportShapefileBatch}>
                 <FileArchive className="w-3.5 h-3.5" />
-                Build & Download .shp.zip ({selectedShpIds.length})
-              </button>
+                Build &amp; Download .shp.zip ({selectedShpIds.length})
+              </Button>
             </div>
           </div>
 
           {/* Import & Inspect Existing Shapefile */}
-          <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4 text-xs">
+          <div className="bg-ms-surface border border-ms-border rounded-[8px] p-5 space-y-4 text-[13px]">
             <div>
-              <h2 className="text-sm font-semibold text-[#122E26]">
-                Inspect & Import ESRI Shapefile (.zip)
+              <h2 className="text-sm font-semibold text-ms-ink">
+                Inspect &amp; Import ESRI Shapefile (.zip)
               </h2>
-              <p className="text-slate-500 mt-0.5">
-                Upload a zipped Shapefile containing <code>.shp</code> and optional{' '}
-                <code>.dbf</code> / <code>.prj</code> files. Markstone converts ESRI winding to
+              <p className="text-xs text-ms-secondary mt-0.5 leading-relaxed">
+                Upload a zipped Shapefile containing <code className="font-mono">.shp</code> and
+                optional <code className="font-mono">.dbf</code> /{' '}
+                <code className="font-mono">.prj</code> files. Markstone converts ESRI winding to
                 canonical WGS84 RFC 7946 and recomputes exact ellipsoidal areas.
               </p>
             </div>
@@ -788,42 +1091,43 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => shpFileInputRef.current?.click()}
-              className="w-full py-6 border-2 border-dashed border-slate-300 rounded-lg hover:border-[#00634F] hover:bg-[#E6F4EE]/40 flex flex-col items-center gap-2 text-slate-600 transition-colors"
+              className="w-full py-6 border border-dashed border-ms-border-strong rounded-[8px] hover:border-ms-brand hover:bg-ms-brand-subtle/40 flex flex-col items-center gap-2 text-ms-secondary transition-colors"
             >
-              <Upload className="w-5 h-5 text-[#00634F]" />
-              <span className="font-medium text-[#122E26]">
+              <Upload className="w-5 h-5 text-ms-brand" />
+              <span className="font-medium text-ms-ink">
                 Select ESRI Shapefile Archive (.zip / .shp.zip)
               </span>
-              <span className="text-[11px] text-slate-500">
-                Max 5 MB · Supports Polygon, PolygonZ & PolygonM
+              <span className="text-xs text-ms-muted">
+                Max 5 MB · Supports Polygon, PolygonZ &amp; PolygonM
               </span>
             </button>
 
             {shpInspectSummary && (
-              <div className="p-4 rounded-md bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-[#122E26]">{shpInspectSummary.fileName}</span>
-                  <span className="font-mono text-[#00634F]">
+              <div className="p-4 rounded-[6px] bg-ms-surface-secondary border border-ms-border space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-ms-ink">{shpInspectSummary.fileName}</span>
+                  <span className="font-mono text-ms-brand">
                     {shpInspectSummary.featureCount} feature
                     {shpInspectSummary.featureCount === 1 ? '' : 's'} ·{' '}
                     {shpInspectSummary.totalVertices} vertices
                   </span>
                 </div>
-                <div className="space-y-1 max-h-40 overflow-y-auto">
+                <div className="space-y-1 max-h-40 overflow-y-auto text-xs">
                   {shpInspectSummary.revisions.map((rev) => (
                     <div
                       key={rev.revisionId}
-                      className="flex items-center justify-between py-1 border-b border-slate-200/70 last:border-0"
+                      className="flex items-center justify-between py-1.5 border-b border-ms-border last:border-0"
                     >
-                      <span className="font-medium text-[#122E26]">{rev.alias}</span>
-                      <span className="font-mono tabular-nums text-slate-600">
+                      <span className="font-medium text-ms-ink">{rev.alias}</span>
+                      <span className="font-mono tabular-nums text-ms-secondary">
                         {formatArea(rev.metrics.netM2, areaUnit)}
                       </span>
                     </div>
                   ))}
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
+                  className="w-full"
                   onClick={() => {
                     onImportRevisions(
                       shpInspectSummary.revisions,
@@ -835,259 +1139,12 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                     });
                     setShpInspectSummary(null);
                   }}
-                  className="w-full py-2 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D]"
                 >
                   Commit {shpInspectSummary.revisions.length} Feature
                   {shpInspectSummary.revisions.length === 1 ? '' : 's'} to Portfolio
-                </button>
+                </Button>
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: LIVE MARKSTONE API EXPLORER, MARKSTONE_API_KEY & SCOPED TOKENS */}
-      {activeTab === 'api' && (
-        <div className="space-y-4">
-          {/* MARKSTONE_API_KEY Server Master Key Provisioning Card */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 text-xs">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="space-y-0.5 max-w-2xl">
-                <h2 className="text-sm font-semibold text-[#122E26] flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#00634F]" />
-                  MARKSTONE_API_KEY Server Key
-                </h2>
-                <p className="text-slate-600">
-                  Generates a 256-bit cryptographic API key and applies its SHA-256 hash immediately
-                  to the running Markstone REST API v1 server. To persist across server restarts and
-                  keep secrets out of GitHub, add the generated value in AI Studio{' '}
-                  <span className="font-medium text-[#122E26]">Settings → Secrets</span> as{' '}
-                  <code className="font-mono text-[#122E26]">MARKSTONE_API_KEY</code>.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={!sessionToken || generatingMasterKey}
-                onClick={handleGenerateMasterKey}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D] disabled:opacity-50 whitespace-nowrap shrink-0"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                {generatingMasterKey
-                  ? 'Generating…'
-                  : masterKeyStatus?.configured
-                    ? 'Rotate & Apply Key'
-                    : 'Generate & Apply MARKSTONE_API_KEY'}
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-[11px] text-slate-600 pt-2 border-t border-slate-100">
-              <span>
-                Status:{' '}
-                <strong className={masterKeyStatus?.configured ? 'text-[#00634F]' : 'text-amber-800'}>
-                  {masterKeyStatus?.configured
-                    ? masterKeyStatus.source === 'env'
-                      ? 'Active (Environment Secret)'
-                      : 'Active (Live Server Runtime)'
-                    : 'Not Yet Generated'}
-                </strong>
-              </span>
-              {masterKeyStatus?.prefix && (
-                <span>
-                  Active Prefix:{' '}
-                  <code className="font-mono text-[#122E26]">{masterKeyStatus.prefix}</code>
-                </span>
-              )}
-              {masterKeyStatus?.activatedAt && (
-                <span>
-                  Activated UTC:{' '}
-                  <code className="font-mono tabular-nums text-slate-700">
-                    {masterKeyStatus.activatedAt}
-                  </code>
-                </span>
-              )}
-            </div>
-
-            {generatedMasterKey && (
-              <div className="p-3.5 rounded-md bg-amber-50 border border-amber-300 text-amber-950 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold">
-                    MARKSTONE_API_KEY Active Now — Copy &amp; Store Safely (Shown Once)
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(generatedMasterKey, 'master-raw')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white border border-amber-300 text-amber-950 font-medium hover:bg-amber-100/50"
-                    >
-                      {copiedId === 'master-raw' ? (
-                        <Check className="w-3.5 h-3.5" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      {copiedId === 'master-raw' ? 'Copied Key' : 'Copy Key'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleCopy(`MARKSTONE_API_KEY=${generatedMasterKey}`, 'master-env')
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white border border-amber-300 text-amber-950 font-medium hover:bg-amber-100/50"
-                    >
-                      {copiedId === 'master-env' ? (
-                        <Check className="w-3.5 h-3.5" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      {copiedId === 'master-env' ? 'Copied .env Line' : 'Copy .env Line'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleVerifyMasterKey}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#00634F] text-white font-medium hover:bg-[#004D3D]"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Verify Live Auth
-                    </button>
-                  </div>
-                </div>
-                <code className="block break-all font-mono text-[11px] bg-white px-3 py-2 rounded border border-amber-200 text-slate-900">
-                  {generatedMasterKey}
-                </code>
-                {masterKeyVerified && (
-                  <div className="text-[11px] font-medium text-[#00634F]">{masterKeyVerified}</div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)] gap-4">
-            {/* Left: Scoped Integration Token Manager */}
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4 text-xs">
-              <div>
-                <h2 className="text-sm font-semibold text-[#122E26] flex items-center gap-1.5">
-                  <KeyRound className="w-4 h-4 text-[#00634F]" />
-                  Scoped Connector Tokens
-                </h2>
-                <p className="text-slate-500 mt-0.5">
-                  Issue least-privilege Bearer tokens for VitalArchitect, QGIS plugins, or
-                  enterprise ERP pipelines. Only SHA-256 hashes are stored on the server.
-                </p>
-              </div>
-
-            <form onSubmit={handleCreateToken} className="flex gap-2">
-              <input
-                type="text"
-                value={newTokenName}
-                onChange={(e) => setNewTokenName(e.target.value)}
-                placeholder="Token name"
-                className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded"
-              />
-              <button
-                type="submit"
-                disabled={!sessionToken}
-                className="px-3 py-1.5 rounded bg-[#00634F] text-white font-medium hover:bg-[#004D3D] whitespace-nowrap disabled:opacity-50"
-              >
-                Create Key
-              </button>
-            </form>
-
-            {revealedToken && (
-              <div className="p-3 rounded-md bg-amber-50 border border-amber-300 text-amber-950 space-y-1.5">
-                <div className="font-semibold">Copy your new API token now (shown once)</div>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 break-all font-mono text-[11px] bg-white px-2 py-1 rounded border border-amber-200">
-                    {revealedToken}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(revealedToken, 'tok')}
-                    className="p-1.5 rounded bg-white border border-amber-200 text-amber-900"
-                  >
-                    {copiedId === 'tok' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-md">
-              {tokens.length === 0 ? (
-                <div className="p-4 text-center text-slate-500">
-                  No external integration keys created yet.
-                </div>
-              ) : (
-                tokens.map((t) => (
-                  <div key={t.id} className="p-3 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-medium text-[#122E26] truncate">{t.name}</div>
-                      <div className="font-mono text-[11px] text-slate-500">
-                        {t.prefix} · {t.scopes.join(', ')}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRevokeToken(t.id)}
-                      className="p-1.5 text-slate-400 hover:text-red-700 shrink-0"
-                      title="Revoke token"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Right: Interactive Live REST API Console */}
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
-            <div className="p-4 border-b border-slate-200 flex flex-wrap items-center gap-2 text-xs">
-              <select
-                aria-label="Select Markstone API endpoint"
-                value={explorerEndpoint}
-                onChange={(e) => setExplorerEndpoint(e.target.value)}
-                className="flex-1 min-w-[260px] px-2.5 py-1.5 border border-slate-200 rounded bg-white font-mono"
-              >
-                <option value="/api/v1/health">GET /api/v1/health</option>
-                <option value="/api/v1/openapi.json">GET /api/v1/openapi.json (OpenAPI 3.1)</option>
-                <option value="/api/v1/parcels">GET /api/v1/parcels</option>
-                {vaParcel && (
-                  <option value={`/api/v1/parcels/${vaParcel.revision.parcelId}`}>
-                    GET /api/v1/parcels/{vaParcel.revision.parcelId.slice(0, 8)}…
-                  </option>
-                )}
-                {vaParcel && (
-                  <option
-                    value={`/api/v1/integrations/vitalarchitect/boundaries/${vaParcel.revision.parcelId}?setbackM=${setbackM}`}
-                  >
-                    GET /api/v1/integrations/vitalarchitect/boundaries/…
-                  </option>
-                )}
-              </select>
-
-              <button
-                type="button"
-                onClick={handleRunExplorer}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D] whitespace-nowrap"
-              >
-                <Play className="w-3.5 h-3.5" />
-                Run Live Request
-              </button>
-
-              <a
-                href="/api/v1/openapi.json"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                OpenAPI JSON
-              </a>
-            </div>
-
-            <pre className="flex-1 p-4 bg-slate-900 text-slate-100 font-mono text-[11px] min-h-[340px] max-h-[480px] overflow-auto">
-              {explorerOutput ||
-                'Click "Run Live Request" to inspect live responses from the Markstone REST API v1 server.'}
-            </pre>
-          </div>
           </div>
         </div>
       )}

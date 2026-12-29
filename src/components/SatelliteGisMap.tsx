@@ -195,7 +195,7 @@ const MapGeometryOverlays: React.FC<OverlayRendererProps> = ({
             strokeColor: '#34d399',
             strokeOpacity: 1,
             strokeWeight: 2.75,
-            fillColor: '#00634f',
+            fillColor: '#245747',
             fillOpacity,
             clickable: false,
           });
@@ -418,7 +418,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     return (
       <div className="flex flex-col items-center justify-center min-h-[460px] bg-slate-50 border border-slate-200 rounded-lg p-8 text-center space-y-2">
         <Layers className="w-6 h-6 text-slate-400" />
-        <div className="text-sm font-semibold text-[#122E26]">
+        <div className="text-sm font-semibold text-ms-ink">
           Google Maps Satellite Key Not Configured
         </div>
         <p className="text-xs text-slate-600 max-w-md">
@@ -448,8 +448,8 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
               onClick={() => setMapType(m.id)}
               className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
                 mapType === m.id
-                  ? 'bg-white text-[#122E26] shadow-xs'
-                  : 'text-slate-600 hover:text-[#122E26]'
+                  ? 'bg-white text-ms-ink shadow-xs'
+                  : 'text-slate-600 hover:text-ms-ink'
               }`}
             >
               {m.label}
@@ -481,7 +481,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             onClick={() => setShowCornerPins((v) => !v)}
             className={`px-2.5 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap shrink-0 ${
               showCornerPins
-                ? 'bg-[#122E26] text-white border-[#122E26]'
+                ? 'bg-ms-ink text-white border-ms-ink'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
             }`}
           >
@@ -522,7 +522,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             onClick={() => setShowRtkDrawer((v) => !v)}
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap shrink-0 ${
               showRtkDrawer || rtkFix
-                ? 'bg-[#00634F] text-white border-[#00634F]'
+                ? 'bg-ms-brand text-white border-ms-brand'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
             }`}
           >
@@ -546,7 +546,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
       {showRtkDrawer && (
         <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 text-xs space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="font-semibold text-[#122E26]">
+            <div className="font-semibold text-ms-ink">
               External GNSS / RTK NMEA-0183 Receiver Decoder ($GPGGA / $GNGGA)
             </div>
             <div className="flex items-center gap-2 text-[11px] text-slate-600">
@@ -558,7 +558,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                 step={0.05}
                 value={fillOpacity}
                 onChange={(e) => setFillOpacity(Number(e.target.value))}
-                className="w-20 accent-[#00634F]"
+                className="w-20 accent-ms-brand"
               />
             </div>
           </div>
@@ -574,7 +574,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             <button
               type="button"
               onClick={handleParseNmea}
-              className="px-3 py-1.5 rounded bg-[#00634F] text-white font-medium hover:bg-[#004D3D] whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 rounded bg-ms-brand text-white font-medium hover:bg-ms-brand-hover whitespace-nowrap shrink-0"
             >
               Decode & Plot Fix
             </button>
@@ -593,27 +593,27 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 font-mono text-[11px] tabular-nums">
               <div className="p-2 bg-white border border-slate-200 rounded">
                 <div className="text-slate-500">Fix Mode</div>
-                <div className="font-semibold text-[#00634F]">{rtkFix.fixQuality}</div>
+                <div className="font-semibold text-ms-brand">{rtkFix.fixQuality}</div>
               </div>
               <div className="p-2 bg-white border border-slate-200 rounded">
                 <div className="text-slate-500">Satellites / HDOP</div>
-                <div className="font-semibold text-[#122E26]">
+                <div className="font-semibold text-ms-ink">
                   {rtkFix.satellites} SV · {rtkFix.hdop ?? '—'}
                 </div>
               </div>
               <div className="p-2 bg-white border border-slate-200 rounded">
                 <div className="text-slate-500">Est. Horiz. σ</div>
-                <div className="font-semibold text-[#122E26]">±{rtkFix.estimatedAccuracyM} m</div>
+                <div className="font-semibold text-ms-ink">±{rtkFix.estimatedAccuracyM} m</div>
               </div>
               <div className="p-2 bg-white border border-slate-200 rounded">
                 <div className="text-slate-500">Altitude (MSL)</div>
-                <div className="font-semibold text-[#122E26]">
+                <div className="font-semibold text-ms-ink">
                   {rtkFix.altitudeM !== null ? `${rtkFix.altitudeM.toFixed(2)} m` : '—'}
                 </div>
               </div>
               <div className="p-2 bg-white border border-slate-200 rounded">
                 <div className="text-slate-500">WGS84 Position</div>
-                <div className="font-semibold text-[#122E26] truncate">
+                <div className="font-semibold text-ms-ink truncate">
                   {rtkFix.lat.toFixed(6)}, {rtkFix.lon.toFixed(6)}
                 </div>
               </div>
@@ -675,7 +675,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                     className={`w-5 h-5 rounded-full flex items-center justify-center text-[9.5px] font-mono font-semibold border shadow-xs ${
                       edge.ringKind === 'hole'
                         ? 'bg-amber-100 border-amber-700 text-amber-950'
-                        : 'bg-white border-[#00634F] text-[#122E26]'
+                        : 'bg-white border-ms-brand text-ms-ink'
                     }`}
                   >
                     {edge.sequence}
@@ -701,7 +701,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                 position={{ lat: rtkFix.lat, lng: rtkFix.lon }}
                 title={`${rtkFix.fixQuality} · ${rtkFix.satellites} SV`}
               >
-                <div className="px-2 py-0.5 rounded bg-[#00634F] text-white text-[10px] font-mono font-semibold border border-white shadow-sm">
+                <div className="px-2 py-0.5 rounded bg-ms-brand text-white text-[10px] font-mono font-semibold border border-white shadow-sm">
                   {rtkFix.fixQuality}
                 </div>
               </AdvancedMarker>
@@ -710,9 +710,9 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
         </APIProvider>
 
         {/* Bottom-left GIS Datum & Setback HUD */}
-        <div className="absolute bottom-3 left-3 px-3 py-2 rounded-md bg-white/95 border border-slate-200 text-[11px] text-[#122E26] flex flex-wrap items-center gap-3 shadow-xs">
+        <div className="absolute bottom-3 left-3 px-3 py-2 rounded-md bg-white/95 border border-slate-200 text-[11px] text-ms-ink flex flex-wrap items-center gap-3 shadow-xs">
           <span className="inline-flex items-center gap-1.5 font-mono">
-            <Compass className="w-3.5 h-3.5 text-[#00634F]" />
+            <Compass className="w-3.5 h-3.5 text-ms-brand" />
             EPSG:{centroidUtm.epsg} · Zone {centroidUtm.zone}
             {centroidUtm.hemisphere}
           </span>

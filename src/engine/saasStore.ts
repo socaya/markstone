@@ -26,7 +26,7 @@ export interface PlanDefinition {
     teamSeats: number;
     subdivisionPlanner: string;
     shapefileExportsPerMo: string;
-    vitalArchitectApiCalls: string;
+    restApiCalls: string;
     satelliteGisRtk: string;
   };
 }
@@ -34,8 +34,8 @@ export interface PlanDefinition {
 export const PLAN_CATALOG: PlanDefinition[] = [
   {
     id: 'solo',
-    name: 'Solo Surveyor',
-    audience: 'For independent licensed surveyors',
+    name: 'Personal / Solo',
+    audience: 'For individual landowners & independent surveyors',
     monthlyUsd: 39,
     annualUsd: 31,
     limits: {
@@ -44,14 +44,14 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       teamSeats: 1,
       subdivisionPlanner: 'Perimeter & Auto Access Roads',
       shapefileExportsPerMo: '25 exports / mo',
-      vitalArchitectApiCalls: '500 calls / mo',
+      restApiCalls: '500 calls / mo',
       satelliteGisRtk: 'Satellite + NMEA-0183 GNSS',
     },
   },
   {
     id: 'practice',
-    name: 'Practice Pro',
-    audience: 'For surveying firms & estate developers',
+    name: 'Professional / Practice',
+    audience: 'For surveying firms, QA teams & estate developers',
     monthlyUsd: 119,
     annualUsd: 95,
     limits: {
@@ -60,14 +60,14 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       teamSeats: 8,
       subdivisionPlanner: 'Full Road Network + Batch Export',
       shapefileExportsPerMo: '500 exports / mo',
-      vitalArchitectApiCalls: '10,000 calls / mo',
+      restApiCalls: '10,000 calls / mo',
       satelliteGisRtk: 'Satellite + RTK NMEA + Setbacks',
     },
   },
   {
     id: 'enterprise',
-    name: 'Enterprise Estates & API',
-    audience: 'For regional agencies & VitalArchitect partners',
+    name: 'Enterprise & API',
+    audience: 'For regional agencies, estates & GIS integrations',
     monthlyUsd: 299,
     annualUsd: 239,
     limits: {
@@ -76,8 +76,8 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       teamSeats: 30,
       subdivisionPlanner: 'Multi-Estate Road Network + API',
       shapefileExportsPerMo: 'Unlimited Shapefile & GIS API',
-      vitalArchitectApiCalls: '250,000 calls / mo + Webhooks',
-      satelliteGisRtk: 'Dedicated RTK + VitalArchitect Sync',
+      restApiCalls: '250,000 calls / mo + Webhooks',
+      satelliteGisRtk: 'Dedicated RTK + Signed Boundary API',
     },
   },
 ];
@@ -89,7 +89,7 @@ export const DEFAULT_RATE_CARD: PricingRateCard = {
   largeLandPerHectare: 220,
   subdivisionPerLot: 85,
   roadNetworkDesignFee: 420,
-  shapefileVitalArchitectPack: 160,
+  shapefileBoundaryPack: 160,
   taxRatePct: 18,
 };
 
@@ -116,7 +116,7 @@ export const INITIAL_JOBS: SurveyJobCard[] = [
       { id: 'c1', label: 'Control beacon verification (UTM 36N)', done: true },
       { id: 'c2', label: 'Perimeter RTK boundary occupation', done: true },
       { id: 'c3', label: 'Universal access road network & frontage audit', done: false },
-      { id: 'c4', label: 'Export Shapefile (.zip) & sync VitalArchitect', done: false },
+      { id: 'c4', label: 'Export ESRI Shapefile (.zip) & signed boundary JSON', done: false },
     ],
     notes: 'Ensure 9 m main spine collector and 6 m internal feeder lanes serve 100% of subdivided plots.',
     createdAt: '2026-12-27T08:00:00Z',
@@ -124,10 +124,10 @@ export const INITIAL_JOBS: SurveyJobCard[] = [
   {
     id: 'job-002',
     jobCode: 'MS-2026-0105',
-    title: 'East Garden Plot Boundary Verification & VitalArchitect Sync',
+    title: 'East Garden Plot Boundary Verification & CAD/GIS Handoff',
     clientName: 'Studio Habitat Architects',
     clientContact: 'cad@studiohabitat.example',
-    serviceType: 'vitalarchitect-handoff',
+    serviceType: 'gis-cad-handoff',
     parcelId: '11111111-2222-4333-8444-555555555555',
     parcelAlias: 'East Garden',
     location: 'Equatorial Synthetic Datum (UTM 36N)',
@@ -141,10 +141,10 @@ export const INITIAL_JOBS: SurveyJobCard[] = [
     priority: 'standard',
     checklist: [
       { id: 'c1', label: 'Verify 4 corner coordinates & interior angles', done: true },
-      { id: 'c2', label: 'Compute 3 m architectural setback envelope', done: true },
-      { id: 'c3', label: 'Push signed site package to VitalArchitect API', done: false },
+      { id: 'c2', label: 'Compute 3 m perimeter setback envelope', done: true },
+      { id: 'c3', label: 'Publish signed boundary package via Markstone API v1', done: false },
     ],
-    notes: 'Architect team requires local metric ENU coordinates and WGS84 GeoJSON via API.',
+    notes: 'Client CAD team requires local metric ENU coordinates, UTM EPSG, and WGS84 GeoJSON via API.',
     createdAt: '2026-12-28T11:20:00Z',
   },
   {
@@ -222,7 +222,7 @@ export const INITIAL_INVOICES: SurveyInvoice[] = [
       },
       {
         id: 'li-5',
-        description: 'ESRI Shapefile (.zip) & VitalArchitect API Handoff Pack',
+        description: 'ESRI Shapefile (.zip) & Signed Boundary API Package',
         quantity: 1,
         unit: 'pack',
         unitPrice: 160,
@@ -266,7 +266,7 @@ export const INITIAL_INVOICES: SurveyInvoice[] = [
       },
       {
         id: 'li-3',
-        description: 'VitalArchitect Architectural Site Package & Shapefile',
+        description: 'Signed CAD/GIS Site Boundary Package & ESRI Shapefile',
         quantity: 1,
         unit: 'pack',
         unitPrice: 160,
@@ -323,7 +323,7 @@ export function calculateSurveyQuote(params: {
   areaM2: number;
   lotCount: number;
   includeRoadDesign: boolean;
-  includeShapefileVitalPack: boolean;
+  includeShapefilePack: boolean;
   rates: PricingRateCard;
 }): {
   items: InvoiceLineItem[];
@@ -331,7 +331,7 @@ export function calculateSurveyQuote(params: {
   taxAmount: number;
   grandTotal: number;
 } {
-  const { rates, serviceType, areaM2, lotCount, includeRoadDesign, includeShapefileVitalPack } =
+  const { rates, serviceType, areaM2, lotCount, includeRoadDesign, includeShapefilePack } =
     params;
   const items: InvoiceLineItem[] = [
     {
@@ -394,14 +394,14 @@ export function calculateSurveyQuote(params: {
     });
   }
 
-  if (includeShapefileVitalPack || serviceType === 'vitalarchitect-handoff') {
+  if (includeShapefilePack || serviceType === 'gis-cad-handoff') {
     items.push({
       id: 'q-pack',
-      description: 'ESRI Shapefile (.zip) & VitalArchitect API Boundary Package',
+      description: 'ESRI Shapefile (.zip) & Signed Boundary API Package',
       quantity: 1,
       unit: 'pack',
-      unitPrice: rates.shapefileVitalArchitectPack,
-      total: Number(rates.shapefileVitalArchitectPack.toFixed(2)),
+      unitPrice: rates.shapefileBoundaryPack,
+      total: Number(rates.shapefileBoundaryPack.toFixed(2)),
     });
   }
 
