@@ -422,6 +422,45 @@ export interface ModuleRegistryItem {
   description: string;
 }
 
+export type PropertyDocumentCategory =
+  | 'certificate_of_title'
+  | 'sales_agreement'
+  | 'land_registry_search'
+  | 'deed_plan'
+  | 'mutation_form'
+  | 'lc1_verification'
+  | 'identity_registration'
+  | 'power_of_attorney'
+  | 'probate_letters'
+  | 'encumbrance_caveat'
+  | 'tax_stamp_duty'
+  | 'other';
+
+export type PropertyDocumentVerificationStatus =
+  | 'uploaded_unverified'
+  | 'verified_by_surveyor'
+  | 'registry_confirmed'
+  | 'expired_or_superseded';
+
+export interface PropertyDocumentRecord {
+  id: string;
+  category: PropertyDocumentCategory;
+  title: string;
+  referenceNumber: string;
+  issuingAuthority: string;
+  issueDate: string;
+  expiryDate?: string;
+  verificationStatus: PropertyDocumentVerificationStatus;
+  notes: string;
+  fileName?: string;
+  mimeType?: string;
+  fileSizeBytes?: number;
+  sha256?: string;
+  dataUrl?: string;
+  uploadedBy: string;
+  uploadedAtUtc: string;
+}
+
 export interface PropertyRecord {
   id: string;
   workspaceId: string;
@@ -439,6 +478,80 @@ export interface PropertyRecord {
   linkedParcelIds: string[];
   notes: string;
   updatedAtUtc: string;
+
+  // Title & Registry Instrument Details
+  titleInstrumentType?:
+    | 'certificate_of_title'
+    | 'freehold_title'
+    | 'leasehold_title'
+    | 'customary_cco'
+    | 'kibanja_equitable'
+    | 'allocation_letter'
+    | 'unregistered';
+  volumeNumber?: string;
+  folioNumber?: string;
+  instrumentNumber?: string;
+  deedPlanReference?: string;
+  titleIssueDate?: string;
+  leaseTermYears?: number;
+  leaseExpiryDate?: string;
+  landUseZoning?:
+    | 'residential'
+    | 'commercial'
+    | 'agricultural'
+    | 'industrial'
+    | 'mixed_use'
+    | 'institutional'
+    | 'conservation';
+  declaredAreaText?: string;
+
+  // Proprietor, Ownership & Conveyance / Sales Details
+  proprietorType?:
+    | 'individual'
+    | 'joint_owners'
+    | 'company'
+    | 'cooperative'
+    | 'trust_estate'
+    | 'government';
+  ownerIdOrRegNumber?: string;
+  ownerContactPhone?: string;
+  ownerContactEmail?: string;
+  ownerPostalAddress?: string;
+  coOwners?: string;
+  acquisitionMethod?:
+    | 'purchase_sale'
+    | 'inheritance_probate'
+    | 'gift_transfer'
+    | 'subdivision_mutation'
+    | 'government_grant'
+    | 'customary_occupation'
+    | 'other';
+  acquisitionDate?: string;
+  sellerOrPreviousOwner?: string;
+  purchasePriceAmount?: number;
+  purchasePriceCurrency?: 'UGX' | 'USD' | 'KES' | 'TZS' | 'EUR' | 'GBP';
+  salesAgreementReference?: string;
+  witnessOrAdvocateName?: string;
+
+  // Encumbrances & Verification Posture
+  encumbranceStatus?:
+    | 'none_recorded'
+    | 'mortgage_charge'
+    | 'caveat_lodged'
+    | 'easement_wayleave'
+    | 'dispute_flagged'
+    | 'court_order';
+  encumbranceDetails?: string;
+  verificationStatus?:
+    | 'unverified'
+    | 'documents_attached'
+    | 'registry_search_pending'
+    | 'registry_search_verified'
+    | 'survey_reconciled';
+  lastRegistrySearchDate?: string;
+
+  // Proof of Ownership & Conveyance Document Vault
+  documents?: PropertyDocumentRecord[];
 }
 
 export interface SurveyProjectRecord {

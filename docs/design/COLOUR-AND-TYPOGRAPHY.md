@@ -1,18 +1,20 @@
 # Markstone Colour & Typography Standards
 
-## 1. Colour Distribution (60-30-10 Restraint)
-- **60% Neutral Canvas**: `#F8F9FA` page backdrop keeps maps and tables calm and legible.
-- **30% Structural Surfaces**: `#FFFFFF` panels, `#F3F4F6` secondary controls/headers, `#E3E6E9` hairline borders, `#20252B` primary text, and `#626B75` secondary metadata.
-- **10% Brand & Semantic Accent**: `#245747` brand accent concentrated on primary action buttons, active nav indicators, focus rings, and selected map geometry; semantic colours (`#347A50`, `#9A681C`, `#B43C3C`, `#426D96`) reserved strictly for real operational states.
+## 1. Colour Distribution (Concrete & Engineering Palette)
+Built like real-world civil engineering and GIS workstations (Trimble Business Center, AutoCAD Civil 3D, Esri ArcGIS Pro), Markstone uses pure neutral concrete grays, deep architectural charcoal, and authoritative engineering cobalt blue—completely avoiding trendy AI sage/mint washes or decorative gold accents:
+- **Navigation Rail (Deep Architectural Charcoal)**: `#111827` rail backdrop, `#1F2937` controls, `#2D3748` hairline dividers, `#F3F4F6` primary labels, `#9CA3AF` muted labels, and solid `#1D4ED8` Engineering Cobalt active states with crisp white icons.
+- **Concrete Canvas & Drafting Surfaces**: `#E5E7EB` architectural concrete page backdrop, `#F8FAFC` crisp top bar, `#FFFFFF` elevated data cards and forms, `#F1F5F9` cool concrete table headers, `#CBD5E1` structural borders, `#0F172A` primary ink, and `#475569` secondary text.
+- **Primary Brand & Semantic Signal Colours**: `#1D4ED8` Engineering Cobalt (`#1E40AF` hover) concentrated strictly on primary actions, active navigation, focus rings, and GIS boundary vectors. Industrial semantic colours (`#15803D` Verified, `#B45309` Caution/Review, `#B91C1C` Error/Overdue, `#1D4ED8` Active) are reserved exclusively for operational status.
 
 ## 2. Contrast Verification (WCAG 2.2 AA)
-- `#20252B` on `#FFFFFF`: **15.1:1** (AAA)
-- `#20252B` on `#F8F9FA`: **14.3:1** (AAA)
-- `#626B75` on `#FFFFFF`: **5.4:1** (AA)
-- `#FFFFFF` on `#245747`: **8.2:1** (AAA)
-- `#245747` on `#F0F5F2`: **7.5:1** (AAA)
-- `#B43C3C` on `#FFFFFF`: **5.6:1** (AA)
-- `#9A681C` on `#FBF6EE`: **4.7:1** (AA)
+- `#0F172A` on `#FFFFFF`: **17.9:1** (AAA)
+- `#0F172A` on `#E5E7EB`: **14.3:1** (AAA)
+- `#475569` on `#FFFFFF`: **7.6:1** (AAA)
+- `#F3F4F6` on `#111827`: **16.1:1** (AAA)
+- `#FFFFFF` on `#1D4ED8`: **6.7:1** (AA+)
+- `#1D4ED8` on `#EFF6FF`: **6.2:1** (AA+)
+- `#B91C1C` on `#FFFFFF`: **6.5:1** (AA+)
+- `#B45309` on `#FFFBEB`: **4.8:1** (AA)
 
 ## 3. Typography System (Self-Hosted 2+1 Font Rule)
 Markstone bundles self-hosted WOFF2 fonts directly via `@fontsource` (imported in `src/main.tsx`) so typography renders immediately and reliably both online and completely offline without external CDN failures:

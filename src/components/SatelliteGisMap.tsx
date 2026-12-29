@@ -192,10 +192,10 @@ const MapGeometryOverlays: React.FC<OverlayRendererProps> = ({
           const gPoly = new mapsLib.Polygon({
             paths,
             map,
-            strokeColor: '#34d399',
+            strokeColor: '#60a5fa',
             strokeOpacity: 1,
             strokeWeight: 2.75,
-            fillColor: '#245747',
+            fillColor: '#1d4ed8',
             fillOpacity,
             clickable: false,
           });

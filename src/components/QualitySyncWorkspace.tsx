@@ -23,6 +23,7 @@ import {
 
 interface QualitySyncWorkspaceProps {
   initialTab: 'quality' | 'sync-audit';
+  onTabChange?: (tab: 'quality' | 'sync-audit') => void;
   parcels: LocalParcelRecord[];
   areaUnit: AreaUnit;
   reviews: QualityReviewRecord[];
@@ -37,6 +38,7 @@ interface QualitySyncWorkspaceProps {
 
 export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
   initialTab,
+  onTabChange,
   parcels,
   areaUnit,
   reviews,
@@ -52,6 +54,11 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
+
+  const switchTab = (next: 'quality' | 'sync-audit') => {
+    setTab(next);
+    onTabChange?.(next);
+  };
 
   const [selectedParcelId, setSelectedParcelId] = useState<string>(parcels[0]?.id ?? '');
   const [notes, setNotes] = useState('');
@@ -179,7 +186,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
         <div className="flex items-center gap-1 p-0.5 bg-ms-surface-secondary border border-ms-border rounded-[6px]">
           <button
             type="button"
-            onClick={() => setTab('quality')}
+            onClick={() => switchTab('quality')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] whitespace-nowrap transition-colors ${
               tab === 'quality'
                 ? 'bg-ms-surface text-ms-ink border border-ms-border'
@@ -191,7 +198,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setTab('sync-audit')}
+            onClick={() => switchTab('sync-audit')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] whitespace-nowrap transition-colors ${
               tab === 'sync-audit'
                 ? 'bg-ms-surface text-ms-ink border border-ms-border'

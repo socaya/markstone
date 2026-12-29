@@ -62,6 +62,7 @@ interface FieldCaptureWorkspaceProps {
     isUpdate: boolean
   ) => void;
   onCancelEdit: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 type CaptureMode = 'draw' | 'manual' | 'traverse' | 'gnss';
@@ -103,6 +104,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
   defaultGnssGateM = 5,
   onSaveParcel,
   onCancelEdit,
+  onDirtyChange,
 }) => {
   const [mode, setMode] = useState<CaptureMode>('draw');
   const [alias, setAlias] = useState(editingParcel?.revision.alias ?? '');
@@ -168,6 +170,17 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
       methods: draft.methods,
     });
   }, [draft, alias, reference, location, tenure, editingParcel?.id]);
+
+  useEffect(() => {
+    const hasPoints = draft.parts.some((p) => p.some((r) => r.length > 0));
+    const isDirty =
+      undoStack.length > 0 ||
+      (!editingParcel && (hasPoints || alias.trim().length > 0 || reference.trim().length > 0));
+    onDirtyChange?.(isDirty);
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [undoStack.length, draft.parts, editingParcel, alias, reference, onDirtyChange]);
 
   const commitDraft = (updater: (prev: DraftState) => DraftState) => {
     setDraft((prev) => {
@@ -830,10 +843,10 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       fill={
                         liveBuild && !liveBuild.analysis.valid
                           ? 'rgba(185, 28, 28, 0.14)'
-                          : 'rgba(0, 99, 79, 0.16)'
+                          : 'rgba(29, 78, 216, 0.15)'
                       }
                       fillRule="evenodd"
-                      stroke={liveBuild && !liveBuild.analysis.valid ? '#b91c1c' : '#245747'}
+                      stroke={liveBuild && !liveBuild.analysis.valid ? '#b91c1c' : '#1d4ed8'}
                       strokeWidth={2.25}
                       strokeLinejoin="round"
                     />
@@ -843,7 +856,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                     <polyline
                       points={ext.map((pt) => toScreen(pt).join(',')).join(' ')}
                       fill="none"
-                      stroke="#245747"
+                      stroke="#1d4ed8"
                       strokeWidth={2}
                       strokeDasharray="6 4"
                     />
@@ -879,7 +892,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                             cy={vy}
                             r={isActiveRing ? 10 : 7.5}
                             fill="#ffffff"
-                            stroke={rIdx === 0 ? '#245747' : '#b45309'}
+                            stroke={rIdx === 0 ? '#1d4ed8' : '#b45309'}
                             strokeWidth={isActiveRing ? 2.25 : 1.5}
                           />
                           <text
@@ -888,7 +901,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                             textAnchor="middle"
                             fontSize={9.5}
                             fontWeight={600}
-                            fill="#20252B"
+                            fill="#0f172a"
                             className="font-mono pointer-events-none select-none"
                           >
                             {vIdx + 1}
@@ -907,7 +920,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                 <polyline
                   points={traverseSolution.points.map((pt) => toScreen(pt).join(',')).join(' ')}
                   fill="none"
-                  stroke="#1d4ed8"
+                  stroke="#334155"
                   strokeWidth={2.5}
                   strokeDasharray="7 4"
                 />
@@ -916,8 +929,8 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                     points={traverseSolution.adjustedPoints
                       .map((pt) => toScreen(pt).join(','))
                       .join(' ')}
-                    fill="rgba(0, 99, 79, 0.14)"
-                    stroke="#245747"
+                    fill="rgba(29, 78, 216, 0.14)"
+                    stroke="#1d4ed8"
                     strokeWidth={2}
                   />
                 )}
