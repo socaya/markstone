@@ -13,8 +13,8 @@
   --ms-surface-secondary: #f3f4f6;
   --ms-surface-hover: #f5f6f8;
   --ms-text: #20252b;
-  --ms-text-secondary: #626b75;
-  --ms-text-muted: #858d96;
+  --ms-text-secondary: #5c6570;
+  --ms-text-muted: #7c8590;
   --ms-border: #e3e6e9;
   --ms-border-strong: #cdd3d8;
 
@@ -39,9 +39,10 @@
 }
 
 @theme {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  /* Self-hosted 2+1 Type System: Bricolage Grotesque (Display) + IBM Plex Sans (UI) + IBM Plex Mono (Data) */
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
   /* Shared Tailwind color tokens consuming CSS variables */
   --color-ms-brand: var(--ms-brand);
@@ -70,19 +71,65 @@
 }
 
 @layer base {
+  /* Preserve 16px root so Tailwind rem scales render at full crispness */
   html {
+    font-size: 16px;
     font-family: var(--font-sans);
     color: var(--ms-text);
     background-color: var(--ms-canvas);
-    font-size: 14px;
-    line-height: 1.5;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  h1, h2, h3, h4 {
+  body {
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.55;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
+  /* Expressive, authoritative display hierarchy for headings */
+  h1,
+  h2,
+  h3,
+  h4 {
     font-family: var(--font-display);
     color: var(--ms-text);
     text-wrap: balance;
-    letter-spacing: -0.015em;
+  }
+
+  h1 {
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+  }
+
+  h2 {
+    font-weight: 600;
+    letter-spacing: -0.018em;
+    line-height: 1.28;
+  }
+
+  h3,
+  h4 {
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    line-height: 1.35;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--font-mono);
   }
 
   /* Consistent WCAG 2.2 AA focus-visible indicator across all interactive elements */
@@ -96,9 +143,14 @@
     outline-offset: 2px;
   }
 
-  /* Enforce tabular numeric alignment on data tables and readouts */
+  /* Enforce tabular numeric alignment and crisp headers on data tables */
   table {
     font-variant-numeric: tabular-nums;
+  }
+
+  th {
+    font-weight: 600;
+    letter-spacing: 0.01em;
   }
 }
 
