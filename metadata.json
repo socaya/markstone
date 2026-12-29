@@ -1,0 +1,5 @@
+{
+  "name": "Markstone Local Parcel Viewer",
+  "description": "Offline-first WGS84 geodesic land parcel viewer, validator, and local plot workbench for the Markstone App specification.",
+  "requestFramePermissions": []
+}

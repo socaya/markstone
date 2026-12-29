@@ -1,0 +1,372 @@
+export type Position = [number, number]; // [longitude, latitude]
+export type LinearRing = Position[];
+export type PolygonCoords = LinearRing[];
+export type MultiPolygonCoords = PolygonCoords[];
+
+export type ParcelMethod =
+  | 'gps'
+  | 'external'
+  | 'map'
+  | 'manual'
+  | 'traverse'
+  | 'walk'
+  | 'import';
+
+export interface ParcelGeometryPolygon {
+  type: 'Polygon';
+  coordinates: PolygonCoords;
+}
+
+export interface ParcelGeometryMultiPolygon {
+  type: 'MultiPolygon';
+  coordinates: MultiPolygonCoords;
+}
+
+export type ParcelGeometry = ParcelGeometryPolygon | ParcelGeometryMultiPolygon;
+
+export interface ParcelMetrics {
+  grossM2: number;
+  excludedM2: number;
+  netM2: number;
+  outerM: number;
+  allEdgesM: number;
+}
+
+export interface ParcelRevision {
+  schemaVersion: 1;
+  parcelId: string;
+  revisionId: string;
+  baseRevisionId: string | null;
+  alias: string;
+  savedAt: string;
+  methods: ParcelMethod[];
+  measurement: 'wgs84-geodesic-v1';
+  status: 'indicative';
+  geometry: ParcelGeometry;
+  metrics: ParcelMetrics;
+}
+
+export type ParcelOrigin = 'synthetic-fixture' | 'local-import' | 'local-draft';
+
+export interface PropertyMetadata {
+  reference?: string;
+  location?: string;
+  tenure?: 'Customary' | 'Freehold' | 'Mailo' | 'Leasehold' | 'Other' | '';
+  notes?: string;
+  archived?: boolean;
+}
+
+export interface LocalParcelRecord {
+  id: string;
+  origin: ParcelOrigin;
+  sourceLabel: string;
+  revision: ParcelRevision;
+  history: ParcelRevision[];
+  metadata?: PropertyMetadata;
+}
+
+export type AreaUnit = 'm2' | 'km2' | 'ft2' | 'yd2' | 'ha' | 'acres' | 'decimals';
+export type LengthUnit = 'm' | 'km' | 'ft' | 'yd' | 'mi';
+
+export interface CornerEdgeRow {
+  id: string;
+  partIndex: number; // 1-based
+  ringIndex: number; // 0 = exterior, 1+ = hole
+  ringKind: 'exterior' | 'hole';
+  sequence: number; // 1-based vertex number (closure suppressed)
+  longitude: number;
+  latitude: number;
+  nextLongitude: number;
+  nextLatitude: number;
+  outgoingLengthM: number;
+  trueBearingDeg: number;
+  interiorAngleDeg: number | null;
+}
+
+export interface PartBreakdown {
+  partIndex: number;
+  exteriorAreaM2: number;
+  exteriorPerimeterM: number;
+  exteriorVertexCount: number;
+  holes: {
+    holeIndex: number;
+    areaM2: number;
+    perimeterM: number;
+    vertexCount: number;
+  }[];
+  netAreaM2: number;
+}
+
+export interface ValidationIssue {
+  code: string;
+  severity: 'error' | 'warning';
+  message: string;
+  path?: string;
+}
+
+export interface MetricDelta {
+  field: keyof ParcelMetrics;
+  declared: number;
+  computed: number;
+  difference: number;
+  withinTolerance: boolean;
+}
+
+export interface SurveyAnalysis {
+  valid: boolean;
+  issues: ValidationIssue[];
+  computedMetrics: ParcelMetrics | null;
+  metricDeltas: MetricDelta[];
+  metricsMatch: boolean;
+  parts: PartBreakdown[];
+  edges: CornerEdgeRow[];
+  centroid: Position | null;
+  bounds: {
+    minLon: number;
+    maxLon: number;
+    minLat: number;
+    maxLat: number;
+  } | null;
+}
+
+export interface GnssSample {
+  id: number;
+  lon: number;
+  lat: number;
+  reportedRadiusM: number;
+  timestampMs: number;
+  elapsedMs: number;
+  mock?: boolean;
+  rejectedReason?: string;
+}
+
+export interface GnssWindowEvaluation {
+  state: 'idle' | 'acquiring' | 'sampling' | 'ready';
+  acceptedCount: number;
+  totalCount: number;
+  inlierCount: number;
+  inlierRatio: number;
+  coverageSec: number;
+  medianRadiusM: number | null;
+  maxResidualM: number | null;
+  radialRmsM: number | null;
+  endpointDriftM: number | null;
+  center: Position | null;
+  reason: string;
+  inlierSampleIds: Set<number>;
+}
+
+export interface TraverseLegInput {
+  id: string;
+  bearingDeg: number;
+  distanceM: number;
+}
+
+export interface TraverseSolution {
+  points: Position[]; // open traverse points from start to end
+  misclosureM: number;
+  misclosureBearingDeg: number;
+  totalDistanceM: number;
+  precisionRatio: string;
+  adjustedPoints: Position[]; // Bowditch / Compass Rule closed positions
+}
+
+export interface SubdivisionLot {
+  id: string;
+  label: string;
+  kind: 'lot' | 'road' | 'residual';
+  roadRole?: 'spine' | 'feeder' | 'perimeter';
+  corners: Position[]; // closed ring
+  areaM2: number;
+  widthM: number;
+  depthM: number;
+  hasRoadAccess: boolean;
+  roadFrontageM: number;
+  accessRoadLabel: string | null;
+}
+
+export interface SubdivisionAccessAudit {
+  totalBuildableLots: number;
+  lotsWithRoadAccess: number;
+  landlockedCount: number;
+  allLotsServed: boolean;
+  roadSegmentCount: number;
+  roadSharePct: number;
+}
+
+export interface SubdivisionResult {
+  parentAreaM2: number;
+  roadAreaM2: number;
+  developableAreaM2: number;
+  allocatedLotsAreaM2: number;
+  residualAreaM2: number;
+  reconciliationDiffM2: number;
+  reconciliationToleranceM2: number;
+  reconciled: boolean;
+  lots: SubdivisionLot[];
+  accessAudit: SubdivisionAccessAudit;
+  warnings: string[];
+}
+
+export interface NmeaFixSummary {
+  valid: boolean;
+  sentenceType: 'GGA' | 'RMC' | 'UNKNOWN';
+  lon: number;
+  lat: number;
+  fixQuality:
+    | 'Invalid'
+    | 'GPS SPS'
+    | 'DGPS'
+    | 'PPS'
+    | 'RTK Fixed'
+    | 'RTK Float'
+    | 'Estimated';
+  fixQualityCode: number;
+  satellites: number;
+  hdop: number | null;
+  altitudeM: number | null;
+  geoidSepM: number | null;
+  estimatedAccuracyM: number;
+  utcTime: string;
+}
+
+export type SurveyServiceType =
+  | 'plot-boundary'
+  | 'large-land-survey'
+  | 'subdivision-beaconing'
+  | 'topographic-gis'
+  | 'vitalarchitect-handoff';
+
+export type JobCardStatus =
+  | 'planned'
+  | 'assigned'
+  | 'in-progress'
+  | 'qa-review'
+  | 'completed';
+
+export interface SurveyJobCard {
+  id: string;
+  jobCode: string;
+  title: string;
+  clientName: string;
+  clientContact: string;
+  serviceType: SurveyServiceType;
+  parcelId: string | null;
+  parcelAlias: string;
+  location: string;
+  estimatedAreaM2: number;
+  targetLotCount: number;
+  surveyorLead: string;
+  equipmentKit: 'RTK Dual-Freq GNSS' | 'Total Station + GNSS' | 'Handheld GNSS + Tape' | 'UAV Photogrammetry + GCP';
+  scheduledDate: string;
+  dueDate: string;
+  status: JobCardStatus;
+  priority: 'standard' | 'priority' | 'urgent';
+  checklist: { id: string; label: string; done: boolean }[];
+  notes: string;
+  createdAt: string;
+}
+
+export interface PricingRateCard {
+  currency: 'USD' | 'UGX' | 'KES' | 'EUR';
+  mobilizationBase: number;
+  plotBoundaryPerAcre: number;
+  largeLandPerHectare: number;
+  subdivisionPerLot: number;
+  roadNetworkDesignFee: number;
+  shapefileVitalArchitectPack: number;
+  taxRatePct: number;
+}
+
+export interface InvoiceLineItem {
+  id: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  total: number;
+}
+
+export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'overdue';
+
+export interface SurveyInvoice {
+  id: string;
+  invoiceNumber: string;
+  jobId: string | null;
+  jobCode: string;
+  clientName: string;
+  clientEmail: string;
+  currency: PricingRateCard['currency'];
+  issuedDate: string;
+  dueDate: string;
+  status: InvoiceStatus;
+  items: InvoiceLineItem[];
+  subtotal: number;
+  taxRatePct: number;
+  taxAmount: number;
+  grandTotal: number;
+  paidAt: string | null;
+  notes: string;
+}
+
+export type SubscriptionPlanId = 'solo' | 'practice' | 'enterprise';
+
+export interface SubscriptionState {
+  planId: SubscriptionPlanId;
+  billingCycle: 'monthly' | 'annual';
+  organizationName: string;
+  billingEmail: string;
+  seatsUsed: number;
+  apiCallsThisMonth: number;
+  shapefileExportsThisMonth: number;
+  nextRenewalDate: string;
+  status: 'active' | 'trialing';
+  paymentMethodSummary: string;
+  billingHistory: {
+    id: string;
+    date: string;
+    description: string;
+    amountUsd: number;
+    status: 'paid' | 'upcoming';
+  }[];
+}
+
+export interface VitalArchitectSitePackage {
+  schema: 'vitalarchitect-site-v1';
+  generatedAt: string;
+  signatureSha256: string;
+  source: {
+    platform: 'Markstone';
+    parcelId: string;
+    revisionId: string;
+    alias: string;
+    measurement: 'wgs84-geodesic-v1';
+    status: 'indicative';
+  };
+  projection: {
+    geographicCrs: 'EPSG:4326';
+    projectedUtmEpsg: number;
+    utmZone: string;
+    localOriginWgs84: Position;
+  };
+  metrics: ParcelMetrics & {
+    buildableEnvelopeM2: number;
+    setbackM: number;
+  };
+  geojson: {
+    type: 'Feature';
+    id: string;
+    properties: Record<string, unknown>;
+    geometry: ParcelGeometry;
+  };
+  localMetricEnvelopeM: {
+    xM: number;
+    yM: number;
+    cornerSeq: number;
+    bearingDeg: number;
+    lengthM: number;
+    interiorAngleDeg: number | null;
+  }[];
+  buildableSetbackRingWgs84: Position[];
+}
+
