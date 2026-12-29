@@ -27,7 +27,7 @@ export const MarkstoneLogo: React.FC<{ collapsed?: boolean; className?: string }
       <circle cx="12" cy="12" r="2" fill="#FFFFFF" />
     </svg>
     {!collapsed && (
-      <span className="font-display text-[15px] font-semibold tracking-tight text-ms-ink whitespace-nowrap">
+      <span className="font-display text-[17px] font-bold tracking-[-0.025em] text-ms-ink whitespace-nowrap">
         Markstone
       </span>
     )}
@@ -140,8 +140,12 @@ interface PageHeaderProps {
 export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, actions }) => (
   <div className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-ms-border">
     <div className="min-w-0 space-y-1">
-      <h1 className="text-[22px] leading-tight font-semibold text-ms-ink">{title}</h1>
-      {description && <p className="text-[13px] text-ms-secondary">{description}</p>}
+      <h1 className="font-display text-[26px] leading-[1.2] font-bold tracking-[-0.025em] text-ms-ink">
+        {title}
+      </h1>
+      {description && (
+        <p className="text-sm leading-relaxed text-ms-secondary max-w-3xl">{description}</p>
+      )}
     </div>
     {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
   </div>

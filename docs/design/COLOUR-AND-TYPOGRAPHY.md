@@ -14,20 +14,21 @@
 - `#B43C3C` on `#FFFFFF`: **5.6:1** (AA)
 - `#9A681C` on `#FBF6EE`: **4.7:1** (AA)
 
-## 3. Typography System (2+1 Font Rule)
-Markstone preserves its established, high-legibility geometric/humanist font stack (loaded via `index.html`):
-- **Display & Headings**: `Plus Jakarta Sans` (Weights `500`, `600`, `700`) with `text-wrap: balance` and `-0.015em` tracking.
-- **Interface & Body**: `Public Sans` (Weights `400`, `500`, `600`) for clean scannability at `12px–14px`.
-- **Coordinates, Bearings, Areas & Code**: `JetBrains Mono` (Weights `400`, `500`, `600`) with `font-variant-numeric: tabular-nums` enforced globally on tables and metric readouts.
+## 3. Typography System (Self-Hosted 2+1 Font Rule)
+Markstone bundles self-hosted WOFF2 fonts directly via `@fontsource` (imported in `src/main.tsx`) so typography renders immediately and reliably both online and completely offline without external CDN failures:
+- **Display & Headings**: `Bricolage Grotesque` (Weights `500`, `600`, `700`) — distinctive architectural neo-grotesque with crisp ink-trap proportions, `text-wrap: balance`, and `-0.025em` display tracking.
+- **Interface & Body**: `IBM Plex Sans` (Weights `400`, `500`, `600`) — engineered precision UI typeface with clean scannability across tables, forms, and navigation on a native `16px` root `rem` scale.
+- **Coordinates, Bearings, Areas & Code**: `IBM Plex Mono` (Weights `400`, `500`, `600`) — matched monospace family with `font-variant-numeric: tabular-nums` enforced globally on tables and metric readouts.
 
 | Element | Size | Weight | Font Family |
 | --- | ---: | ---: | --- |
-| Page Title (`h1`) | `22px–24px` | `600` | Plus Jakarta Sans |
-| Section Heading (`h2`) | `16px–18px` | `600` | Plus Jakarta Sans |
-| Panel Heading (`h3`) | `14px–15px` | `600` | Plus Jakarta Sans |
-| Body & Standard Controls | `13px–14px` | `400–500` | Public Sans |
-| Navigation Items | `13px` | `500` | Public Sans |
-| Table Cells | `13px` | `400` | Public Sans / JetBrains Mono |
-| Form Labels | `12px–13px` | `500` | Public Sans |
-| Supporting Metadata | `12px` | `400` | Public Sans |
-| Coordinates & Metrics | `12px–13px` | `500` | JetBrains Mono (`tabular-nums`) |
+| Page Title (`h1`) | `26px` | `700` | Bricolage Grotesque |
+| Section Heading (`h2`) | `16px–18px` | `600` | Bricolage Grotesque |
+| Panel Heading (`h3`) | `14px–15px` | `600` | Bricolage Grotesque |
+| KPI Numerals | `24px` | `600` | IBM Plex Mono (`tabular-nums`) |
+| Body & Standard Controls | `14px` | `400–500` | IBM Plex Sans |
+| Navigation Items | `13px` | `500` | IBM Plex Sans |
+| Table Cells | `13px–14px` | `400` | IBM Plex Sans / IBM Plex Mono |
+| Form Labels | `12px–13px` | `500` | IBM Plex Sans |
+| Supporting Metadata | `12px` | `400` | IBM Plex Sans |
+| Coordinates & Metrics | `12px–13px` | `500` | IBM Plex Mono (`tabular-nums`) |

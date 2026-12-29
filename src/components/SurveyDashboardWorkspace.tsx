@@ -187,11 +187,11 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
       {/* Structured 4-Column Operations Strip (Single Flat Panel, Tabular Numerals, Zero Icon Boxes) */}
       <section
         aria-label="Practice metrics"
-        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-ms-surface border border-ms-border rounded-[6px] divide-y sm:divide-y-0 sm:divide-x divide-ms-border"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-ms-surface border border-ms-border rounded-[8px] divide-y sm:divide-y-0 sm:divide-x divide-ms-border"
       >
-        <div className="px-4 py-3.5 space-y-1">
-          <div className="text-xs text-ms-secondary">Measured Land Portfolio</div>
-          <div className="text-[22px] leading-snug font-semibold font-mono tabular-nums text-ms-ink">
+        <div className="px-5 py-4 space-y-1">
+          <div className="text-xs font-medium text-ms-secondary">Measured Land Portfolio</div>
+          <div className="text-[24px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-ink">
             {formatArea(totalNetAreaM2, areaUnit)}
           </div>
           <div className="text-xs text-ms-muted">
@@ -199,9 +199,9 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
           </div>
         </div>
 
-        <div className="px-4 py-3.5 space-y-1">
-          <div className="text-xs text-ms-secondary">Active Field Job Cards</div>
-          <div className="text-[22px] leading-snug font-semibold font-mono tabular-nums text-ms-ink">
+        <div className="px-5 py-4 space-y-1">
+          <div className="text-xs font-medium text-ms-secondary">Active Field Job Cards</div>
+          <div className="text-[24px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-ink">
             {activeJobs.length}
           </div>
           <div className="text-xs text-ms-muted">
@@ -209,9 +209,9 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
           </div>
         </div>
 
-        <div className="px-4 py-3.5 space-y-1">
-          <div className="text-xs text-ms-secondary">Outstanding Receivables</div>
-          <div className="text-[22px] leading-snug font-semibold font-mono tabular-nums text-ms-ink">
+        <div className="px-5 py-4 space-y-1">
+          <div className="text-xs font-medium text-ms-secondary">Outstanding Receivables</div>
+          <div className="text-[24px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-ink">
             ${outstandingUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <div className="text-xs text-ms-muted">
@@ -219,9 +219,9 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
           </div>
         </div>
 
-        <div className="px-4 py-3.5 space-y-1">
-          <div className="text-xs text-ms-secondary">REST API &amp; GIS Output</div>
-          <div className="text-[22px] leading-snug font-semibold font-mono tabular-nums text-ms-ink">
+        <div className="px-5 py-4 space-y-1">
+          <div className="text-xs font-medium text-ms-secondary">REST API &amp; GIS Output</div>
+          <div className="font-display text-[22px] leading-tight font-semibold tracking-[-0.02em] text-ms-ink">
             {apiKeyStatus?.configured ? 'Key Active' : 'Local Ready'}
           </div>
           <div className="text-xs text-ms-muted">
@@ -267,7 +267,9 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
         {/* Measured Land Register Table */}
         <section className="bg-ms-surface border border-ms-border rounded-[6px] overflow-hidden flex flex-col">
           <div className="px-4 py-3 border-b border-ms-border flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-[15px] font-semibold text-ms-ink">Measured Land Register</h2>
+            <h2 className="font-display text-[16px] font-semibold tracking-[-0.015em] text-ms-ink">
+              Measured Land Register
+            </h2>
             <div className="flex items-center gap-2">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-ms-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -372,7 +374,9 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
         {/* Active Survey Job Cards Queue */}
         <section className="bg-ms-surface border border-ms-border rounded-[6px] overflow-hidden flex flex-col">
           <div className="px-4 py-3 border-b border-ms-border flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-semibold text-ms-ink">Survey Job Queue</h2>
+            <h2 className="font-display text-[16px] font-semibold tracking-[-0.015em] text-ms-ink">
+              Survey Job Queue
+            </h2>
             <div className="flex items-center gap-1">
               <Button variant="ghost" size="sm" onClick={() => onNavigate('quality')}>
                 QA Queue
