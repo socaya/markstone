@@ -4,30 +4,40 @@ import React from 'react';
  * Geometric Markstone survey monument emblem.
  * Represents a surveyed hexagonal boundary marker with an exact centre point.
  */
-export const MarkstoneLogo: React.FC<{ collapsed?: boolean; className?: string }> = ({
-  collapsed = false,
-  className = '',
-}) => (
+export const MarkstoneLogo: React.FC<{
+  collapsed?: boolean;
+  inverted?: boolean;
+  className?: string;
+}> = ({ collapsed = false, inverted = false, className = '' }) => (
   <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
     <svg
-      width="24"
-      height="24"
+      width="26"
+      height="26"
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
       className="shrink-0"
     >
-      <rect width="24" height="24" rx="5" fill="var(--ms-brand)" />
+      <rect
+        width="24"
+        height="24"
+        rx="5"
+        fill={inverted ? '#1D4ED8' : 'var(--ms-brand)'}
+      />
       <path
         d="M12 4.5L18.5 8.75V15.75L12 19.5L5.5 15.75V8.75L12 4.5Z"
         stroke="#FFFFFF"
         strokeWidth="1.6"
         strokeLinejoin="round"
       />
-      <circle cx="12" cy="12" r="2" fill="#FFFFFF" />
+      <circle cx="12" cy="12" r="2.2" fill="#FFFFFF" />
     </svg>
     {!collapsed && (
-      <span className="font-display text-[17px] font-bold tracking-[-0.025em] text-ms-ink whitespace-nowrap">
+      <span
+        className={`font-display text-[17px] font-bold tracking-[-0.025em] whitespace-nowrap ${
+          inverted ? 'text-ms-rail-text' : 'text-ms-ink'
+        }`}
+      >
         Markstone
       </span>
     )}

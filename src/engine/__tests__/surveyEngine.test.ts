@@ -34,10 +34,16 @@ import {
   getActiveClientShares,
   hasPermission,
   INITIAL_MODULE_REGISTRY,
+  INITIAL_PROPERTIES,
   INITIAL_SHARE_GRANTS,
   isModuleEntitled,
   isPlatformOperator,
 } from '../platformStore';
+import {
+  buildNavigationHash,
+  checkRouteRoleAccess,
+  parseNavigationHash,
+} from '../navigationRouter';
 import type { GnssSample, LocalParcelRecord, ParcelRevision, Position } from '../../types/parcel';
 
 const eastGarden = eastGardenRaw as ParcelRevision;
@@ -553,6 +559,63 @@ describe('Master Plan RBAC, Module Registry Entitlements & Explicit Share Revoca
     }));
     const activeAfter = getActiveClientShares(revokedList, 'cli-kira');
     expect(activeAfter.length).toBe(0);
+  });
+
+  it('captures complete property title particulars, sales agreement details, and proof-of-ownership vault items', () => {
+    expect(INITIAL_PROPERTIES.length).toBeGreaterThanOrEqual(2);
+    for (const prop of INITIAL_PROPERTIES) {
+      expect(prop.volumeNumber).toBeTruthy();
+      expect(prop.folioNumber).toBeTruthy();
+      expect(prop.instrumentNumber).toBeTruthy();
+      expect(prop.salesAgreementReference).toBeTruthy();
+      expect(prop.declaredAreaText).toBeTruthy();
+      expect(Array.isArray(prop.documents)).toBe(true);
+      expect(prop.documents!.length).toBeGreaterThanOrEqual(1);
+      expect(prop.documents!.some((d) => d.category === 'sales_agreement')).toBe(true);
+    }
+    const primary = INITIAL_PROPERTIES[0];
+    expect(primary.documents!.some((d) => d.category === 'certificate_of_title')).toBe(true);
+    expect(primary.documents!.some((d) => d.category === 'land_registry_search')).toBe(true);
+  });
+
+  it('round-trips URL hash routing for surfaces, routes, parcels, and properties and enforces RBAC route access', () => {
+    const plotHash = buildNavigationHash({
+      surface: 'workspace',
+      route: 'plots',
+      parcelId: '01960000-0000-7000-8000-000000000001',
+    });
+    expect(plotHash).toBe('#/workspace/plots?parcel=01960000-0000-7000-8000-000000000001');
+    expect(parseNavigationHash(plotHash)).toEqual({
+      surface: 'workspace',
+      route: 'plots',
+      parcelId: '01960000-0000-7000-8000-000000000001',
+      propertyId: undefined,
+    });
+
+    const propHash = buildNavigationHash({
+      surface: 'workspace',
+      route: 'properties',
+      propertyId: 'prop-wakiso-01',
+    });
+    expect(parseNavigationHash(propHash)).toEqual({
+      surface: 'workspace',
+      route: 'properties',
+      parcelId: undefined,
+      propertyId: 'prop-wakiso-01',
+    });
+
+    expect(parseNavigationHash('#/portal').surface).toBe('client-portal');
+    expect(parseNavigationHash('#/operator').surface).toBe('platform-operator');
+    expect(parseNavigationHash('#/workspace/unknown-route')).toEqual({
+      surface: 'workspace',
+      route: 'dashboard',
+    });
+
+    expect(checkRouteRoleAccess('org_owner', 'gis-api').allowed).toBe(true);
+    expect(checkRouteRoleAccess('client_viewer', 'gis-api').allowed).toBe(false);
+    expect(checkRouteRoleAccess('client_viewer', 'field').allowed).toBe(false);
+    expect(checkRouteRoleAccess('field_surveyor', 'field').allowed).toBe(true);
+    expect(checkRouteRoleAccess('field_surveyor', 'ops-billing').allowed).toBe(false);
   });
 });
 

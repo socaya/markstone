@@ -340,33 +340,33 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
         gridText: '#64748b',
         unselectedFill: 'rgba(100, 116, 139, 0.10)',
         unselectedStroke: '#94a3b8',
-        selectedFill: 'rgba(0, 99, 79, 0.14)',
-        selectedStroke: '#245747',
+        selectedFill: 'rgba(29, 78, 216, 0.14)',
+        selectedStroke: '#1d4ed8',
         holeStroke: '#b45309',
         edgeHighlight: '#b45309',
         vertexBg: '#ffffff',
-        vertexStroke: '#245747',
-        vertexText: '#20252B',
+        vertexStroke: '#1d4ed8',
+        vertexText: '#0f172a',
         labelBg: 'rgba(255, 255, 255, 0.94)',
-        labelText: '#20252B',
+        labelText: '#0f172a',
         hudBg: 'bg-white/95 border-slate-200 text-slate-700',
       };
     }
     return {
-      bg: 'bg-ms-canvas',
-      gridStroke: '#dce5df',
-      gridText: '#52655d',
+      bg: 'bg-ms-surface-secondary',
+      gridStroke: '#cbd5e1',
+      gridText: '#475569',
       unselectedFill: 'rgba(100, 116, 139, 0.12)',
       unselectedStroke: '#64748b',
-      selectedFill: 'rgba(0, 99, 79, 0.16)',
-      selectedStroke: '#245747',
+      selectedFill: 'rgba(29, 78, 216, 0.15)',
+      selectedStroke: '#1d4ed8',
       holeStroke: '#b45309',
       edgeHighlight: '#d97706',
       vertexBg: '#ffffff',
-      vertexStroke: '#245747',
-      vertexText: '#20252B',
+      vertexStroke: '#1d4ed8',
+      vertexText: '#0f172a',
       labelBg: 'rgba(255, 255, 255, 0.94)',
-      labelText: '#20252B',
+      labelText: '#0f172a',
       hudBg: 'bg-white/95 border-slate-200 text-slate-700',
     };
   }, [canvasStyle]);
@@ -813,7 +813,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
         <div
           className={`absolute top-3 right-3 px-2.5 py-1.5 rounded-md border text-[11px] font-mono flex items-center gap-2 ${theme.hudBg}`}
         >
-          <Compass className="w-3.5 h-3.5 text-emerald-700" />
+          <Compass className="w-3.5 h-3.5 text-ms-brand" />
           <span>True North · WGS84</span>
         </div>
 

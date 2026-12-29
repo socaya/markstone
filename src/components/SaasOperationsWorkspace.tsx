@@ -43,6 +43,7 @@ interface SaasOperationsWorkspaceProps {
   shapefileExportCount: number;
   apiCallCount: number;
   initialTab?: OpsTab;
+  onTabChange?: (tab: OpsTab) => void;
   onOpenParcel: (parcelId: string) => void;
   onOpenSubdivision: (parcelId: string) => void;
 }
@@ -85,6 +86,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
   shapefileExportCount,
   apiCallCount,
   initialTab = 'jobs',
+  onTabChange,
   onOpenParcel,
   onOpenSubdivision,
 }) => {
@@ -93,6 +95,11 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  const switchTab = (next: OpsTab) => {
+    setActiveTab(next);
+    onTabChange?.(next);
+  };
   const [jobs, setJobs] = useState<SurveyJobCard[]>(loadSaasJobs);
   const [rates, setRates] = useState<PricingRateCard>(loadRateCard);
   const [invoices, setInvoices] = useState<SurveyInvoice[]>(loadSaasInvoices);
@@ -282,7 +289,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
     };
     setInvoices((prev) => [inv, ...prev]);
     setSelectedInvoiceId(inv.id);
-    setActiveTab('invoicing');
+    switchTab('invoicing');
     setOpsNotice(`Issued invoice ${inv.invoiceNumber} for ${job.clientName}.`);
   };
 
@@ -377,7 +384,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setActiveTab(t.id)}
+                onClick={() => switchTab(t.id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
                   activeTab === t.id
                     ? 'bg-white text-ms-ink shadow-xs'

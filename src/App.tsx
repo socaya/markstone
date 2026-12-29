@@ -8,11 +8,9 @@ import {
   Code2,
   Compass,
   Copy,
-  CreditCard,
   Edit3,
   FileArchive,
   FolderOpen,
-  History,
   Layers,
   LayoutDashboard,
   Lock,
@@ -24,20 +22,24 @@ import {
   PanelRight,
   Plus,
   Printer,
-  Receipt,
   RotateCcw,
   Route,
   Search,
   Shield,
+  SlidersHorizontal,
   Trash2,
   Upload,
   Users,
-  Webhook,
   X,
 } from 'lucide-react';
 import { ApiGisHubWorkspace } from './components/ApiGisHubWorkspace';
 import { FieldCaptureWorkspace } from './components/FieldCaptureWorkspace';
 import { ImportPreviewModal } from './components/ImportPreviewModal';
+import {
+  QuickCommandModal,
+  UnsavedChangesModal,
+  WorkspaceContextModal,
+} from './components/NavigationOverlays';
 import { ParcelInspector } from './components/ParcelInspector';
 import { ParcelVectorCanvas } from './components/ParcelVectorCanvas';
 import { ProjectsClientsWorkspace } from './components/ProjectsClientsWorkspace';
@@ -57,6 +59,7 @@ import {
 } from './components/SurveyDashboardWorkspace';
 import {
   Button,
+  EmptyState,
   MarkstoneLogo,
   NoticeBanner,
   StatusIndicator,
@@ -75,6 +78,15 @@ import {
   type UserPreferences,
 } from './engine/localStore';
 import {
+  ALL_NAV_ROUTES,
+  buildNavigationHash,
+  checkRouteRoleAccess,
+  parseNavigationHash,
+  ROUTE_BREADCRUMBS,
+  type AppSurface,
+  type NavRoute,
+} from './engine/navigationRouter';
+import {
   hasPermission,
   isModuleEntitled,
   isPlatformOperator,
@@ -83,6 +95,7 @@ import {
   savePlatformState,
   type PlatformPersistedState,
 } from './engine/platformStore';
+import { loadSaasJobs } from './engine/saasStore';
 import {
   formatArea,
   validateAndAnalyzeRevision,
@@ -98,29 +111,11 @@ import type {
   WorkspaceRole,
 } from './types/parcel';
 
-type NavRoute =
-  | 'dashboard'
-  | 'field'
-  | 'subdivision'
-  | 'quality'
-  | 'plots'
-  | 'properties'
-  | 'gis-shapefiles'
-  | 'projects'
-  | 'ops-jobs'
-  | 'ops-invoicing'
-  | 'gis-api'
-  | 'gis-webhooks'
-  | 'sync-audit'
-  | 'review'
-  | 'ops-billing';
-
-type AppSurface = 'workspace' | 'client-portal' | 'platform-operator';
-
 interface NavGroup {
   group: string;
   items: {
     id: NavRoute;
+    matchRoutes?: NavRoute[];
     moduleKey: string;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
@@ -130,66 +125,66 @@ interface NavGroup {
 const SIDEBAR_GROUPS: NavGroup[] = [
   {
     group: 'Overview',
-    items: [{ id: 'dashboard', moduleKey: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }],
-  },
-  {
-    group: 'Surveying',
     items: [
-      { id: 'field', moduleKey: 'field-capture', label: 'Field Capture & GNSS', icon: Compass },
-      { id: 'subdivision', moduleKey: 'subdivision-roads', label: 'Subdivision & Roads', icon: Route },
-      { id: 'quality', moduleKey: 'quality-approvals', label: 'Quality & Approvals', icon: ClipboardCheck },
+      { id: 'dashboard', moduleKey: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     ],
   },
   {
-    group: 'Land & Maps',
+    group: 'Surveying & GIS',
     items: [
       { id: 'plots', moduleKey: 'plots-gis', label: 'Plots & Satellite GIS', icon: MapPin },
-      { id: 'properties', moduleKey: 'properties-tenure', label: 'Properties & Tenure', icon: Building },
-      { id: 'gis-shapefiles', moduleKey: 'shapefile-studio', label: 'ESRI Shapefile Studio', icon: FileArchive },
+      { id: 'field', moduleKey: 'field-capture', label: 'Field Capture & GNSS', icon: Compass },
+      { id: 'subdivision', moduleKey: 'subdivision-roads', label: 'Subdivision & Roads', icon: Route },
+      {
+        id: 'quality',
+        matchRoutes: ['quality', 'sync-audit'],
+        moduleKey: 'quality-approvals',
+        label: 'Quality & Audit',
+        icon: ClipboardCheck,
+      },
     ],
   },
   {
-    group: 'Operations',
+    group: 'Land & Practice',
     items: [
+      { id: 'properties', moduleKey: 'properties-tenure', label: 'Properties & Titles', icon: Building },
       { id: 'projects', moduleKey: 'projects-clients', label: 'Projects & Clients', icon: Briefcase },
-      { id: 'ops-jobs', moduleKey: 'job-cards', label: 'Job Cards & Planning', icon: ClipboardList },
-      { id: 'ops-invoicing', moduleKey: 'pricing-invoicing', label: 'Pricing & Invoicing', icon: Receipt },
+      {
+        id: 'ops-jobs',
+        matchRoutes: ['ops-jobs', 'ops-invoicing', 'ops-billing'],
+        moduleKey: 'job-cards',
+        label: 'Jobs, Invoicing & Plans',
+        icon: ClipboardList,
+      },
     ],
   },
   {
-    group: 'Administration',
+    group: 'Integrations & Output',
     items: [
-      { id: 'gis-api', moduleKey: 'rest-api-webhooks', label: 'Markstone API & Keys', icon: Code2 },
-      { id: 'gis-webhooks', moduleKey: 'rest-api-webhooks', label: 'Boundary Webhooks', icon: Webhook },
-      { id: 'sync-audit', moduleKey: 'sync-audit', label: 'Sync, Conflicts & Audit', icon: History },
+      { id: 'gis-shapefiles', moduleKey: 'shapefile-studio', label: 'ESRI Shapefile Studio', icon: FileArchive },
+      {
+        id: 'gis-api',
+        matchRoutes: ['gis-api', 'gis-webhooks'],
+        moduleKey: 'rest-api-webhooks',
+        label: 'API Keys & Webhooks',
+        icon: Code2,
+      },
       { id: 'review', moduleKey: 'print-reports', label: 'Reports & Print Plans', icon: Printer },
-      { id: 'ops-billing', moduleKey: 'billing-settings', label: 'Billing & Plans', icon: CreditCard },
     ],
   },
 ];
 
-const ROUTE_BREADCRUMBS: Record<NavRoute, { section: string; label: string; moduleKey: string }> = {
-  dashboard: { section: 'Overview', label: 'Practice Dashboard', moduleKey: 'dashboard' },
-  field: { section: 'Surveying', label: 'Field Capture & GNSS', moduleKey: 'field-capture' },
-  subdivision: { section: 'Surveying', label: 'Subdivision & Universal Roads', moduleKey: 'subdivision-roads' },
-  quality: { section: 'Surveying', label: 'Quality & Approvals', moduleKey: 'quality-approvals' },
-  plots: { section: 'Land & Maps', label: 'Plots & Satellite GIS', moduleKey: 'plots-gis' },
-  properties: { section: 'Land & Maps', label: 'Properties & Tenure', moduleKey: 'properties-tenure' },
-  'gis-shapefiles': { section: 'Land & Maps', label: 'ESRI Shapefile Studio', moduleKey: 'shapefile-studio' },
-  projects: { section: 'Operations', label: 'Projects, Clients & Sharing', moduleKey: 'projects-clients' },
-  'ops-jobs': { section: 'Operations', label: 'Job Cards & Survey Planning', moduleKey: 'job-cards' },
-  'ops-invoicing': { section: 'Operations', label: 'Pricing, Quotes & Invoicing', moduleKey: 'pricing-invoicing' },
-  'gis-api': { section: 'Administration', label: 'Markstone API & Keys', moduleKey: 'rest-api-webhooks' },
-  'gis-webhooks': { section: 'Administration', label: 'Boundary Packages & Webhooks', moduleKey: 'rest-api-webhooks' },
-  'sync-audit': { section: 'Administration', label: 'Sync, Conflicts & Audit', moduleKey: 'sync-audit' },
-  review: { section: 'Administration', label: 'Print Plans, QA & Backup', moduleKey: 'print-reports' },
-  'ops-billing': { section: 'Administration', label: 'Billing & Subscriptions', moduleKey: 'billing-settings' },
-};
-
 export function App() {
   const initialLoad = useMemo(() => loadParcelsSafely(SYNTHETIC_PARCELS), []);
-  const [surface, setSurface] = useState<AppSurface>('workspace');
-  const [route, setRoute] = useState<NavRoute>('dashboard');
+  const initialHashNav = useMemo(
+    () => parseNavigationHash(typeof window !== 'undefined' ? window.location.hash : ''),
+    []
+  );
+  const [surface, setSurface] = useState<AppSurface>(initialHashNav.surface);
+  const [route, setRoute] = useState<NavRoute>(initialHashNav.route);
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string>(
+    () => initialHashNav.propertyId ?? loadPlatformState().properties[0]?.id ?? ''
+  );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -198,8 +193,13 @@ export function App() {
       return false;
     }
   });
-  const [quickSearch, setQuickSearch] = useState('');
-  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [workspaceModalOpen, setWorkspaceModalOpen] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [pendingNavAction, setPendingNavAction] = useState<{
+    label: string;
+    run: () => void;
+  } | null>(null);
   const [showPortfolioDrawer, setShowPortfolioDrawer] = useState(true);
   const [showInspectorDrawer, setShowInspectorDrawer] = useState(true);
 
@@ -268,7 +268,11 @@ export function App() {
   >('print');
   const [parcels, setParcels] = useState<LocalParcelRecord[]>(initialLoad.parcels);
   const [selectedParcelId, setSelectedParcelId] = useState<string>(
-    () => initialLoad.parcels[0]?.id ?? ''
+    () =>
+      (initialHashNav.parcelId &&
+      initialLoad.parcels.some((p) => p.id === initialHashNav.parcelId)
+        ? initialHashNav.parcelId
+        : initialLoad.parcels[0]?.id) ?? ''
   );
   const [selectedRevisionId, setSelectedRevisionId] = useState<string | null>(null);
   const [compareRevisionId, setCompareRevisionId] = useState<string | null>(null);
@@ -335,13 +339,100 @@ export function App() {
     }
   };
 
-  const navigateTo = (nextRoute: NavRoute) => {
-    setSurface('workspace');
-    if (nextRoute === 'field' && route !== 'field') {
-      setEditingParcel(null);
+  // Sync navigation state to URL hash for refresh & Back/Forward browser history
+  useEffect(() => {
+    const nextHash = buildNavigationHash({
+      surface,
+      route,
+      parcelId: selectedParcelId || undefined,
+      propertyId: selectedPropertyId || undefined,
+    });
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
     }
-    setRoute(nextRoute);
-    setSidebarOpen(false);
+  }, [surface, route, selectedParcelId, selectedPropertyId]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseNavigationHash(window.location.hash);
+      setSurface(
+        parsed.surface === 'platform-operator' && !isPlatformOperator(currentRole)
+          ? 'workspace'
+          : parsed.surface
+      );
+      setRoute(parsed.route);
+      if (parsed.parcelId) setSelectedParcelId(parsed.parcelId);
+      if (parsed.propertyId) setSelectedPropertyId(parsed.propertyId);
+      setSidebarOpen(false);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [currentRole]);
+
+  // Global keyboard shortcuts: Ctrl/Cmd+K for search, Escape to close drawers/modals
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (surface === 'workspace') {
+          e.preventDefault();
+          setCommandOpen((v) => !v);
+        }
+      } else if (e.key === 'Escape') {
+        if (pendingNavAction) {
+          setPendingNavAction(null);
+        } else if (commandOpen) {
+          setCommandOpen(false);
+        } else if (workspaceModalOpen) {
+          setWorkspaceModalOpen(false);
+        } else if (sidebarOpen) {
+          setSidebarOpen(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [surface, pendingNavAction, commandOpen, workspaceModalOpen, sidebarOpen]);
+
+  const unsavedContextLabel =
+    route === 'field'
+      ? 'Field Capture & GNSS'
+      : route === 'properties'
+        ? 'Properties & Titles'
+        : ROUTE_BREADCRUMBS[route]?.label ?? 'Current View';
+
+  const guardNavigation = (run: () => void, bypass = false) => {
+    if (!bypass && hasUnsavedChanges) {
+      setPendingNavAction({ label: unsavedContextLabel, run });
+      return;
+    }
+    setHasUnsavedChanges(false);
+    run();
+  };
+
+  const navigateTo = (nextRoute: NavRoute, options?: { bypassDirty?: boolean; keepEditingParcel?: boolean }) => {
+    if (surface === 'workspace' && route === nextRoute) {
+      setSidebarOpen(false);
+      return;
+    }
+    guardNavigation(() => {
+      setSurface('workspace');
+      if (nextRoute === 'field' && !options?.keepEditingParcel) {
+        setEditingParcel(null);
+      }
+      setRoute(nextRoute);
+      setSidebarOpen(false);
+    }, options?.bypassDirty);
+  };
+
+  const switchSurface = (nextSurface: AppSurface) => {
+    if (nextSurface === surface) {
+      setSidebarOpen(false);
+      return;
+    }
+    guardNavigation(() => {
+      setSurface(nextSurface);
+      setSidebarOpen(false);
+    });
   };
 
   const activeModuleMeta = useMemo(() => {
@@ -353,6 +444,11 @@ export function App() {
     if (!activeModuleMeta || !activeWorkspace) return { entitled: true };
     return isModuleEntitled(activeModuleMeta, activeWorkspace.tier);
   }, [activeModuleMeta, activeWorkspace]);
+
+  const activeRouteRoleAccess = useMemo(
+    () => checkRouteRoleAccess(currentRole, route),
+    [currentRole, route]
+  );
 
   const filteredParcels = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -624,22 +720,37 @@ export function App() {
 
   const activeCrumb = ROUTE_BREADCRUMBS[route];
 
-  const quickResults = useMemo(() => {
-    const q = quickSearch.trim().toLowerCase();
-    if (!q) return { modules: [], matchedParcels: [] };
-    const modules = SIDEBAR_GROUPS.flatMap((g) => g.items)
-      .filter((item) => item.label.toLowerCase().includes(q))
-      .slice(0, 4);
-    const matchedParcels = parcels
-      .filter(
-        (p) =>
-          !p.metadata?.archived &&
-          (p.revision.alias.toLowerCase().includes(q) ||
-            (p.metadata?.reference ?? '').toLowerCase().includes(q))
-      )
-      .slice(0, 4);
-    return { modules, matchedParcels };
-  }, [quickSearch, parcels]);
+  const activeProperty = useMemo(
+    () =>
+      platformState.properties.find((p) => p.id === selectedPropertyId) ??
+      platformState.properties[0] ??
+      null,
+    [platformState.properties, selectedPropertyId]
+  );
+
+  const activeBreadcrumbEntity = useMemo(() => {
+    if (surface !== 'workspace') return null;
+    if (route === 'properties' && activeProperty) return activeProperty.title;
+    if ((route === 'plots' || route === 'subdivision' || route === 'review') && selectedParcel) {
+      return selectedParcel.revision.alias;
+    }
+    return null;
+  }, [surface, route, activeProperty, selectedParcel]);
+
+  const allCommandModules = useMemo(
+    () =>
+      ALL_NAV_ROUTES.map((r) => ({
+        id: r,
+        label: ROUTE_BREADCRUMBS[r].label,
+        section: ROUTE_BREADCRUMBS[r].section,
+      })),
+    []
+  );
+
+  const commandJobs = useMemo(() => (commandOpen ? loadSaasJobs() : []), [commandOpen]);
+
+  const canRenderWorkspaceRoute =
+    surface === 'workspace' && activeModuleEntitlement.entitled && activeRouteRoleAccess.allowed;
 
   return (
     <div className="min-h-screen flex flex-col bg-ms-canvas text-ms-ink">
@@ -678,21 +789,21 @@ export function App() {
           />
         )}
 
-        {/* Neutral, Collapsible Enterprise Sidebar (240px Expanded / 60px Collapsed) */}
+        {/* Professional Surveying Instrument Navigation Rail (244px Expanded / 60px Collapsed) */}
         <aside
           aria-label="Workspace navigation"
-          className={`no-print fixed lg:sticky top-0 left-0 z-40 h-screen shrink-0 bg-ms-surface text-ms-ink flex flex-col border-r border-ms-border transition-[transform,width] duration-150 lg:translate-x-0 ${
-            sidebarCollapsed ? 'lg:w-[60px] w-[240px]' : 'w-[240px]'
+          className={`no-print fixed lg:sticky top-0 left-0 z-40 h-screen shrink-0 bg-ms-rail-bg text-ms-rail-text flex flex-col border-r border-ms-rail-border transition-[transform,width] duration-150 lg:translate-x-0 ${
+            sidebarCollapsed ? 'lg:w-[60px] w-[244px]' : 'w-[244px]'
           } ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
         >
           {/* Brand Header */}
           <div
-            className={`h-14 flex items-center border-b border-ms-border shrink-0 ${
+            className={`h-14 flex items-center border-b border-ms-rail-border shrink-0 ${
               sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
             }`}
           >
             <a
-              href="#dashboard"
+              href="#/workspace/dashboard"
               onClick={(e) => {
                 e.preventDefault();
                 navigateTo('dashboard');
@@ -700,7 +811,7 @@ export function App() {
               title="Markstone Operations Overview"
               className="inline-flex items-center min-w-0"
             >
-              <MarkstoneLogo collapsed={sidebarCollapsed} />
+              <MarkstoneLogo collapsed={sidebarCollapsed} inverted />
             </a>
             {!sidebarCollapsed && (
               <button
@@ -708,7 +819,7 @@ export function App() {
                 onClick={() => setSidebarCollapsed(true)}
                 aria-label="Collapse sidebar"
                 title="Collapse sidebar"
-                className="hidden lg:inline-flex p-1.5 rounded-[6px] text-ms-secondary hover:bg-ms-surface-secondary hover:text-ms-ink"
+                className="hidden lg:inline-flex p-1.5 rounded-[6px] text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
               >
                 <PanelLeftClose className="w-4 h-4" />
               </button>
@@ -717,42 +828,54 @@ export function App() {
               type="button"
               onClick={() => setSidebarOpen(false)}
               aria-label="Close navigation menu"
-              className="lg:hidden p-1.5 rounded-[6px] text-ms-secondary hover:bg-ms-surface-secondary hover:text-ms-ink"
+              className="lg:hidden p-2 rounded-[6px] text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           {sidebarCollapsed && (
-            <div className="hidden lg:flex justify-center py-2 border-b border-ms-border">
+            <div className="hidden lg:flex flex-col items-center gap-1.5 py-2 border-b border-ms-rail-border">
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed(false)}
                 aria-label="Expand sidebar"
                 title="Expand sidebar"
-                className="p-1.5 rounded-[6px] text-ms-secondary hover:bg-ms-surface-secondary hover:text-ms-ink"
+                className="p-2 rounded-[6px] text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
               >
                 <PanelLeftOpen className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorkspaceModalOpen(true)}
+                aria-label="Switch workspace, role, surface, or units"
+                title={`Workspace: ${activeWorkspace.name} · Role: ${ROLE_LABELS[currentRole].label}`}
+                className="p-2 rounded-[6px] text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
+              >
+                <SlidersHorizontal className="w-4 h-4" />
               </button>
             </div>
           )}
 
           {/* Workspace, Role & Surface Switcher (Expanded Mode) */}
           {!sidebarCollapsed && (
-            <div className="px-3 py-3 border-b border-ms-border space-y-2">
+            <div className="px-3 py-3 border-b border-ms-rail-border space-y-2">
               <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-ms-secondary">Workspace</span>
+                <span className="text-[11px] font-medium text-ms-rail-muted">Workspace</span>
                 <select
                   aria-label="Active workspace"
                   value={activeWorkspace.id}
                   onChange={(e) => {
-                    setActiveWorkspaceId(e.target.value);
-                    setSurface('workspace');
+                    const nextWs = e.target.value;
+                    guardNavigation(() => {
+                      setActiveWorkspaceId(nextWs);
+                      setSurface('workspace');
+                    });
                   }}
-                  className="w-full h-8 px-2 text-xs rounded-[6px] bg-ms-surface border border-ms-border text-ms-ink hover:border-ms-border-strong"
+                  className="w-full h-9 lg:h-8 px-2 text-xs rounded-[6px] bg-ms-rail-surface border border-ms-rail-border text-ms-rail-text hover:border-ms-brand-border/50"
                 >
                   {platformState.workspaces.map((ws) => (
-                    <option key={ws.id} value={ws.id}>
+                    <option key={ws.id} value={ws.id} className="bg-ms-rail-bg text-ms-rail-text">
                       {ws.name} ({ws.tier})
                     </option>
                   ))}
@@ -760,15 +883,15 @@ export function App() {
               </label>
 
               <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-ms-secondary">Role</span>
+                <span className="text-[11px] font-medium text-ms-rail-muted">Role</span>
                 <select
                   aria-label="Active RBAC role"
                   value={currentRole}
                   onChange={(e) => setCurrentRole(e.target.value as WorkspaceRole)}
-                  className="w-full h-8 px-2 text-xs rounded-[6px] bg-ms-surface border border-ms-border text-ms-ink hover:border-ms-border-strong"
+                  className="w-full h-9 lg:h-8 px-2 text-xs rounded-[6px] bg-ms-rail-surface border border-ms-rail-border text-ms-rail-text hover:border-ms-brand-border/50"
                 >
                   {(Object.keys(ROLE_LABELS) as WorkspaceRole[]).map((roleKey) => (
-                    <option key={roleKey} value={roleKey}>
+                    <option key={roleKey} value={roleKey} className="bg-ms-rail-bg text-ms-rail-text">
                       {ROLE_LABELS[roleKey].label}
                     </option>
                   ))}
@@ -776,25 +899,25 @@ export function App() {
               </label>
 
               {/* Surface Switcher — Operator Console strictly hidden for non-operators */}
-              <div className="flex flex-wrap items-center gap-1 p-0.5 bg-ms-surface-secondary rounded-[6px] border border-ms-border">
+              <div className="flex flex-wrap items-center gap-1 p-0.5 bg-ms-rail-surface rounded-[6px] border border-ms-rail-border">
                 <button
                   type="button"
-                  onClick={() => setSurface('workspace')}
-                  className={`flex-1 h-7 px-2 text-[11px] font-medium rounded-[4px] transition-colors ${
+                  onClick={() => switchSurface('workspace')}
+                  className={`flex-1 h-9 lg:h-7 px-2 text-[11px] font-medium rounded-[4px] transition-colors ${
                     surface === 'workspace'
-                      ? 'bg-ms-surface text-ms-ink border border-ms-border'
-                      : 'text-ms-secondary hover:text-ms-ink'
+                      ? 'bg-ms-rail-active text-white'
+                      : 'text-ms-rail-muted hover:text-ms-rail-text'
                   }`}
                 >
                   Workspace
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSurface('client-portal')}
-                  className={`flex-1 h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-medium rounded-[4px] transition-colors ${
+                  onClick={() => switchSurface('client-portal')}
+                  className={`flex-1 h-9 lg:h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-medium rounded-[4px] transition-colors ${
                     surface === 'client-portal'
-                      ? 'bg-ms-surface text-ms-ink border border-ms-border'
-                      : 'text-ms-secondary hover:text-ms-ink'
+                      ? 'bg-ms-rail-active text-white'
+                      : 'text-ms-rail-muted hover:text-ms-rail-text'
                   }`}
                 >
                   <Users className="w-3 h-3" />
@@ -803,11 +926,11 @@ export function App() {
                 {isPlatformOperator(currentRole) && (
                   <button
                     type="button"
-                    onClick={() => setSurface('platform-operator')}
-                    className={`w-full h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-medium rounded-[4px] transition-colors ${
+                    onClick={() => switchSurface('platform-operator')}
+                    className={`w-full h-9 lg:h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-medium rounded-[4px] transition-colors ${
                       surface === 'platform-operator'
-                        ? 'bg-ms-brand text-white'
-                        : 'text-ms-brand hover:bg-ms-brand-subtle'
+                        ? 'bg-ms-rail-active text-white'
+                        : 'text-ms-rail-text/80 hover:bg-ms-rail-hover hover:text-white'
                     }`}
                   >
                     <Shield className="w-3 h-3" />
@@ -818,62 +941,150 @@ export function App() {
             </div>
           )}
 
-          {/* Grouped Surveying Navigation */}
-          <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
-            {SIDEBAR_GROUPS.map((grp) => (
-              <div key={grp.group} className="space-y-0.5">
-                {!sidebarCollapsed && (
-                  <div className="px-2.5 pb-1 text-[11px] font-medium text-ms-muted">
-                    {grp.group}
-                  </div>
-                )}
-                {grp.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = surface === 'workspace' && route === item.id;
-                  const mod = platformState.modules.find((m) => m.key === item.moduleKey);
-                  const entitlement = mod
-                    ? isModuleEntitled(mod, activeWorkspace.tier)
-                    : { entitled: true };
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      title={item.label}
-                      onClick={() => navigateTo(item.id)}
-                      className={`w-full h-8 flex items-center rounded-[6px] text-[13px] transition-colors whitespace-nowrap ${
-                        sidebarCollapsed ? 'justify-center px-0' : 'justify-between gap-2 px-2.5'
-                      } ${
-                        active
-                          ? 'bg-ms-brand-subtle text-ms-brand font-medium'
-                          : entitlement.entitled
-                            ? 'text-ms-secondary hover:bg-ms-surface-secondary hover:text-ms-ink font-normal'
-                            : 'text-ms-muted hover:bg-ms-surface-secondary font-normal'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-2.5 min-w-0">
-                        <Icon
-                          className={`w-[17px] h-[17px] shrink-0 ${
-                            active ? 'text-ms-brand' : 'text-ms-secondary'
-                          }`}
-                        />
-                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                      </span>
-                      {!sidebarCollapsed && !entitlement.entitled && (
-                        <Lock className="w-3 h-3 shrink-0 text-ms-muted" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
+          {/* Surface-Scoped Navigation Rail */}
+          {surface === 'client-portal' ? (
+            <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-3" aria-label="Client portal navigation">
+              {!sidebarCollapsed && (
+                <div className="px-2.5 text-[11px] font-medium text-ms-rail-muted">
+                  Client Portal Surface
+                </div>
+              )}
+              <button
+                type="button"
+                title="Shared Survey Deliverables"
+                onClick={() => setSidebarOpen(false)}
+                className={`w-full h-11 lg:h-9 flex items-center rounded-[6px] text-[13px] bg-ms-rail-active text-white font-medium whitespace-nowrap ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+                }`}
+              >
+                <Users className="w-[17px] h-[17px] shrink-0 text-white" />
+                {!sidebarCollapsed && <span className="truncate">Shared Deliverables</span>}
+              </button>
+              {!sidebarCollapsed && (
+                <p className="px-2.5 text-[11px] text-ms-rail-muted leading-relaxed">
+                  Isolated read-only client surface. Subscriber practice routes and tools are hidden while viewing client deliverables.
+                </p>
+              )}
+              <button
+                type="button"
+                title="Return to Subscriber Workspace"
+                onClick={() => switchSurface('workspace')}
+                className={`w-full h-11 lg:h-9 flex items-center rounded-[6px] text-[13px] text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white transition-colors whitespace-nowrap ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+                }`}
+              >
+                <LayoutDashboard className="w-[17px] h-[17px] shrink-0 text-ms-rail-muted" />
+                {!sidebarCollapsed && <span className="truncate">Return to Workspace</span>}
+              </button>
+            </nav>
+          ) : surface === 'platform-operator' ? (
+            <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-3" aria-label="Platform operator navigation">
+              {!sidebarCollapsed && (
+                <div className="px-2.5 text-[11px] font-medium text-ms-rail-muted">
+                  Platform Administration
+                </div>
+              )}
+              <button
+                type="button"
+                title="Tenants & Module Registry"
+                onClick={() => setSidebarOpen(false)}
+                className={`w-full h-11 lg:h-9 flex items-center rounded-[6px] text-[13px] bg-ms-rail-active text-white font-medium whitespace-nowrap ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+                }`}
+              >
+                <Shield className="w-[17px] h-[17px] shrink-0 text-white" />
+                {!sidebarCollapsed && <span className="truncate">Tenants &amp; Modules</span>}
+              </button>
+              {!sidebarCollapsed && (
+                <p className="px-2.5 text-[11px] text-ms-rail-muted leading-relaxed">
+                  Operator console isolated from subscriber parcel tools. Return to workspace to access surveying views.
+                </p>
+              )}
+              <button
+                type="button"
+                title="Return to Subscriber Workspace"
+                onClick={() => switchSurface('workspace')}
+                className={`w-full h-11 lg:h-9 flex items-center rounded-[6px] text-[13px] text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white transition-colors whitespace-nowrap ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+                }`}
+              >
+                <LayoutDashboard className="w-[17px] h-[17px] shrink-0 text-ms-rail-muted" />
+                {!sidebarCollapsed && <span className="truncate">Exit Operator Console</span>}
+              </button>
+            </nav>
+          ) : (
+            <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-3.5" aria-label="Surveying modules">
+              {SIDEBAR_GROUPS.map((grp) => (
+                <div key={grp.group} className="space-y-0.5">
+                  {!sidebarCollapsed && (
+                    <div className="px-2.5 pb-1 text-[11px] font-medium text-ms-rail-muted">
+                      {grp.group}
+                    </div>
+                  )}
+                  {grp.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = item.matchRoutes
+                      ? item.matchRoutes.includes(route)
+                      : route === item.id;
+                    const mod = platformState.modules.find((m) => m.key === item.moduleKey);
+                    const entitlement = mod
+                      ? isModuleEntitled(mod, activeWorkspace.tier)
+                      : { entitled: true };
+                    const roleCheck = checkRouteRoleAccess(currentRole, item.id);
+                    const locked = !entitlement.entitled || !roleCheck.allowed;
+                    const lockHint = !entitlement.entitled
+                      ? `${item.label} — Locked on ${activeWorkspace.tier} plan`
+                      : !roleCheck.allowed
+                        ? `${item.label} — Restricted for ${ROLE_LABELS[currentRole].label} role`
+                        : item.label;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        title={lockHint}
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => navigateTo(item.id)}
+                        className={`relative w-full h-11 lg:h-8 flex items-center rounded-[6px] text-[13px] transition-colors whitespace-nowrap ${
+                          sidebarCollapsed ? 'justify-center px-0' : 'justify-between gap-2 px-2.5'
+                        } ${
+                          active
+                            ? 'bg-ms-rail-active text-white font-medium'
+                            : !locked
+                              ? 'text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white font-normal'
+                              : 'text-ms-rail-muted/70 hover:bg-ms-rail-hover font-normal'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`w-[17px] h-[17px] shrink-0 ${
+                              active ? 'text-white' : 'text-ms-rail-muted'
+                            }`}
+                          />
+                          {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                        </span>
+                        {!sidebarCollapsed && locked && (
+                          <Lock className="w-3 h-3 shrink-0 text-ms-rail-muted" aria-hidden="true" />
+                        )}
+                        {sidebarCollapsed && locked && (
+                          <span
+                            className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-ms-rail-muted"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
+          )}
 
           {/* Compact Measurement Units Footer (Expanded Mode) */}
           {!sidebarCollapsed && (
-            <div className="p-3 border-t border-ms-border space-y-2 bg-ms-surface">
+            <div className="p-3 border-t border-ms-rail-border space-y-2 bg-ms-rail-surface/50">
               <div className="grid grid-cols-2 gap-2">
                 <label className="space-y-1">
-                  <span className="block text-[11px] text-ms-muted">Area</span>
+                  <span className="block text-[11px] text-ms-rail-muted">Area</span>
                   <select
                     aria-label="Global area display unit"
                     value={areaUnit}
@@ -882,7 +1093,7 @@ export function App() {
                       setAreaUnit(next);
                       handleUpdatePreferences({ ...preferences, areaUnit: next });
                     }}
-                    className="w-full h-7 px-1.5 text-xs rounded-[4px] bg-ms-surface border border-ms-border text-ms-ink"
+                    className="w-full h-8 lg:h-7 px-1.5 text-xs rounded-[4px] bg-ms-rail-surface border border-ms-rail-border text-ms-rail-text"
                   >
                     <option value="ha">ha</option>
                     <option value="acres">ac</option>
@@ -892,7 +1103,7 @@ export function App() {
                   </select>
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[11px] text-ms-muted">Length</span>
+                  <span className="block text-[11px] text-ms-rail-muted">Length</span>
                   <select
                     aria-label="Global length display unit"
                     value={lengthUnit}
@@ -901,7 +1112,7 @@ export function App() {
                       setLengthUnit(next);
                       handleUpdatePreferences({ ...preferences, lengthUnit: next });
                     }}
-                    className="w-full h-7 px-1.5 text-xs rounded-[4px] bg-ms-surface border border-ms-border text-ms-ink"
+                    className="w-full h-8 lg:h-7 px-1.5 text-xs rounded-[4px] bg-ms-rail-surface border border-ms-rail-border text-ms-rail-text"
                   >
                     <option value="m">m</option>
                     <option value="ft">ft</option>
@@ -910,14 +1121,14 @@ export function App() {
                   </select>
                 </label>
               </div>
-              <div className="text-[11px] text-ms-muted flex items-center justify-between pt-0.5">
+              <div className="text-[11px] text-ms-rail-muted flex items-center justify-between pt-0.5 font-mono">
                 <span>WGS84 · EPSG:4326</span>
                 <button
                   type="button"
                   onClick={() => navigateTo('ops-billing')}
-                  className="text-ms-secondary hover:text-ms-ink capitalize font-medium"
+                  className="text-[#93C5FD] hover:underline capitalize font-sans font-medium"
                 >
-                  {activeWorkspace.tier}
+                  {activeWorkspace.tier} Plan
                 </button>
               </div>
             </div>
@@ -926,131 +1137,162 @@ export function App() {
 
         {/* Main Workspace Column */}
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Compact 56px Top Navigation Bar */}
-          <header className="no-print sticky top-0 z-30 h-14 bg-ms-surface border-b border-ms-border px-4 lg:px-6 flex items-center justify-between gap-4">
+          {/* Compact 56px Engineering Top Bar */}
+          <header className="no-print sticky top-0 z-30 h-14 bg-ms-topbar border-b border-ms-border px-4 lg:px-6 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
                 aria-label="Open navigation menu"
-                className="lg:hidden p-1.5 rounded-[6px] border border-ms-border text-ms-secondary hover:bg-ms-surface-secondary"
+                className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-[6px] border border-ms-border text-ms-secondary hover:bg-ms-surface-secondary"
               >
                 <Menu className="w-4 h-4" />
               </button>
-              <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] text-ms-secondary min-w-0">
-                <span className="hidden md:inline">
-                  {surface === 'client-portal'
-                    ? 'Client Portal'
-                    : surface === 'platform-operator'
-                      ? 'Platform Administration'
-                      : activeCrumb.section}
-                </span>
-                <span className="hidden md:inline text-ms-muted" aria-hidden="true">/</span>
-                <span className="font-medium text-ms-ink truncate">
-                  {surface === 'client-portal'
-                    ? 'Shared Survey Deliverables'
-                    : surface === 'platform-operator'
-                      ? 'Tenants & Module Registry'
-                      : activeCrumb.label}
-                </span>
+              <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] text-ms-secondary min-w-0">
+                {surface === 'client-portal' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => switchSurface('workspace')}
+                      className="hidden md:inline hover:text-ms-ink hover:underline whitespace-nowrap"
+                    >
+                      Markstone
+                    </button>
+                    <span className="hidden md:inline text-ms-muted" aria-hidden="true">/</span>
+                    <span className="font-medium text-ms-ink truncate">
+                      Client Portal · Shared Deliverables
+                    </span>
+                  </>
+                ) : surface === 'platform-operator' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => switchSurface('workspace')}
+                      className="hidden md:inline hover:text-ms-ink hover:underline whitespace-nowrap"
+                    >
+                      Markstone
+                    </button>
+                    <span className="hidden md:inline text-ms-muted" aria-hidden="true">/</span>
+                    <span className="font-medium text-ms-ink truncate">
+                      Platform Operator Console
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo(activeCrumb.sectionRoute)}
+                      className="hidden md:inline hover:text-ms-ink hover:underline whitespace-nowrap shrink-0"
+                    >
+                      {activeCrumb.section}
+                    </button>
+                    <span className="hidden md:inline text-ms-muted shrink-0" aria-hidden="true">/</span>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo(route)}
+                      className={`truncate whitespace-nowrap ${
+                        activeBreadcrumbEntity
+                          ? 'text-ms-secondary hover:text-ms-ink hover:underline'
+                          : 'font-medium text-ms-ink'
+                      }`}
+                    >
+                      {activeCrumb.label}
+                    </button>
+                    {activeBreadcrumbEntity && (
+                      <>
+                        <span className="hidden sm:inline text-ms-muted shrink-0" aria-hidden="true">/</span>
+                        <span className="hidden sm:inline font-medium text-ms-ink truncate max-w-[240px]">
+                          {activeBreadcrumbEntity}
+                        </span>
+                      </>
+                    )}
+                  </>
+                )}
               </nav>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
-              {/* Wired Contextual Quick-Jump Search */}
-              <div className="relative hidden md:block">
-                <Search className="w-3.5 h-3.5 text-ms-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  aria-label="Search parcels or modules"
-                  value={quickSearch}
-                  onFocus={() => setQuickSearchOpen(true)}
-                  onBlur={() => setTimeout(() => setQuickSearchOpen(false), 160)}
-                  onChange={(e) => {
-                    setQuickSearch(e.target.value);
-                    setQuickSearchOpen(true);
-                  }}
-                  placeholder="Jump to parcel or module…"
-                  className="h-8 w-52 lg:w-60 pl-8 pr-3 text-xs bg-ms-surface-secondary border border-ms-border rounded-[6px] text-ms-ink placeholder:text-ms-muted focus:bg-ms-surface"
-                />
-                {quickSearchOpen &&
-                  quickSearch.trim().length > 0 &&
-                  (quickResults.matchedParcels.length > 0 || quickResults.modules.length > 0) && (
-                    <div className="absolute right-0 mt-1 w-72 bg-ms-surface border border-ms-border rounded-[6px] py-1.5 z-50 text-xs">
-                      {quickResults.matchedParcels.length > 0 && (
-                        <div className="px-2.5 py-1">
-                          <div className="text-[11px] font-medium text-ms-muted pb-1">Parcels</div>
-                          {quickResults.matchedParcels.map((p) => (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onMouseDown={() => {
-                                handleSelectParcel(p.id);
-                                navigateTo('plots');
-                                setQuickSearch('');
-                              }}
-                              className="w-full text-left px-2 py-1.5 rounded-[4px] hover:bg-ms-surface-secondary flex items-center justify-between gap-2"
-                            >
-                              <span className="font-medium text-ms-ink truncate">{p.revision.alias}</span>
-                              <span className="font-mono text-ms-secondary shrink-0">
-                                {formatArea(p.revision.metrics.netM2, areaUnit)}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {quickResults.modules.length > 0 && (
-                        <div className="px-2.5 py-1 border-t border-ms-border first:border-t-0">
-                          <div className="text-[11px] font-medium text-ms-muted pb-1">Modules</div>
-                          {quickResults.modules.map((m) => (
-                            <button
-                              key={m.id}
-                              type="button"
-                              onMouseDown={() => {
-                                navigateTo(m.id);
-                                setQuickSearch('');
-                              }}
-                              className="w-full text-left px-2 py-1.5 rounded-[4px] hover:bg-ms-surface-secondary text-ms-ink"
-                            >
-                              {m.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-              </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Collapsed-rail fallback button to access Workspace / Role / Surface / Units */}
+              {sidebarCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setWorkspaceModalOpen(true)}
+                  className="hidden lg:inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium rounded-[6px] border border-ms-border bg-ms-surface text-ms-ink hover:bg-ms-surface-secondary whitespace-nowrap"
+                  title="Switch workspace, role, surface, or units"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-ms-secondary" />
+                  <span className="max-w-[140px] truncate">{activeWorkspace.name}</span>
+                </button>
+              )}
 
-              <div className="hidden xl:flex items-center pr-1 border-r border-ms-border">
-                <StatusIndicator status="active" label="Local synced" />
-              </div>
+              {/* Subscriber-only controls hidden in isolated Client Portal & Operator Console */}
+              {surface === 'workspace' ? (
+                <>
+                  {/* Global Cmd+K Search Trigger (Desktop) */}
+                  <button
+                    type="button"
+                    onClick={() => setCommandOpen(true)}
+                    aria-label="Open global workspace search (Ctrl+K)"
+                    className="hidden md:inline-flex items-center justify-between gap-3 h-8 w-56 lg:w-64 px-2.5 text-xs bg-ms-surface border border-ms-border rounded-[6px] text-ms-muted hover:border-ms-border-strong hover:text-ms-ink transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-2 truncate">
+                      <Search className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Search parcels, titles, jobs…</span>
+                    </span>
+                    <kbd className="font-mono text-[10px] text-ms-secondary px-1 py-0.5 bg-ms-surface-secondary border border-ms-border rounded">
+                      ⌘K
+                    </kbd>
+                  </button>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,.geojson,.kml,.csv,.zip"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload className="w-3.5 h-3.5 text-ms-secondary" />
-                Import
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  setEditingParcel(null);
-                  navigateTo('field');
-                }}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                New Survey
-              </Button>
+                  {/* Mobile Search Button */}
+                  <button
+                    type="button"
+                    onClick={() => setCommandOpen(true)}
+                    aria-label="Search workspace"
+                    className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-[6px] border border-ms-border bg-ms-surface text-ms-secondary hover:text-ms-ink"
+                  >
+                    <Search className="w-4 h-4" />
+                  </button>
+
+                  <div className="hidden xl:flex items-center pr-1.5 border-r border-ms-border">
+                    <StatusIndicator status="active" label="Local synced" />
+                  </div>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,.geojson,.kml,.csv,.zip"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="hidden sm:inline-flex"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-ms-secondary" />
+                    Import
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => navigateTo('field')}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">New Survey</span>
+                    <span className="sm:hidden">New</span>
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => switchSurface('workspace')}
+                >
+                  Return to Workspace
+                </Button>
+              )}
             </div>
           </header>
 
@@ -1066,8 +1308,8 @@ export function App() {
             </div>
           )}
 
-          {/* Main Content Viewport */}
-          <main className="flex-1 p-4 lg:p-5 max-w-[1600px] w-full mx-auto flex flex-col">
+          {/* Main Content Viewport (extra bottom padding on mobile for bottom nav bar) */}
+          <main className="flex-1 p-4 pb-20 lg:p-5 lg:pb-5 max-w-[1600px] w-full mx-auto flex flex-col">
             {/* EXPLICIT SURFACE A: CLIENT PORTAL */}
             {surface === 'client-portal' && (
               <ClientPortalSurface
@@ -1077,7 +1319,7 @@ export function App() {
                 shareGrants={platformState.shareGrants}
                 parcels={parcels}
                 areaUnit={areaUnit}
-                onReturnToWorkspace={() => setSurface('workspace')}
+                onReturnToWorkspace={() => switchSurface('workspace')}
               />
             )}
 
@@ -1130,7 +1372,7 @@ export function App() {
                     `Updated workspace ${wsId} entitlement tier to ${tier}`
                   );
                 }}
-                onReturnToWorkspace={() => setSurface('workspace')}
+                onReturnToWorkspace={() => switchSurface('workspace')}
               />
             )}
 
@@ -1157,8 +1399,35 @@ export function App() {
               </div>
             )}
 
+            {/* RBAC ROLE PERMISSION GATE FOR SUBSCRIBER WORKSPACE */}
+            {surface === 'workspace' &&
+              activeModuleEntitlement.entitled &&
+              !activeRouteRoleAccess.allowed && (
+                <div className="bg-ms-surface border border-ms-border rounded-[8px] p-8 text-center space-y-3 max-w-lg mx-auto my-8">
+                  <Shield className="w-6 h-6 text-ms-warning mx-auto" />
+                  <h2 className="text-base font-semibold text-ms-ink">
+                    Restricted for Active Role ({ROLE_LABELS[currentRole].label})
+                  </h2>
+                  <p className="text-[13px] text-ms-secondary">
+                    <strong className="text-ms-ink">{activeCrumb.label}</strong> requires the{' '}
+                    <code className="font-mono text-ms-ink">
+                      {activeRouteRoleAccess.requiredPermission}
+                    </code>{' '}
+                    permission. Switch to an authorised workspace role or return to the dashboard.
+                  </p>
+                  <div className="flex items-center justify-center gap-2 pt-1">
+                    <Button variant="primary" onClick={() => setWorkspaceModalOpen(true)}>
+                      Switch Role
+                    </Button>
+                    <Button variant="outline" onClick={() => navigateTo('dashboard')}>
+                      Back to Dashboard
+                    </Button>
+                  </div>
+                </div>
+              )}
+
             {/* ROUTE 0: EXECUTIVE SURVEYING SAAS DASHBOARD */}
-            {surface === 'workspace' && activeModuleEntitlement.entitled && route === 'dashboard' && (
+            {canRenderWorkspaceRoute && route === 'dashboard' && (
               <SurveyDashboardWorkspace
                 parcels={parcels}
                 qualityReviews={platformState.qualityReviews}
@@ -1185,7 +1454,7 @@ export function App() {
             )}
 
             {/* ROUTE 1: MAP-FIRST PLOTS PORTFOLIO, SATELLITE GIS & SPATIAL INSPECTOR */}
-            {surface === 'workspace' && activeModuleEntitlement.entitled && route === 'plots' && (
+            {canRenderWorkspaceRoute && route === 'plots' && (
               <div className="flex flex-col flex-1 gap-3">
                 {/* Compact Mobile/Tablet Pane Switcher (zero map-only actions — WEB-03) */}
                 <div className="flex lg:hidden items-center gap-1 p-1 bg-ms-surface border border-ms-border rounded-[6px]">
@@ -1572,12 +1841,12 @@ export function App() {
                         onToggleCompareRevision={setCompareRevisionId}
                         onEditInField={(p) => {
                           setEditingParcel(p);
-                          setRoute('field');
+                          navigateTo('field', { keepEditingParcel: true });
                         }}
                         onOpenPrintPlan={(p) => {
                           handleSelectParcel(p.id);
                           setReviewInitialTab('print');
-                          setRoute('review');
+                          navigateTo('review');
                         }}
                         onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
                       />
@@ -1592,22 +1861,27 @@ export function App() {
             )}
 
             {/* ROUTE 2: FIELD CAPTURE & GNSS EDITOR */}
-            {surface === 'workspace' && activeModuleEntitlement.entitled && route === 'field' && (
+            {canRenderWorkspaceRoute && route === 'field' && (
               <FieldCaptureWorkspace
                 editingParcel={editingParcel}
                 areaUnit={areaUnit}
                 lengthUnit={lengthUnit}
                 defaultGnssGateM={preferences.gnssGateM}
-                onSaveParcel={handleSaveFromField}
-                onCancelEdit={() => {
-                  setEditingParcel(null);
-                  setRoute('plots');
+                onSaveParcel={(record, isUpdate) => {
+                  setHasUnsavedChanges(false);
+                  handleSaveFromField(record, isUpdate);
                 }}
+                onCancelEdit={() => {
+                  setHasUnsavedChanges(false);
+                  setEditingParcel(null);
+                  navigateTo('plots', { bypassDirty: true });
+                }}
+                onDirtyChange={setHasUnsavedChanges}
               />
             )}
 
             {/* ROUTE 3: SUBDIVISION & UNIVERSAL ROAD-ACCESS PLANNER */}
-            {surface === 'workspace' && activeModuleEntitlement.entitled && route === 'subdivision' && (
+            {canRenderWorkspaceRoute && route === 'subdivision' && (
               <SubdivisionWorkspace
                 parcels={parcels.filter((p) => !p.metadata?.archived)}
                 selectedParcelId={selectedParcel?.id ?? ''}
@@ -1620,23 +1894,28 @@ export function App() {
             )}
 
             {/* ROUTE 4: LAND PROPERTIES & TENURE REGISTER */}
-            {surface === 'workspace' && activeModuleEntitlement.entitled && route === 'properties' && (
+            {canRenderWorkspaceRoute && route === 'properties' && (
               <PropertiesWorkspace
                 workspaceId={activeWorkspace.id}
                 properties={platformState.properties}
                 parcels={parcels.filter((p) => !p.metadata?.archived)}
                 areaUnit={areaUnit}
+                actorName={ROLE_LABELS[currentRole].label}
                 canManage={hasPermission(currentRole, 'properties.manage')}
+                selectedPropertyId={selectedPropertyId}
+                onSelectProperty={setSelectedPropertyId}
+                onDirtyChange={setHasUnsavedChanges}
                 onAddProperty={(prop) => {
                   setPlatformState((prev) => ({
                     ...prev,
                     properties: [prop, ...prev.properties],
                   }));
+                  setSelectedPropertyId(prop.id);
                   appendAudit(
                     'property.create',
                     'property',
                     prop.id,
-                    `Registered land property "${prop.title}" (${prop.district}, ${prop.tenureType})`
+                    `Registered property dossier "${prop.title}" (${prop.district}, ${prop.tenureType}, ${prop.volumeNumber || prop.registryReference})`
                   );
                 }}
                 onUpdateProperty={(prop) => {
@@ -1648,7 +1927,7 @@ export function App() {
                     'property.update',
                     'property',
                     prop.id,
-                    `Updated linked parcels (${prop.linkedParcelIds.length}) for "${prop.title}"`
+                    `Updated property dossier "${prop.title}" (${prop.documents?.length ?? 0} ownership docs, ${prop.linkedParcelIds.length} linked parcels)`
                   );
                 }}
                 onDeleteProperty={(id) => {
@@ -1666,7 +1945,7 @@ export function App() {
             )}
 
             {/* ROUTE 5: PROJECTS, CLIENT DIRECTORY & EXPLICIT REVISION SHARING */}
-            {surface === 'workspace' && activeModuleEntitlement.entitled && route === 'projects' && (
+            {canRenderWorkspaceRoute && route === 'projects' && (
               <ProjectsClientsWorkspace
                 workspaceId={activeWorkspace.id}
                 projects={platformState.projects}
@@ -1738,52 +2017,50 @@ export function App() {
                 }}
                 onOpenClientPortal={(clientId) => {
                   setPortalClientId(clientId);
-                  setSurface('client-portal');
+                  switchSurface('client-portal');
                 }}
               />
             )}
 
             {/* ROUTES 6–7: QUALITY APPROVALS & SYNC/AUDIT LEDGER */}
-            {surface === 'workspace' &&
-              activeModuleEntitlement.entitled &&
-              (route === 'quality' || route === 'sync-audit') && (
-                <QualitySyncWorkspace
-                  initialTab={route === 'sync-audit' ? 'sync-audit' : 'quality'}
-                  parcels={parcels.filter((p) => !p.metadata?.archived)}
-                  areaUnit={areaUnit}
-                  reviews={platformState.qualityReviews}
-                  auditEvents={platformState.auditEvents}
-                  currentRole={currentRole}
-                  actorName={ROLE_LABELS[currentRole].label}
-                  canApprove={hasPermission(currentRole, 'survey.approve')}
-                  canReadAudit={hasPermission(currentRole, 'audit.read')}
-                  onRecordReview={(review) => {
-                    setPlatformState((prev) => ({
-                      ...prev,
-                      qualityReviews: [
-                        review,
-                        ...prev.qualityReviews.filter((r) => r.revisionId !== review.revisionId),
-                      ],
-                    }));
-                    appendAudit(
-                      `survey.${review.status}`,
-                      'parcel_revision',
-                      review.revisionId,
-                      `QA decision "${review.status}" on "${review.parcelAlias}"${
-                        review.overrideReason ? ` (Override: ${review.overrideReason})` : ''
-                      }`
-                    );
-                  }}
-                  onOpenBackupSettings={() => {
-                    setReviewInitialTab('settings');
-                    navigateTo('review');
-                  }}
-                />
-              )}
+            {canRenderWorkspaceRoute && (route === 'quality' || route === 'sync-audit') && (
+              <QualitySyncWorkspace
+                initialTab={route === 'sync-audit' ? 'sync-audit' : 'quality'}
+                onTabChange={(nextTab) => navigateTo(nextTab === 'sync-audit' ? 'sync-audit' : 'quality')}
+                parcels={parcels.filter((p) => !p.metadata?.archived)}
+                areaUnit={areaUnit}
+                reviews={platformState.qualityReviews}
+                auditEvents={platformState.auditEvents}
+                currentRole={currentRole}
+                actorName={ROLE_LABELS[currentRole].label}
+                canApprove={hasPermission(currentRole, 'survey.approve')}
+                canReadAudit={hasPermission(currentRole, 'audit.read')}
+                onRecordReview={(review) => {
+                  setPlatformState((prev) => ({
+                    ...prev,
+                    qualityReviews: [
+                      review,
+                      ...prev.qualityReviews.filter((r) => r.revisionId !== review.revisionId),
+                    ],
+                  }));
+                  appendAudit(
+                    `survey.${review.status}`,
+                    'parcel_revision',
+                    review.revisionId,
+                    `QA decision "${review.status}" on "${review.parcelAlias}"${
+                      review.overrideReason ? ` (Override: ${review.overrideReason})` : ''
+                    }`
+                  );
+                }}
+                onOpenBackupSettings={() => {
+                  setReviewInitialTab('settings');
+                  navigateTo('review');
+                }}
+              />
+            )}
 
             {/* ROUTES 8–10: SAAS PRACTICE OPERATIONS (JOB CARDS, INVOICING, BILLING) */}
-            {surface === 'workspace' &&
-              activeModuleEntitlement.entitled &&
+            {canRenderWorkspaceRoute &&
               (route === 'ops-jobs' || route === 'ops-invoicing' || route === 'ops-billing') && (
                 <SaasOperationsWorkspace
                   parcels={parcels.filter((p) => !p.metadata?.archived)}
@@ -1797,20 +2074,28 @@ export function App() {
                         ? 'billing'
                         : 'jobs'
                   }
+                  onTabChange={(nextTab) =>
+                    navigateTo(
+                      nextTab === 'invoicing'
+                        ? 'ops-invoicing'
+                        : nextTab === 'billing'
+                          ? 'ops-billing'
+                          : 'ops-jobs'
+                    )
+                  }
                   onOpenParcel={(parcelId) => {
                     handleSelectParcel(parcelId);
-                    setRoute('plots');
+                    navigateTo('plots');
                   }}
                   onOpenSubdivision={(parcelId) => {
                     handleSelectParcel(parcelId);
-                    setRoute('subdivision');
+                    navigateTo('subdivision');
                   }}
                 />
               )}
 
             {/* ROUTES 11–13: MARKSTONE REST API, BOUNDARY WEBHOOKS & ESRI SHAPEFILES */}
-            {surface === 'workspace' &&
-              activeModuleEntitlement.entitled &&
+            {canRenderWorkspaceRoute &&
               (route === 'gis-api' || route === 'gis-webhooks' || route === 'gis-shapefiles') && (
                 <ApiGisHubWorkspace
                   parcels={parcels.filter((p) => !p.metadata?.archived)}
@@ -1824,23 +2109,30 @@ export function App() {
                         ? 'webhooks'
                         : 'api'
                   }
+                  onTabChange={(nextTab) =>
+                    navigateTo(
+                      nextTab === 'shapefiles'
+                        ? 'gis-shapefiles'
+                        : nextTab === 'webhooks'
+                          ? 'gis-webhooks'
+                          : 'gis-api'
+                    )
+                  }
                   onImportRevisions={handleImportRevisionsBatch}
                   onApiActivity={() => setApiCallCount((c) => c + 1)}
                   onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
                   onAuditRecord={appendAudit}
                   onOpenReviewWorkspace={(tab = 'print') => {
                     setReviewInitialTab(tab);
-                    setRoute('review');
+                    navigateTo('review');
                   }}
                 />
               )}
 
             {/* ROUTE 14: PRINT PLANS, CONTRACT VALIDATION SUITE, SPECS & BACKUP */}
-            {surface === 'workspace' &&
-              activeModuleEntitlement.entitled &&
+            {canRenderWorkspaceRoute &&
               route === 'review' &&
-              selectedParcel &&
-              selectedAnalysis && (
+              (selectedParcel && selectedAnalysis ? (
                 <ReviewWorkspace
                   parcel={selectedParcel}
                   allParcels={parcels}
@@ -1852,10 +2144,132 @@ export function App() {
                   onRestoreBackup={handleRestoreBackup}
                   initialTab={reviewInitialTab}
                 />
-              )}
+              ) : (
+                <div className="bg-ms-surface border border-ms-border rounded-[8px] my-6">
+                  <EmptyState
+                    title="No active parcel selected for Reports & Print Plans"
+                    description="Capture a new boundary or restore an archived parcel in Plots & Satellite GIS to generate vector A4/A3 print plans and contract verification reports."
+                    action={
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Button variant="primary" onClick={() => navigateTo('field')}>
+                          Start Field Capture
+                        </Button>
+                        <Button variant="outline" onClick={() => navigateTo('plots')}>
+                          Open Plots &amp; GIS
+                        </Button>
+                      </div>
+                    }
+                  />
+                </div>
+              ))}
           </main>
+
+          {/* Compact Mobile Bottom Navigation Bar (Subscriber Workspace only) */}
+          {surface === 'workspace' && (
+            <nav
+              aria-label="Mobile quick navigation"
+              className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-ms-surface border-t border-ms-border grid grid-cols-5"
+            >
+              {(
+                [
+                  { id: 'dashboard' as NavRoute, label: 'Overview', icon: LayoutDashboard },
+                  { id: 'plots' as NavRoute, label: 'Plots GIS', icon: MapPin },
+                  { id: 'properties' as NavRoute, label: 'Properties', icon: Building },
+                  { id: 'field' as NavRoute, label: 'Capture', icon: Compass },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = route === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigateTo(item.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+                      active ? 'text-ms-brand' : 'text-ms-secondary hover:text-ms-ink'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-ms-secondary hover:text-ms-ink"
+              >
+                <Menu className="w-4 h-4" />
+                <span>More</span>
+              </button>
+            </nav>
+          )}
         </div>
       </div>
+
+      {/* Global Command Search Modal (Ctrl/Cmd+K) */}
+      <QuickCommandModal
+        open={commandOpen}
+        parcels={parcels}
+        properties={platformState.properties}
+        projects={platformState.projects}
+        clients={platformState.clients}
+        jobs={commandJobs}
+        modules={allCommandModules}
+        areaUnit={areaUnit}
+        onClose={() => setCommandOpen(false)}
+        onSelectParcel={(parcelId) => {
+          handleSelectParcel(parcelId);
+          navigateTo('plots');
+        }}
+        onSelectProperty={(propertyId) => {
+          setSelectedPropertyId(propertyId);
+          navigateTo('properties');
+        }}
+        onNavigateRoute={(targetRoute) => navigateTo(targetRoute)}
+      />
+
+      {/* Unsaved Changes Navigation Guard Modal */}
+      <UnsavedChangesModal
+        open={Boolean(pendingNavAction)}
+        contextLabel={pendingNavAction?.label ?? unsavedContextLabel}
+        onStay={() => setPendingNavAction(null)}
+        onDiscard={() => {
+          const action = pendingNavAction;
+          setPendingNavAction(null);
+          setHasUnsavedChanges(false);
+          action?.run();
+        }}
+      />
+
+      {/* Workspace, Role, Surface & Units Modal (Accessible even when Sidebar Collapsed) */}
+      <WorkspaceContextModal
+        open={workspaceModalOpen}
+        workspaces={platformState.workspaces}
+        activeWorkspaceId={activeWorkspace.id}
+        currentRole={currentRole}
+        surface={surface}
+        areaUnit={areaUnit}
+        lengthUnit={lengthUnit}
+        onSelectWorkspace={(wsId) => {
+          guardNavigation(() => {
+            setActiveWorkspaceId(wsId);
+            setSurface('workspace');
+          });
+        }}
+        onSelectRole={(role) => setCurrentRole(role)}
+        onSelectSurface={(nextSurface) => switchSurface(nextSurface)}
+        onChangeAreaUnit={(next) => {
+          setAreaUnit(next);
+          handleUpdatePreferences({ ...preferences, areaUnit: next });
+        }}
+        onChangeLengthUnit={(next) => {
+          setLengthUnit(next);
+          handleUpdatePreferences({ ...preferences, lengthUnit: next });
+        }}
+        onClose={() => setWorkspaceModalOpen(false)}
+      />
 
       {/* Staged Local File Import Preview Modal (CAP06) */}
       {stagedImport && (

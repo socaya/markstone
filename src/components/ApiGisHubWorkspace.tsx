@@ -42,6 +42,7 @@ interface ApiGisHubWorkspaceProps {
   selectedParcelId: string;
   areaUnit: AreaUnit;
   initialTab?: HubTab;
+  onTabChange?: (tab: HubTab) => void;
   canManageApiKeys?: boolean;
   onImportRevisions: (revisions: ParcelRevision[], sourceLabel: string) => void;
   onApiActivity?: () => void;
@@ -81,6 +82,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
   selectedParcelId,
   areaUnit,
   initialTab = 'api',
+  onTabChange,
   canManageApiKeys = true,
   onImportRevisions,
   onApiActivity,
@@ -92,6 +94,11 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  const switchTab = (next: HubTab) => {
+    setActiveTab(next);
+    onTabChange?.(next);
+  };
 
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
@@ -509,7 +516,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setActiveTab(t.id)}
+                onClick={() => switchTab(t.id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] whitespace-nowrap shrink-0 transition-colors ${
                   activeTab === t.id
                     ? 'bg-ms-surface text-ms-ink border border-ms-border'

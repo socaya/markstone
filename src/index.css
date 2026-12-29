@@ -1,38 +1,54 @@
 @import "tailwindcss";
 
 :root {
-  /* Brand palette (restrained surveying evergreen) */
-  --ms-brand: #245747;
-  --ms-brand-hover: #1c4639;
-  --ms-brand-subtle: #f0f5f2;
-  --ms-brand-border: #c5d9d0;
+  /* Markstone Concrete & Engineering Palette */
+  /* Primary Brand — Engineering Cobalt Blue */
+  --ms-brand: #1d4ed8;
+  --ms-brand-hover: #1e40af;
+  --ms-brand-subtle: #eff6ff;
+  --ms-brand-border: #bfdbfe;
 
-  /* Neutral surfaces & typography */
-  --ms-canvas: #f8f9fa;
+  /* Technical Secondary — Industrial Steel */
+  --ms-brass: #334155;
+  --ms-brass-subtle: #f1f5f9;
+  --ms-brass-border: #cbd5e1;
+
+  /* Navigation Rail — Deep Architectural Charcoal */
+  --ms-rail-bg: #111827;
+  --ms-rail-surface: #1f2937;
+  --ms-rail-hover: #283447;
+  --ms-rail-active: #1d4ed8;
+  --ms-rail-border: #2d3748;
+  --ms-rail-text: #f3f4f6;
+  --ms-rail-muted: #9ca3af;
+
+  /* Concrete Canvas & Drafting Surfaces */
+  --ms-canvas: #e5e7eb;
+  --ms-topbar: #f8fafc;
   --ms-surface: #ffffff;
-  --ms-surface-secondary: #f3f4f6;
-  --ms-surface-hover: #f5f6f8;
-  --ms-text: #20252b;
-  --ms-text-secondary: #5c6570;
-  --ms-text-muted: #7c8590;
-  --ms-border: #e3e6e9;
-  --ms-border-strong: #cdd3d8;
+  --ms-surface-secondary: #f1f5f9;
+  --ms-surface-hover: #f8fafc;
+  --ms-text: #0f172a;
+  --ms-text-secondary: #475569;
+  --ms-text-muted: #64748b;
+  --ms-border: #cbd5e1;
+  --ms-border-strong: #94a3b8;
 
-  /* Operational semantic states */
-  --ms-success: #347a50;
-  --ms-success-subtle: #f1f7f3;
-  --ms-warning: #9a681c;
-  --ms-warning-subtle: #fbf6ee;
-  --ms-error: #b43c3c;
-  --ms-error-subtle: #fdf2f2;
-  --ms-info: #426d96;
-  --ms-info-subtle: #f1f5f9;
+  /* Industrial Semantic States (WCAG AA compliant) */
+  --ms-success: #15803d;
+  --ms-success-subtle: #f0fdf4;
+  --ms-warning: #b45309;
+  --ms-warning-subtle: #fffbeb;
+  --ms-error: #b91c1c;
+  --ms-error-subtle: #fef2f2;
+  --ms-info: #1d4ed8;
+  --ms-info-subtle: #eff6ff;
 
   /* Radii & layout geometry (4px grid) */
   --ms-radius-sm: 4px;
   --ms-radius-md: 6px;
   --ms-radius-lg: 8px;
-  --ms-sidebar-expanded: 240px;
+  --ms-sidebar-expanded: 244px;
   --ms-sidebar-collapsed: 60px;
   --ms-topbar-height: 56px;
   --ms-motion-fast: 150ms;
@@ -50,7 +66,20 @@
   --color-ms-brand-subtle: var(--ms-brand-subtle);
   --color-ms-brand-border: var(--ms-brand-border);
 
+  --color-ms-brass: var(--ms-brass);
+  --color-ms-brass-subtle: var(--ms-brass-subtle);
+  --color-ms-brass-border: var(--ms-brass-border);
+
+  --color-ms-rail-bg: var(--ms-rail-bg);
+  --color-ms-rail-surface: var(--ms-rail-surface);
+  --color-ms-rail-hover: var(--ms-rail-hover);
+  --color-ms-rail-active: var(--ms-rail-active);
+  --color-ms-rail-border: var(--ms-rail-border);
+  --color-ms-rail-text: var(--ms-rail-text);
+  --color-ms-rail-muted: var(--ms-rail-muted);
+
   --color-ms-canvas: var(--ms-canvas);
+  --color-ms-topbar: var(--ms-topbar);
   --color-ms-surface: var(--ms-surface);
   --color-ms-surface-secondary: var(--ms-surface-secondary);
   --color-ms-surface-hover: var(--ms-surface-hover);

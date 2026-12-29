@@ -685,8 +685,8 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                         : !lot.hasRoadAccess
                           ? 'rgba(239, 68, 68, 0.22)'
                           : isSel
-                            ? 'rgba(0, 99, 79, 0.36)'
-                            : 'rgba(0, 99, 79, 0.16)';
+                            ? 'rgba(29, 78, 216, 0.32)'
+                            : 'rgba(29, 78, 216, 0.14)';
                   const stroke =
                     lot.kind === 'road'
                       ? '#475569'
@@ -694,7 +694,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                         ? '#b45309'
                         : !lot.hasRoadAccess
                           ? '#dc2626'
-                          : '#245747';
+                          : '#1d4ed8';
 
                   // Only show text if polygon box is wide enough
                   const minPxX = Math.min(...pts.map((p) => p[0]));

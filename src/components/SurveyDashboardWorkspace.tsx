@@ -184,14 +184,14 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
         }
       />
 
-      {/* Structured 4-Column Operations Strip (Single Flat Panel, Tabular Numerals, Zero Icon Boxes) */}
+      {/* Structured 4-Column Operations Strip (Surveying Instrument Band, Tabular Numerals) */}
       <section
         aria-label="Practice metrics"
-        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-ms-surface border border-ms-border rounded-[8px] divide-y sm:divide-y-0 sm:divide-x divide-ms-border"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-ms-surface border border-ms-border rounded-[8px] divide-y sm:divide-y-0 sm:divide-x divide-ms-border overflow-hidden"
       >
         <div className="px-5 py-4 space-y-1">
           <div className="text-xs font-medium text-ms-secondary">Measured Land Portfolio</div>
-          <div className="text-[24px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-ink">
+          <div className="text-[24px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-brand">
             {formatArea(totalNetAreaM2, areaUnit)}
           </div>
           <div className="text-xs text-ms-muted">
@@ -232,12 +232,12 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
         </div>
       </section>
 
-      {/* Compact Tool Launch Bar (Flat Neutral Strip — Replaces Heavy Feature Cards) */}
+      {/* Compact Tool Launch Bar (Tinted Surveying Instrument Strip) */}
       <section
         aria-label="Surveying tools"
-        className="flex flex-wrap items-center justify-between gap-2 bg-ms-surface border border-ms-border rounded-[6px] px-3.5 py-2.5"
+        className="flex flex-wrap items-center justify-between gap-2 bg-ms-surface-secondary border border-ms-border rounded-[8px] px-4 py-2.5"
       >
-        <span className="text-xs font-medium text-ms-secondary">Direct workflows</span>
+        <span className="text-xs font-semibold text-ms-ink">Direct workflows</span>
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             { label: 'Field Capture & GNSS', icon: Compass, target: 'field' as DashboardRouteTarget },
@@ -250,11 +250,11 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             return (
               <Button
                 key={tool.label}
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={() => onNavigate(tool.target)}
               >
-                <Icon className="w-3.5 h-3.5 text-ms-secondary" />
+                <Icon className="w-3.5 h-3.5 text-ms-brand" />
                 {tool.label}
               </Button>
             );
@@ -265,8 +265,8 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
       {/* Primary Operational Data Tables */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-5">
         {/* Measured Land Register Table */}
-        <section className="bg-ms-surface border border-ms-border rounded-[6px] overflow-hidden flex flex-col">
-          <div className="px-4 py-3 border-b border-ms-border flex flex-wrap items-center justify-between gap-3">
+        <section className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden flex flex-col">
+          <div className="px-4 py-3 bg-ms-surface-secondary border-b border-ms-border flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-[16px] font-semibold tracking-[-0.015em] text-ms-ink">
               Measured Land Register
             </h2>
@@ -372,8 +372,8 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
         </section>
 
         {/* Active Survey Job Cards Queue */}
-        <section className="bg-ms-surface border border-ms-border rounded-[6px] overflow-hidden flex flex-col">
-          <div className="px-4 py-3 border-b border-ms-border flex items-center justify-between gap-2">
+        <section className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden flex flex-col shadow-xs">
+          <div className="px-4 py-3 border-b border-ms-border bg-ms-surface-secondary flex items-center justify-between gap-2">
             <h2 className="font-display text-[16px] font-semibold tracking-[-0.015em] text-ms-ink">
               Survey Job Queue
             </h2>
