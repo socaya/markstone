@@ -2,6 +2,7 @@ package com.vitalworks.vitalgeo
 
 import android.app.Application
 import android.net.Uri
+import com.vitalworks.vitalgeo.data.BoundaryImport
 import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
@@ -24,8 +25,35 @@ class FieldModel(app: Application) : AndroidViewModel(app) {
     var notice by mutableStateOf<String?>(null)
     var quality by mutableStateOf(Quality("Waiting for GPS"))
     var fix by mutableStateOf<Sample?>(null)
-    var unit by mutableStateOf(AreaUnit.METRES)
-    var threshold by mutableIntStateOf(5)
+    private val prefs = app.getSharedPreferences("field", 0)
+    var unit by mutableStateOf(AreaUnit.entries.find { it.name == prefs.getString("unit", "") } ?: AreaUnit.METRES)
+        private set
+    var threshold by mutableIntStateOf(prefs.getInt("radius", 5))
+        private set
+    var imported by mutableStateOf<Parcel?>(null)
+    fun useUnit(value: AreaUnit) {
+        unit = value
+        prefs.edit().putString("unit", value.name).apply()
+    }
+    fun useRadius(value: Int) {
+        require(value in listOf(3, 5, 10))
+        threshold = value
+        prefs.edit().putInt("radius", value).apply()
+    }
+    fun preview(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                imported = withContext(Dispatchers.IO) {
+                    requireNotNull(getApplication<Application>().contentResolver.openInputStream(uri))
+                        .use(BoundaryImport::read)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notice = "Cannot open this plot. Choose one valid WGS84 polygon file up to 1 MiB and 1,000 corners."
+            }
+        }
+    }
     var focus by mutableIntStateOf(0)
     var sampling by mutableIntStateOf(0)
     var undo by mutableStateOf(listOf<Parcel>())
@@ -55,6 +83,7 @@ class FieldModel(app: Application) : AndroidViewModel(app) {
         }
     }
     private fun replace(p: Parcel, snapshot: Parcel? = null) {
+        if (failure != null) return
         draft = p
         writes.trySend(p to snapshot)
     }
@@ -77,7 +106,10 @@ class FieldModel(app: Application) : AndroidViewModel(app) {
         replace(next)
     }
     fun open(p: Parcel) {
-        edit(p)
+        undo = emptyList()
+        redo = emptyList()
+        sampling++
+        replace(p)
         focus++
     }
     fun mark(v: Vertex) {

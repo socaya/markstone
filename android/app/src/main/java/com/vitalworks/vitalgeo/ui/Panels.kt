@@ -10,6 +10,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -23,7 +28,7 @@ private fun Title(text: String) = Text(text, fontWeight = FontWeight.Bold, fontS
     modifier = Modifier.padding(vertical = 8.dp))
 
 @Composable
-fun Portfolio(vm: FieldModel, open: (Parcel?) -> Unit) {
+fun Portfolio(vm: FieldModel, importPlot: () -> Unit, open: (Parcel?) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<Parcel?>(null) }
     val results = vm.saved.filter { it.name.contains(query.trim(), true) }
@@ -33,7 +38,12 @@ fun Portfolio(vm: FieldModel, open: (Parcel?) -> Unit) {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 leadingIcon = { Icon(Icons.Outlined.Search, null) }, label = { Text("Search by name") })
         }
-        item { Button({ open(null) }) { Text("New plot") } }
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button({ open(null) }) { Icon(Icons.Outlined.Add, null); Text(" New plot") }
+                OutlinedButton(importPlot) { Icon(Icons.Outlined.FileOpen, null); Text(" Import GeoJSON") }
+            }
+        }
         if (results.isEmpty()) item {
             Text(if (vm.saved.isEmpty()) "Save a boundary with at least three corners to see it here." else "No matching plots.")
         }
@@ -42,7 +52,7 @@ fun Portfolio(vm: FieldModel, open: (Parcel?) -> Unit) {
             Card(onClick = {
                 if (vm.draft.corners > 0 && vm.draft !in vm.saved) selected = p else open(p)
             }, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                ListItem(headlineContent = { Text(p.name, fontWeight = FontWeight.Bold) },
+                ListItem(leadingContent = { PlotPreview(p) }, headlineContent = { Text(p.name, fontWeight = FontWeight.Bold) },
                     supportingContent = { Text("${p.corners} corners · ${p.groups().size} parts") },
                     trailingContent = { Text(m?.display(vm.unit).orEmpty(), color = MaterialTheme.colorScheme.primary) })
             }
@@ -62,12 +72,15 @@ fun ReviewPanel(vm: FieldModel, review: Review, export: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Title(p.name.ifBlank { "Boundary review" })
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF005744), contentColor = Color.White)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
                     Text("NET AREA", fontSize = 12.sp, letterSpacing = 1.sp)
                     review.totals?.let {
                         Text(it.display(vm.unit), fontWeight = FontWeight.Bold, fontSize = 28.sp)
                         Text("Outer ${it.outer.fmt(2)} m  ·  All edges ${it.perimeter.fmt(2)} m")
+                        HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Color.White.copy(alpha = .3f))
+                        Text("${p.groups().size} parts  ·  ${p.rings.count { ring -> ring.hole }} exclusions")
+                        Text("Gross ${it.gross.fmt(2)} m²  ·  Excluded ${(it.gross-it.area).fmt(2)} m²")
                     } ?: Text(review.error.orEmpty())
                 }
             }
@@ -85,7 +98,13 @@ fun ReviewPanel(vm: FieldModel, review: Review, export: () -> Unit) {
             itemsIndexed(r.points) { i, v ->
                 val b = r.points[(i+1) % r.points.size].p
                 val leg = Geodesic.WGS84.Inverse(v.p.lat, v.p.lon, b.lat, b.lon)
-                ListItem(headlineContent = { Text("${offset+i+1}    ${v.p.lat.fmt(6)}, ${v.p.lon.fmt(6)}") },
+                ListItem(leadingContent = {
+                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer) {
+                        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                            Text("${offset+i+1}", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }, headlineContent = { Text("${v.p.lat.fmt(6)}, ${v.p.lon.fmt(6)}") },
                     supportingContent = {
                         Text(v.method.name + (v.samples.lastOrNull()?.let { " · ${v.samples.size} fixes · last ±${it.radius.fmt()} m" } ?: ""))
                         if (i < r.points.lastIndex || r.points.size >= 3)
@@ -111,7 +130,7 @@ fun Preferences(vm: FieldModel) {
         Text("Maximum GPS radius", fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(3,5,10).forEach { value ->
-                FilterChip(vm.threshold == value, { vm.threshold = value }, { Text("$value m") })
+                FilterChip(vm.threshold == value, { vm.useRadius(value) }, { Text("$value m") })
             }
         }
         Text("Stand still for at least six readings over five seconds. The circle shows Android’s estimated 68% horizontal radius. A steady signal can still be biased.")
@@ -119,10 +138,10 @@ fun Preferences(vm: FieldModel) {
         Text("Area units", fontWeight = FontWeight.Bold)
         AreaUnit.entries.chunked(4).forEach { group ->
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                group.forEach { u -> FilterChip(vm.unit == u, { vm.unit = u }, { Text(u.label) }) }
+                group.forEach { u -> FilterChip(vm.unit == u, { vm.useUnit(u) }, { Text(u.label) }) }
             }
         }
-        Text("Session preferences reset when the app process ends. A decimal is one hundredth of an acre.")
+        Text("Preferences are saved on this device. A decimal is one hundredth of an acre.")
         HorizontalDivider()
         Text(stringResource(com.vitalworks.vitalgeo.R.string.app_name), fontWeight = FontWeight.Bold)
         Text(stringResource(com.vitalworks.vitalgeo.R.string.brand_descriptor))
@@ -187,5 +206,31 @@ fun FieldSheet(title: String, vm: FieldModel, valid: Boolean, layer: Base,
             }
             TextButton(close) { Text("Close") }
         }
+    }
+}
+
+@Composable
+private fun PlotPreview(parcel: Parcel) {
+    val points = remember(parcel) { parcel.rings.flatMap { it.points }.map { it.p } }
+    if (points.isEmpty()) return
+    val green = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(14.dp))) {
+        val west = points.minOf { it.lon }
+        val north = points.maxOf { it.lat }
+        val scale = kotlin.math.cos(Math.toRadians(north))
+        val width = (points.maxOf { it.lon } - west) * scale
+        val height = north - points.minOf { it.lat }
+        val factor = size.minDimension * 0.72 / maxOf(width, height, 1e-10)
+        val outline = Path().apply { fillType = PathFillType.EvenOdd }
+        parcel.rings.forEach { ring ->
+            ring.points.forEachIndexed { i, v ->
+                val x = center.x + (((v.p.lon-west)*scale-width/2)*factor).toFloat()
+                val y = center.y + ((north-v.p.lat-height/2)*factor).toFloat()
+                if (i == 0) outline.moveTo(x, y) else outline.lineTo(x, y)
+            }
+            outline.close()
+        }
+        drawPath(outline, green.copy(alpha = .20f))
+        drawPath(outline, green, style = Stroke(1.6.dp.toPx()))
     }
 }

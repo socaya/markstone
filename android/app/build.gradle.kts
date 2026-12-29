@@ -11,13 +11,14 @@ android {
         applicationId = "com.vitalworks.vitalgeo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
         val key = providers.gradleProperty("MARKSTONE_MAPTILER_KEY")
             .orElse(providers.gradleProperty("VITALGEO_MAPTILER_KEY")).orNull.orEmpty()
         require(key.matches(Regex("[A-Za-z0-9_-]*")))
         buildConfigField("String", "MAP_KEY", "\"$key\"")
     }
+    sourceSets["test"].resources.srcDir("../../contracts/examples")
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
