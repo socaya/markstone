@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { SYNTHETIC_PARCELS } from './src/data/fixtures.ts';
 import { runSubdivisionPlanner, type SubdivisionParams } from './src/engine/advancedSurvey.ts';
+import { buildBoundaryExportPackage } from './src/engine/boundaryPackage.ts';
 import {
   exportParcelsToShapefileZip,
   importShapefileFromZip,
 } from './src/engine/shapefileEngine.ts';
 import { validateAndAnalyzeRevision } from './src/engine/surveyEngine.ts';
-import { buildVitalArchitectPackage } from './src/engine/vitalArchitect.ts';
 import type { LocalParcelRecord, ParcelRevision } from './src/types/parcel.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -19,9 +19,10 @@ const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 // ============================================================================
-// In-Memory State (Parcels, Idempotency Keys, Scoped API Tokens, Sync Log)
+// In-Memory State (Parcels, Workspaces, Modules, Tokens, Webhooks, Audit Log)
 // ============================================================================
 interface PublishedEntry {
+  workspaceId: string;
   record: LocalParcelRecord;
   publishedAt: string;
 }
@@ -36,25 +37,91 @@ interface ScopedApiToken {
   lastUsedAt: string | null;
 }
 
-interface VitalArchitectSyncEvent {
+interface WebhookDeliveryEvent {
   id: string;
   parcelId: string;
   revisionId: string;
   alias: string;
-  targetSystem: 'VitalArchitect';
-  mode: 'package-ready' | 'webhook-dispatched';
+  eventType: 'parcel.boundary.published';
+  mode: 'staged' | 'webhook-dispatched';
   endpointHost: string;
   setbackM: number;
   signatureSha256: string;
   status: 'delivered' | 'staged' | 'failed';
   httpStatus: number | null;
-  syncedAt: string;
+  deliveredAt: string;
   detail: string;
 }
+
+interface ServerAuditEvent {
+  id: string;
+  workspaceId: string;
+  actor: string;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  outcome: 'allowed' | 'denied';
+  detail: string;
+  timestamp: string;
+}
+
+const DEFAULT_WORKSPACES = [
+  {
+    id: 'ws-geomatics-01',
+    slug: 'markstone-geomatics-studio',
+    name: 'Markstone Geomatics Studio',
+    tier: 'professional',
+    countryCode: 'UG',
+    defaultCrs: 'EPSG:32636',
+    status: 'active',
+    memberCount: 6,
+  },
+  {
+    id: 'ws-estates-02',
+    slug: 'eastland-estates-portfolio',
+    name: 'Eastland Estates Portfolio',
+    tier: 'business',
+    countryCode: 'UG',
+    defaultCrs: 'EPSG:32636',
+    status: 'active',
+    memberCount: 14,
+  },
+  {
+    id: 'ws-personal-03',
+    slug: 'personal-field-notebook',
+    name: 'Personal Field Workspace',
+    tier: 'personal',
+    countryCode: 'UG',
+    defaultCrs: 'EPSG:4326',
+    status: 'active',
+    memberCount: 1,
+  },
+];
+
+const SERVER_MODULE_CATALOG = [
+  { id: 'dashboard', route: '/workspace/dashboard', minTier: 'personal', enabled: true },
+  { id: 'maps', route: '/workspace/maps', minTier: 'personal', enabled: true },
+  { id: 'surveys', route: '/workspace/surveys', minTier: 'personal', enabled: true },
+  { id: 'parcels', route: '/workspace/parcels', minTier: 'personal', enabled: true },
+  { id: 'properties', route: '/workspace/properties', minTier: 'personal', enabled: true },
+  { id: 'subdivision', route: '/workspace/subdivision', minTier: 'professional', enabled: true },
+  { id: 'tools', route: '/workspace/tools', minTier: 'professional', enabled: true },
+  { id: 'layers', route: '/workspace/layers', minTier: 'professional', enabled: true },
+  { id: 'quality', route: '/workspace/quality', minTier: 'professional', enabled: true },
+  { id: 'reports', route: '/workspace/reports', minTier: 'professional', enabled: true },
+  { id: 'projects', route: '/workspace/projects', minTier: 'business', enabled: true },
+  { id: 'clients', route: '/workspace/clients', minTier: 'business', enabled: true },
+  { id: 'field-operations', route: '/workspace/field-operations', minTier: 'business', enabled: true },
+  { id: 'business', route: '/workspace/business', minTier: 'business', enabled: true },
+  { id: 'integrations', route: '/workspace/integrations', minTier: 'business', enabled: true },
+  { id: 'sync', route: '/workspace/sync', minTier: 'personal', enabled: true },
+  { id: 'settings', route: '/workspace/settings', minTier: 'personal', enabled: true },
+];
 
 const parcelStore = new Map<string, PublishedEntry>();
 for (const fixture of SYNTHETIC_PARCELS) {
   parcelStore.set(fixture.id, {
+    workspaceId: 'ws-geomatics-01',
     record: fixture,
     publishedAt: fixture.revision.savedAt,
   });
@@ -62,7 +129,20 @@ for (const fixture of SYNTHETIC_PARCELS) {
 
 const idempotencyStore = new Map<string, { payloadHash: string; status: number; body: unknown }>();
 const tokenStore = new Map<string, ScopedApiToken>();
-const syncLog: VitalArchitectSyncEvent[] = [];
+const webhookLog: WebhookDeliveryEvent[] = [];
+const auditLog: ServerAuditEvent[] = [
+  {
+    id: crypto.randomUUID(),
+    workspaceId: 'ws-geomatics-01',
+    actor: 'system',
+    action: 'fixtures.seeded',
+    resourceType: 'parcel',
+    resourceId: 'synthetic-baseline',
+    outcome: 'allowed',
+    detail: `Loaded ${SYNTHETIC_PARCELS.length} synthetic WGS84 verification fixtures into API store.`,
+    timestamp: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  },
+];
 
 // Runtime-generated MARKSTONE_API_KEY (stores SHA-256 hash in memory only; env var always overrides)
 let runtimeMasterKey: {
@@ -74,6 +154,15 @@ let runtimeMasterKey: {
 // Ephemeral in-memory UI session token (kept in memory only, never persisted to disk)
 const UI_SESSION_TOKEN = crypto.randomBytes(32).toString('hex');
 const UI_SESSION_HASH = crypto.createHash('sha256').update(UI_SESSION_TOKEN).digest('hex');
+
+function recordAudit(entry: Omit<ServerAuditEvent, 'id' | 'timestamp'>) {
+  auditLog.unshift({
+    ...entry,
+    id: crypto.randomUUID(),
+    timestamp: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  });
+  if (auditLog.length > 200) auditLog.length = 200;
+}
 
 function hashToken(raw: string): string {
   return crypto.createHash('sha256').update(raw).digest('hex');
@@ -94,7 +183,7 @@ function problem(res: Response, status: number, code: string, message: string) {
   });
 }
 
-// Strict SSRF validator for outbound webhook URLs (VitalArchitect integration)
+// Strict SSRF validator for outbound HTTPS webhook endpoints
 function validateWebhookUrl(rawUrl: string): { ok: true; parsed: URL } | { ok: false; error: string } {
   let parsed: URL;
   try {
@@ -172,10 +261,10 @@ function buildOpenApiSpec(baseUrl: string) {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'Markstone Geomatics & VitalArchitect Integration API',
-      version: '1.2.0',
+      title: 'Markstone Geomatics & Land Surveying REST API',
+      version: '1.3.0',
       description:
-        'WGS84 ellipsoidal boundary publication, ESRI Shapefile (.shp/.dbf/.prj/.zip) exchange, universal road-access subdivision planning, and VitalArchitect architectural site package API.',
+        'Standards-based WGS84 ellipsoidal boundary publication, ESRI Shapefile (.shp/.shx/.dbf/.prj/.zip) exchange, universal road-access subdivision planning, signed boundary packages (markstone-boundary-v1), webhooks, workspaces, and audit API.',
     },
     servers: [{ url: `${baseUrl}/api/v1` }],
     security: [{ bearerAuth: [] }],
@@ -184,16 +273,22 @@ function buildOpenApiSpec(baseUrl: string) {
         bearerAuth: {
           type: 'http',
           scheme: 'bearer',
-          description: 'Scoped Markstone API token created via API & GIS Hub.',
+          description: 'MARKSTONE_API_KEY or scoped Bearer token issued in Markstone API & Keys.',
         },
       },
     },
     paths: {
       '/health': {
-        get: { summary: 'API health & geodesic engine status', security: [] },
+        get: { summary: 'API health & WGS84 geodesic engine status', security: [] },
+      },
+      '/workspaces': {
+        get: { summary: 'List authorised workspaces & default CRS policies' },
+      },
+      '/modules': {
+        get: { summary: 'Read versioned SaaS module registry & tier entitlements' },
       },
       '/parcels': {
-        get: { summary: 'List latest parcel summaries (cursor paginated)' },
+        get: { summary: 'List latest published parcel summaries (cursor paginated)' },
       },
       '/parcels/{parcelId}': {
         get: { summary: 'Retrieve latest validated parcel revision' },
@@ -209,26 +304,33 @@ function buildOpenApiSpec(baseUrl: string) {
       '/parcels/{parcelId}/shapefile': {
         get: { summary: 'Download genuine ESRI Shapefile bundle (.shp/.shx/.dbf/.prj/.cpg .zip)' },
       },
+      '/parcels/{parcelId}/boundary-package': {
+        get: {
+          summary:
+            'Fetch generic signed Boundary Export Package (markstone-boundary-v1: WGS84 GeoJSON, UTM EPSG, Local Metric ENU coordinates, inward setback ring & SHA-256 signature)',
+        },
+      },
       '/shapefiles/import': {
         post: { summary: 'Upload base64 ESRI Shapefile .zip archive and parse into Markstone v1 revisions' },
       },
       '/subdivisions/plan': {
-        post: { summary: 'Run universal road-access subdivision planner with frontage audit & reconciliation' },
+        post: { summary: 'Run universal road-access subdivision planner with frontage audit & area reconciliation' },
       },
-      '/integrations/vitalarchitect/boundaries/{parcelId}': {
-        get: {
-          summary:
-            'Fetch VitalArchitect Architectural Site Package (WGS84 GeoJSON, Local Metric ENU coordinates, UTM EPSG, setback envelope & SHA-256 signature)',
-        },
+      '/calculations/validate': {
+        post: { summary: 'Validate a Markstone parcel revision and recompute WGS84 ellipsoidal metrics' },
       },
-      '/integrations/vitalarchitect/sync': {
-        post: {
-          summary: 'Stage or dispatch signed boundary payload to VitalArchitect HTTPS webhook',
-        },
+      '/webhooks/dispatch': {
+        post: { summary: 'Stage or dispatch signed markstone-boundary-v1 payload to any HTTPS webhook' },
+      },
+      '/webhooks/deliveries': {
+        get: { summary: 'List recent webhook dispatch and staging delivery records' },
+      },
+      '/audit': {
+        get: { summary: 'Retrieve tenant-scoped API & publication audit ledger' },
       },
       '/integrations/tokens': {
-        get: { summary: 'List active scoped integration API tokens (prefix only)' },
-        post: { summary: 'Create a new scoped integration token for VitalArchitect or external GIS' },
+        get: { summary: 'List active scoped Bearer API tokens (prefix only)' },
+        post: { summary: 'Create a new scoped Bearer API token' },
       },
       '/integrations/master-key/status': {
         get: { summary: 'Inspect MARKSTONE_API_KEY activation status (prefix & source only)' },
@@ -252,10 +354,10 @@ async function createApp() {
     res.json({
       status: 'ok',
       service: 'markstone-api',
-      version: '1.2.0',
+      version: '1.3.0',
       measurementEngine: 'wgs84-geodesic-v1',
       shapefileSupport: ['Polygon', 'PolygonZ', 'PolygonM'],
-      vitalArchitectSchema: 'vitalarchitect-site-v1',
+      boundaryPackageSchema: 'markstone-boundary-v1',
       publishedParcels: parcelStore.size,
       timestamp: new Date().toISOString(),
     });
@@ -281,6 +383,21 @@ async function createApp() {
   });
 
   // ==========================================================================
+  // Workspaces, Module Registry & Audit Ledger
+  // ==========================================================================
+  app.get('/api/v1/workspaces', authenticateRequest, (_req, res) => {
+    res.json({ items: DEFAULT_WORKSPACES });
+  });
+
+  app.get('/api/v1/modules', authenticateRequest, (_req, res) => {
+    res.json({ version: '1.0.0', items: SERVER_MODULE_CATALOG });
+  });
+
+  app.get('/api/v1/audit', authenticateRequest, (_req, res) => {
+    res.json({ events: auditLog.slice(0, 60) });
+  });
+
+  // ==========================================================================
   // Protected Markstone v1 Parcel & Revision Contract Routes
   // ==========================================================================
   app.get('/api/v1/parcels', authenticateRequest, (req, res) => {
@@ -293,7 +410,8 @@ async function createApp() {
 
     const all = Array.from(parcelStore.values());
     const slice = all.slice(cursorIdx, cursorIdx + limit);
-    const items = slice.map(({ record, publishedAt }) => ({
+    const items = slice.map(({ workspaceId, record, publishedAt }) => ({
+      workspaceId,
       parcelId: record.revision.parcelId,
       revisionId: record.revision.revisionId,
       alias: record.revision.alias,
@@ -317,6 +435,7 @@ async function createApp() {
       return problem(res, 404, 'PARCEL_NOT_FOUND', 'Parcel is absent or inaccessible.');
     }
     res.json({
+      workspaceId: entry.workspaceId,
       revision: entry.record.revision,
       publishedAt: entry.publishedAt,
     });
@@ -396,9 +515,22 @@ async function createApp() {
           history: [body],
         };
 
-    parcelStore.set(body.parcelId, { record: nextRecord, publishedAt });
+    parcelStore.set(body.parcelId, {
+      workspaceId: existing?.workspaceId ?? 'ws-geomatics-01',
+      record: nextRecord,
+      publishedAt,
+    });
     const responseBody = { revision: body, publishedAt };
     idempotencyStore.set(idemKey, { payloadHash, status: 201, body: responseBody });
+    recordAudit({
+      workspaceId: existing?.workspaceId ?? 'ws-geomatics-01',
+      actor: 'api-client',
+      action: 'revision.publish',
+      resourceType: 'parcel',
+      resourceId: body.parcelId,
+      outcome: 'allowed',
+      detail: `Published immutable revision ${body.revisionId} (${body.alias}).`,
+    });
     res.status(201).json(responseBody);
   });
 
@@ -426,11 +558,20 @@ async function createApp() {
       );
     }
     parcelStore.delete(req.params.parcelId);
+    recordAudit({
+      workspaceId: existing.workspaceId,
+      actor: 'api-client',
+      action: 'parcel.withdraw',
+      resourceType: 'parcel',
+      resourceId: req.params.parcelId,
+      outcome: 'allowed',
+      detail: `Withdrew published parcel ${existing.record.revision.alias} (base revision ${baseRev}).`,
+    });
     return res.status(204).send();
   });
 
   // ==========================================================================
-  // ESRI Shapefile (.shp/.shx/.dbf/.prj/.zip) & Subdivision API Endpoints
+  // ESRI Shapefile, Boundary Package, Calculations & Subdivision API
   // ==========================================================================
   app.get('/api/v1/parcels/:parcelId/shapefile', authenticateRequest, async (req, res) => {
     const entry = parcelStore.get(req.params.parcelId);
@@ -448,6 +589,22 @@ async function createApp() {
     } catch {
       return problem(res, 500, 'SHAPEFILE_EXPORT_FAILED', 'Failed to generate ESRI Shapefile archive.');
     }
+  });
+
+  app.get('/api/v1/parcels/:parcelId/boundary-package', authenticateRequest, async (req, res) => {
+    const entry = parcelStore.get(req.params.parcelId);
+    if (!entry) {
+      return problem(
+        res,
+        404,
+        'PARCEL_NOT_FOUND',
+        'Parcel not published to Markstone API yet. Publish the parcel first.'
+      );
+    }
+    const setbackRaw = Number(req.query.setbackM ?? 3);
+    const setbackM = Number.isFinite(setbackRaw) ? Math.max(0, Math.min(50, setbackRaw)) : 3;
+    const pkg = await buildBoundaryExportPackage(entry.record.revision, setbackM);
+    return res.json(pkg);
   });
 
   app.post('/api/v1/shapefiles/import', authenticateRequest, async (req, res) => {
@@ -505,34 +662,27 @@ async function createApp() {
     return res.json(plan);
   });
 
-  // ==========================================================================
-  // VitalArchitect Integration Bridge & Scoped API Token Management
-  // ==========================================================================
-  app.get(
-    '/api/v1/integrations/vitalarchitect/boundaries/:parcelId',
-    authenticateRequest,
-    async (req, res) => {
-      const entry = parcelStore.get(req.params.parcelId);
-      if (!entry) {
-        return problem(
-          res,
-          404,
-          'PARCEL_NOT_FOUND',
-          'Parcel not published to Markstone API yet. Publish the parcel first.'
-        );
-      }
-      const setbackRaw = Number(req.query.setbackM ?? 3);
-      const setbackM = Number.isFinite(setbackRaw) ? Math.max(0, Math.min(50, setbackRaw)) : 3;
-      const pkg = await buildVitalArchitectPackage(entry.record.revision, setbackM);
-      return res.json(pkg);
-    }
-  );
-
-  app.get('/api/v1/integrations/vitalarchitect/sync-log', authenticateRequest, (_req, res) => {
-    res.json({ events: syncLog.slice(0, 50) });
+  app.post('/api/v1/calculations/validate', authenticateRequest, (req, res) => {
+    const analysis = validateAndAnalyzeRevision(req.body);
+    return res.json({
+      algorithm: 'wgs84-geodesic-v1',
+      valid: analysis.valid,
+      metricsMatch: analysis.metricsMatch,
+      computedMetrics: analysis.computedMetrics,
+      partCount: analysis.parts.length,
+      edgeCount: analysis.edges.length,
+      issues: analysis.issues,
+    });
   });
 
-  app.post('/api/v1/integrations/vitalarchitect/sync', authenticateRequest, async (req, res) => {
+  // ==========================================================================
+  // Generic Signed Webhooks, Scoped Bearer Tokens & MARKSTONE_API_KEY
+  // ==========================================================================
+  app.get('/api/v1/webhooks/deliveries', authenticateRequest, (_req, res) => {
+    res.json({ events: webhookLog.slice(0, 50) });
+  });
+
+  app.post('/api/v1/webhooks/dispatch', authenticateRequest, async (req, res) => {
     const { parcelId, revision, setbackM = 3, webhookUrl, dryRun = true } = (req.body ?? {}) as {
       parcelId?: string;
       revision?: ParcelRevision;
@@ -548,9 +698,9 @@ async function createApp() {
         return problem(res, 422, 'INVALID_REVISION', 'Provided revision failed validation.');
       }
       activeRev = revision;
-      // Ensure published so VitalArchitect can also pull by parcelId
       const existing = parcelStore.get(revision.parcelId);
       parcelStore.set(revision.parcelId, {
+        workspaceId: existing?.workspaceId ?? 'ws-geomatics-01',
         record: existing
           ? {
               ...existing.record,
@@ -562,7 +712,7 @@ async function createApp() {
           : {
               id: revision.parcelId,
               origin: 'local-draft',
-              sourceLabel: 'Synced to VitalArchitect',
+              sourceLabel: 'Published via Markstone API',
               revision,
               history: [revision],
             },
@@ -576,13 +726,13 @@ async function createApp() {
       return problem(res, 404, 'PARCEL_NOT_FOUND', 'No valid parcel revision provided or found.');
     }
 
-    const pkg = await buildVitalArchitectPackage(activeRev, Number(setbackM) || 3);
+    const pkg = await buildBoundaryExportPackage(activeRev, Number(setbackM) || 3);
 
-    let mode: VitalArchitectSyncEvent['mode'] = 'package-ready';
-    let status: VitalArchitectSyncEvent['status'] = 'staged';
+    let mode: WebhookDeliveryEvent['mode'] = 'staged';
+    let status: WebhookDeliveryEvent['status'] = 'staged';
     let httpStatus: number | null = 200;
-    let endpointHost = 'vitalarchitect.local/boundary-intake';
-    let detail = 'Signed vitalarchitect-site-v1 package published and ready for pull via API.';
+    let endpointHost = 'api.markstone.local/boundary-package';
+    let detail = 'Signed markstone-boundary-v1 package published and ready for pull via REST API.';
 
     if (!dryRun && typeof webhookUrl === 'string' && webhookUrl.trim()) {
       const validated = validateWebhookUrl(webhookUrl.trim());
@@ -598,7 +748,8 @@ async function createApp() {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'X-Markstone-Schema': 'vitalarchitect-site-v1',
+            'X-Markstone-Event': 'parcel.boundary.published',
+            'X-Markstone-Schema': 'markstone-boundary-v1',
             'X-Markstone-Signature-SHA256': pkg.signatureSha256,
           },
           body: JSON.stringify(pkg),
@@ -608,7 +759,7 @@ async function createApp() {
         httpStatus = hookRes.status;
         status = hookRes.ok ? 'delivered' : 'failed';
         detail = hookRes.ok
-          ? `Dispatched signed site boundary to ${endpointHost} (HTTP ${hookRes.status}).`
+          ? `Dispatched signed boundary package to ${endpointHost} (HTTP ${hookRes.status}).`
           : `Remote endpoint ${endpointHost} responded with HTTP ${hookRes.status}.`;
       } catch {
         httpStatus = null;
@@ -617,23 +768,32 @@ async function createApp() {
       }
     }
 
-    const event: VitalArchitectSyncEvent = {
+    const event: WebhookDeliveryEvent = {
       id: crypto.randomUUID(),
       parcelId: activeRev.parcelId,
       revisionId: activeRev.revisionId,
       alias: activeRev.alias,
-      targetSystem: 'VitalArchitect',
+      eventType: 'parcel.boundary.published',
       mode,
       endpointHost,
       setbackM: pkg.metrics.setbackM,
       signatureSha256: pkg.signatureSha256,
       status,
       httpStatus,
-      syncedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      deliveredAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
       detail,
     };
-    syncLog.unshift(event);
-    return res.status(200).json({ event, sitePackage: pkg });
+    webhookLog.unshift(event);
+    recordAudit({
+      workspaceId: 'ws-geomatics-01',
+      actor: 'api-client',
+      action: mode === 'webhook-dispatched' ? 'webhook.dispatch' : 'boundary.stage',
+      resourceType: 'parcel',
+      resourceId: activeRev.parcelId,
+      outcome: 'allowed',
+      detail,
+    });
+    return res.status(200).json({ event, boundaryPackage: pkg });
   });
 
   app.get('/api/v1/integrations/tokens', authenticateRequest, (_req, res) => {
@@ -650,17 +810,17 @@ async function createApp() {
 
   app.post('/api/v1/integrations/tokens', authenticateRequest, (req, res) => {
     const { name, scopes } = (req.body ?? {}) as { name?: string; scopes?: string[] };
-    const cleanName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : 'VitalArchitect Connector';
+    const cleanName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : 'External GIS Client';
     const allowedScopes = new Set([
       'parcels:read',
       'parcels:write',
       'shapefiles:manage',
       'subdivisions:plan',
-      'vitalarchitect:sync',
+      'webhooks:dispatch',
     ]);
     const cleanScopes = Array.isArray(scopes)
       ? scopes.filter((s) => typeof s === 'string' && allowedScopes.has(s))
-      : ['parcels:read', 'shapefiles:manage', 'vitalarchitect:sync'];
+      : ['parcels:read', 'shapefiles:manage', 'webhooks:dispatch'];
 
     const rawSecret = `mk_live_${crypto.randomBytes(24).toString('hex')}`;
     const id = crypto.randomUUID();
@@ -674,13 +834,21 @@ async function createApp() {
       lastUsedAt: null,
     };
     tokenStore.set(id, record);
+    recordAudit({
+      workspaceId: 'ws-geomatics-01',
+      actor: 'workspace-admin',
+      action: 'token.create',
+      resourceType: 'api-token',
+      resourceId: id,
+      outcome: 'allowed',
+      detail: `Created scoped Bearer token "${cleanName}" (${record.prefix}).`,
+    });
     res.status(201).json({
       id: record.id,
       name: record.name,
       prefix: record.prefix,
       scopes: record.scopes,
       createdAt: record.createdAt,
-      // Plaintext token returned ONCE at creation; only SHA-256 hash is stored
       token: rawSecret,
     });
   });
@@ -689,6 +857,15 @@ async function createApp() {
     if (!tokenStore.delete(req.params.id)) {
       return problem(res, 404, 'TOKEN_NOT_FOUND', 'Integration token not found.');
     }
+    recordAudit({
+      workspaceId: 'ws-geomatics-01',
+      actor: 'workspace-admin',
+      action: 'token.revoke',
+      resourceType: 'api-token',
+      resourceId: req.params.id,
+      outcome: 'allowed',
+      detail: `Revoked Bearer token ${req.params.id}.`,
+    });
     return res.status(204).send();
   });
 
@@ -734,6 +911,15 @@ async function createApp() {
       prefix,
       activatedAt,
     };
+    recordAudit({
+      workspaceId: 'ws-geomatics-01',
+      actor: 'workspace-admin',
+      action: 'master_key.rotate',
+      resourceType: 'api-key',
+      resourceId: prefix,
+      outcome: 'allowed',
+      detail: `Activated 256-bit runtime MARKSTONE_API_KEY (${prefix}).`,
+    });
 
     const envOverrideActive = Boolean(process.env.MARKSTONE_API_KEY?.trim());
     res.setHeader('Cache-Control', 'no-store');

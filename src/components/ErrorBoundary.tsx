@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Download, RotateCcw } from 'lucide-react';
 import { PARCELS_STORAGE_KEY } from '../engine/localStore';
+import { Button } from './ui/DesignSystem';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -44,42 +45,34 @@ export class ErrorBoundary extends React.Component<
     }
 
     return (
-      <div className="min-h-screen bg-[#F1F5F0] text-[#122E26] flex items-center justify-center p-6">
-        <div className="max-w-lg w-full bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+      <div className="min-h-screen bg-ms-canvas text-ms-ink flex items-center justify-center p-6">
+        <div className="max-w-lg w-full bg-ms-surface border border-ms-border rounded-[8px] p-6 space-y-4">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 text-ms-warning shrink-0 mt-0.5" />
             <div>
-              <h1 className="text-base font-semibold text-[#122E26]">
+              <h1 className="text-base font-semibold text-ms-ink">
                 Application display interrupted
               </h1>
-              <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+              <p className="mt-1 text-[13px] text-ms-secondary leading-relaxed">
                 Your locally saved parcels have not been deleted. You can reload the workspace or
                 download an emergency copy of your local parcel records first.
               </p>
             </div>
           </div>
 
-          <div className="p-3 rounded-md bg-slate-50 border border-slate-200 text-xs font-mono text-slate-700 break-words">
+          <div className="p-3 rounded-[6px] bg-ms-surface-secondary border border-ms-border text-xs font-mono text-ms-secondary break-words">
             {this.state.errorMessage}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md bg-[#00634F] text-white hover:bg-[#004D3D]"
-            >
+            <Button variant="primary" onClick={() => window.location.reload()}>
               <RotateCcw className="w-3.5 h-3.5" />
               Reload Workspace
-            </button>
-            <button
-              type="button"
-              onClick={this.handleEmergencyExport}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-            >
+            </Button>
+            <Button variant="outline" onClick={this.handleEmergencyExport}>
               <Download className="w-3.5 h-3.5" />
               Export Local Records JSON
-            </button>
+            </Button>
           </div>
         </div>
       </div>

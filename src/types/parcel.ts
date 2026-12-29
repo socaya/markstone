@@ -235,7 +235,7 @@ export type SurveyServiceType =
   | 'large-land-survey'
   | 'subdivision-beaconing'
   | 'topographic-gis'
-  | 'vitalarchitect-handoff';
+  | 'gis-cad-handoff';
 
 export type JobCardStatus =
   | 'planned'
@@ -274,7 +274,7 @@ export interface PricingRateCard {
   largeLandPerHectare: number;
   subdivisionPerLot: number;
   roadNetworkDesignFee: number;
-  shapefileVitalArchitectPack: number;
+  shapefileBoundaryPack: number;
   taxRatePct: number;
 }
 
@@ -331,8 +331,8 @@ export interface SubscriptionState {
   }[];
 }
 
-export interface VitalArchitectSitePackage {
-  schema: 'vitalarchitect-site-v1';
+export interface BoundaryExportPackage {
+  schema: 'markstone-boundary-v1';
   generatedAt: string;
   signatureSha256: string;
   source: {
@@ -369,4 +369,145 @@ export interface VitalArchitectSitePackage {
   }[];
   buildableSetbackRingWgs84: Position[];
 }
+
+// ============================================================================
+// Markstone SaaS Master Plan Domain Types (Sections 4, 5, 6, 8)
+// ============================================================================
+export type WorkspaceRole =
+  | 'platform_superadmin'
+  | 'org_owner'
+  | 'licensed_surveyor'
+  | 'qa_reviewer'
+  | 'field_surveyor'
+  | 'client_viewer';
+
+export type PermissionKey =
+  | 'workspace.manage'
+  | 'platform.operate'
+  | 'modules.configure'
+  | 'survey.capture'
+  | 'survey.edit'
+  | 'survey.approve'
+  | 'properties.manage'
+  | 'projects.manage'
+  | 'sharing.manage'
+  | 'billing.manage'
+  | 'api_keys.manage'
+  | 'audit.read';
+
+export type SaasTierId = 'personal' | 'professional' | 'business' | 'enterprise';
+
+export interface WorkspaceTenant {
+  id: string;
+  slug: string;
+  name: string;
+  tier: SaasTierId;
+  country: string;
+  defaultUnit: AreaUnit;
+  seatCount: number;
+  activeParcelsCount: number;
+  status: 'active' | 'trial' | 'suspended';
+}
+
+export interface ModuleRegistryItem {
+  key: string;
+  name: string;
+  group: 'Overview' | 'Surveying' | 'Land & Maps' | 'Operations' | 'Administration';
+  route: string;
+  version: string;
+  minTier: SaasTierId;
+  enabled: boolean;
+  dependencies: string[];
+  requiredPermissions: PermissionKey[];
+  description: string;
+}
+
+export interface PropertyRecord {
+  id: string;
+  workspaceId: string;
+  title: string;
+  tenureType: 'mailo' | 'freehold' | 'leasehold' | 'customary' | 'public' | 'unverified';
+  district: string;
+  county: string;
+  subcounty: string;
+  parish: string;
+  village: string;
+  blockNumber: string;
+  plotNumber: string;
+  registryReference: string;
+  ownerClaimant: string;
+  linkedParcelIds: string[];
+  notes: string;
+  updatedAtUtc: string;
+}
+
+export interface SurveyProjectRecord {
+  id: string;
+  workspaceId: string;
+  code: string;
+  title: string;
+  clientId: string;
+  propertyId: string;
+  status: 'planning' | 'fieldwork' | 'qa_review' | 'delivered';
+  leadSurveyor: string;
+  dueDate: string;
+  budgetUsd: number;
+  tasks: { id: string; label: string; done: boolean }[];
+}
+
+export interface ClientDirectoryRecord {
+  id: string;
+  workspaceId: string;
+  name: string;
+  contactEmail: string;
+  phone: string;
+  organisationType: 'developer' | 'cooperative' | 'individual' | 'institution';
+  portalAccessEnabled: boolean;
+  createdAtUtc: string;
+}
+
+export interface ShareGrantRecord {
+  id: string;
+  workspaceId: string;
+  clientId: string;
+  clientName: string;
+  parcelId: string;
+  revisionId: string;
+  parcelAlias: string;
+  scope: 'view_only' | 'view_and_download';
+  status: 'active' | 'revoked';
+  grantedBy: string;
+  grantedAtUtc: string;
+  revokedAtUtc?: string;
+  expiresAtUtc: string;
+}
+
+export interface QualityReviewRecord {
+  id: string;
+  parcelId: string;
+  revisionId: string;
+  parcelAlias: string;
+  status: 'approved' | 'changes_requested' | 'overridden';
+  automatedChecksPassed: boolean;
+  findings: string[];
+  reviewerName: string;
+  reviewerRole: WorkspaceRole;
+  reviewedAtUtc: string;
+  notes: string;
+  overrideReason?: string;
+}
+
+export interface AuditEventRecord {
+  id: string;
+  workspaceId: string;
+  actorName: string;
+  actorRole: WorkspaceRole;
+  action: string;
+  targetType: string;
+  targetId: string;
+  summary: string;
+  timestampUtc: string;
+}
+
+
 

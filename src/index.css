@@ -1,26 +1,104 @@
 @import "tailwindcss";
 
+:root {
+  /* Brand palette (restrained surveying evergreen) */
+  --ms-brand: #245747;
+  --ms-brand-hover: #1c4639;
+  --ms-brand-subtle: #f0f5f2;
+  --ms-brand-border: #c5d9d0;
+
+  /* Neutral surfaces & typography */
+  --ms-canvas: #f8f9fa;
+  --ms-surface: #ffffff;
+  --ms-surface-secondary: #f3f4f6;
+  --ms-surface-hover: #f5f6f8;
+  --ms-text: #20252b;
+  --ms-text-secondary: #626b75;
+  --ms-text-muted: #858d96;
+  --ms-border: #e3e6e9;
+  --ms-border-strong: #cdd3d8;
+
+  /* Operational semantic states */
+  --ms-success: #347a50;
+  --ms-success-subtle: #f1f7f3;
+  --ms-warning: #9a681c;
+  --ms-warning-subtle: #fbf6ee;
+  --ms-error: #b43c3c;
+  --ms-error-subtle: #fdf2f2;
+  --ms-info: #426d96;
+  --ms-info-subtle: #f1f5f9;
+
+  /* Radii & layout geometry (4px grid) */
+  --ms-radius-sm: 4px;
+  --ms-radius-md: 6px;
+  --ms-radius-lg: 8px;
+  --ms-sidebar-expanded: 240px;
+  --ms-sidebar-collapsed: 60px;
+  --ms-topbar-height: 56px;
+  --ms-motion-fast: 150ms;
+}
+
 @theme {
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-evergreen: #00634f;
-  --color-evergreen-dark: #004d3d;
-  --color-ink: #122e26;
-  --color-field-bg: #f1f5f0;
-  --color-mint-select: #d4f4e4;
+
+  /* Shared Tailwind color tokens consuming CSS variables */
+  --color-ms-brand: var(--ms-brand);
+  --color-ms-brand-hover: var(--ms-brand-hover);
+  --color-ms-brand-subtle: var(--ms-brand-subtle);
+  --color-ms-brand-border: var(--ms-brand-border);
+
+  --color-ms-canvas: var(--ms-canvas);
+  --color-ms-surface: var(--ms-surface);
+  --color-ms-surface-secondary: var(--ms-surface-secondary);
+  --color-ms-surface-hover: var(--ms-surface-hover);
+  --color-ms-ink: var(--ms-text);
+  --color-ms-secondary: var(--ms-text-secondary);
+  --color-ms-muted: var(--ms-text-muted);
+  --color-ms-border: var(--ms-border);
+  --color-ms-border-strong: var(--ms-border-strong);
+
+  --color-ms-success: var(--ms-success);
+  --color-ms-success-subtle: var(--ms-success-subtle);
+  --color-ms-warning: var(--ms-warning);
+  --color-ms-warning-subtle: var(--ms-warning-subtle);
+  --color-ms-error: var(--ms-error);
+  --color-ms-error-subtle: var(--ms-error-subtle);
+  --color-ms-info: var(--ms-info);
+  --color-ms-info-subtle: var(--ms-info-subtle);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    color: #122e26;
-    background-color: #f1f5f0;
+    color: var(--ms-text);
+    background-color: var(--ms-canvas);
+    font-size: 14px;
+    line-height: 1.5;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+    color: var(--ms-text);
     text-wrap: balance;
+    letter-spacing: -0.015em;
+  }
+
+  /* Consistent WCAG 2.2 AA focus-visible indicator across all interactive elements */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--ms-brand);
+    outline-offset: 2px;
+  }
+
+  /* Enforce tabular numeric alignment on data tables and readouts */
+  table {
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -28,7 +106,8 @@
   .no-print {
     display: none !important;
   }
-  body {
+  body,
+  html {
     background: #ffffff !important;
     color: #000000 !important;
   }
@@ -39,5 +118,6 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

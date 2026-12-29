@@ -251,7 +251,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
       {/* Left: Universal Road-Access Controls & Reconciliation Audit */}
       <div className="flex flex-col bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="px-4 py-3.5 border-b border-slate-200">
-          <h2 className="text-base font-semibold text-[#122E26]">
+          <h2 className="text-base font-semibold text-ms-ink">
             Subdivision & Universal Road Planner
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
@@ -263,7 +263,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
           {/* Parent Selection */}
           <div className="p-4 space-y-2">
             <label className="block space-y-1">
-              <span className="font-semibold text-[#122E26]">Locked Parent Parcel</span>
+              <span className="font-semibold text-ms-ink">Locked Parent Parcel</span>
               <select
                 value={activeParcel.id}
                 onChange={(e) => onSelectParcel(e.target.value)}
@@ -281,8 +281,8 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
           {/* Access Road Network Architecture */}
           <div className="p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-[#122E26]">Road Network Mode</span>
-              <Route className="w-3.5 h-3.5 text-[#00634F]" />
+              <span className="font-semibold text-ms-ink">Road Network Mode</span>
+              <Route className="w-3.5 h-3.5 text-ms-brand" />
             </div>
 
             <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
@@ -294,7 +294,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                 }}
                 className={`flex-1 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
                   roadNetworkMode === 'auto-network'
-                    ? 'bg-white text-[#122E26] shadow-xs'
+                    ? 'bg-white text-ms-ink shadow-xs'
                     : 'text-slate-600'
                 }`}
               >
@@ -305,7 +305,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                 onClick={() => setRoadNetworkMode('perimeter-only')}
                 className={`flex-1 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
                   roadNetworkMode === 'perimeter-only'
-                    ? 'bg-white text-[#122E26] shadow-xs'
+                    ? 'bg-white text-ms-ink shadow-xs'
                     : 'text-slate-600'
                 }`}
               >
@@ -371,13 +371,13 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
 
           {/* Partition Strategy & Presets */}
           <div className="p-4 space-y-3">
-            <div className="font-semibold text-[#122E26]">Partition Strategy</div>
+            <div className="font-semibold text-ms-ink">Partition Strategy</div>
             <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
               <button
                 type="button"
                 onClick={() => setMode('rectangular')}
                 className={`flex-1 py-1.5 text-xs font-medium rounded ${
-                  mode === 'rectangular' ? 'bg-white text-[#122E26] shadow-xs' : 'text-slate-600'
+                  mode === 'rectangular' ? 'bg-white text-ms-ink shadow-xs' : 'text-slate-600'
                 }`}
               >
                 Rectangular Lots
@@ -386,7 +386,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                 type="button"
                 onClick={() => setMode('equal-area')}
                 className={`flex-1 py-1.5 text-xs font-medium rounded ${
-                  mode === 'equal-area' ? 'bg-white text-[#122E26] shadow-xs' : 'text-slate-600'
+                  mode === 'equal-area' ? 'bg-white text-ms-ink shadow-xs' : 'text-slate-600'
                 }`}
               >
                 Equal-Area Split
@@ -482,17 +482,17 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
 
           {/* Road Access Compliance & Reconciliation Audit */}
           <div className="p-4 space-y-2.5">
-            <div className="font-semibold text-[#122E26]">Road Access & Reconciliation Audit</div>
+            <div className="font-semibold text-ms-ink">Road Access & Reconciliation Audit</div>
 
             <div
               className={`p-2.5 rounded-md border flex items-start gap-2 ${
                 result.accessAudit.allLotsServed
-                  ? 'bg-[#E6F4EE] border-[#00634F]/25 text-[#122E26]'
+                  ? 'bg-ms-brand-subtle border-ms-brand/25 text-ms-ink'
                   : 'bg-amber-50 border-amber-200 text-amber-950'
               }`}
             >
               {result.accessAudit.allLotsServed ? (
-                <CheckCircle2 className="w-4 h-4 text-[#00634F] shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 text-ms-brand shrink-0 mt-0.5" />
               ) : (
                 <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               )}
@@ -531,7 +531,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               </div>
               <div className="flex justify-between">
                 <dt className="text-slate-600">Full Lots ({fullLots.length})</dt>
-                <dd className="font-mono font-semibold tabular-nums text-[#00634F]">
+                <dd className="font-mono font-semibold tabular-nums text-ms-brand">
                   {formatArea(result.allocatedLotsAreaM2, areaUnit)}
                 </dd>
               </div>
@@ -543,7 +543,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               </div>
               <div className="flex justify-between pt-1 border-t border-slate-100">
                 <dt className="text-slate-600">Area Reconciliation Delta</dt>
-                <dd className="font-mono tabular-nums text-[#00634F]">
+                <dd className="font-mono tabular-nums text-ms-brand">
                   {result.reconciliationDiffM2.toFixed(4)} m² ({result.reconciled ? 'PASS' : 'CHECK'})
                 </dd>
               </div>
@@ -561,7 +561,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={handleExportShapefile}
-                className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D] whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md bg-ms-brand text-white font-medium hover:bg-ms-brand-hover whitespace-nowrap"
               >
                 <FileArchive className="w-3.5 h-3.5" />
                 Shapefile (.zip)
@@ -569,7 +569,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={handleExportGeoJson}
-                className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md border border-slate-300 bg-white text-[#122E26] font-medium hover:bg-slate-50 whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md border border-slate-300 bg-white text-ms-ink font-medium hover:bg-slate-50 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 GeoJSON
@@ -580,15 +580,15 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={handleSaveLotsAsParcels}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-md border border-[#00634F]/30 bg-[#E6F4EE] text-[#122E26] font-medium hover:bg-[#D4F4E4]"
+                className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-md border border-ms-brand/30 bg-ms-brand-subtle text-ms-ink font-medium hover:bg-ms-brand-border/60"
               >
-                <PlusCircle className="w-3.5 h-3.5 text-[#00634F]" />
+                <PlusCircle className="w-3.5 h-3.5 text-ms-brand" />
                 Save {Math.min(24, fullLots.length)} Full Lots to Local Portfolio
               </button>
             )}
 
             {statusMsg && (
-              <div className="text-[11px] text-[#00634F] font-medium">{statusMsg}</div>
+              <div className="text-[11px] text-ms-brand font-medium">{statusMsg}</div>
             )}
           </div>
         </div>
@@ -598,8 +598,8 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
       <div className="flex flex-col gap-4 min-w-0">
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
           <div className="px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="font-semibold text-[#122E26] inline-flex items-center gap-2">
-              <LayoutGrid className="w-4 h-4 text-[#00634F]" />
+            <div className="font-semibold text-ms-ink inline-flex items-center gap-2">
+              <LayoutGrid className="w-4 h-4 text-ms-brand" />
               <span>
                 {fullLots.length} Full Lots · {roadLots.length} Access Roads
                 {residualLots.length > 0 ? ` · ${residualLots.length} Residuals` : ''}
@@ -613,7 +613,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                   onClick={() => setViewMode('diagram')}
                   className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap ${
                     viewMode === 'diagram'
-                      ? 'bg-white text-[#122E26] shadow-xs'
+                      ? 'bg-white text-ms-ink shadow-xs'
                       : 'text-slate-600'
                   }`}
                 >
@@ -624,7 +624,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                   onClick={() => setViewMode('satellite')}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap ${
                     viewMode === 'satellite'
-                      ? 'bg-white text-[#122E26] shadow-xs'
+                      ? 'bg-white text-ms-ink shadow-xs'
                       : 'text-slate-600'
                   }`}
                 >
@@ -647,7 +647,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               />
             </div>
           ) : (
-            <div className="relative bg-[#F1F5F0] min-h-[420px]">
+            <div className="relative bg-ms-canvas min-h-[420px]">
               <svg
                 viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
                 className="w-full h-full block"
@@ -694,7 +694,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                         ? '#b45309'
                         : !lot.hasRoadAccess
                           ? '#dc2626'
-                          : '#00634f';
+                          : '#245747';
 
                   // Only show text if polygon box is wide enough
                   const minPxX = Math.min(...pts.map((p) => p[0]));
@@ -723,7 +723,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                           textAnchor="middle"
                           fontSize={lot.kind === 'road' ? 9 : 9.5}
                           fontWeight={600}
-                          fill={lot.kind === 'road' ? '#1e293b' : '#122e26'}
+                          fill={lot.kind === 'road' ? '#1e293b' : '#20252B'}
                           className="font-mono"
                         >
                           {lot.kind === 'road'
@@ -739,13 +739,13 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               </svg>
 
               <div className="absolute top-3 right-3 px-2.5 py-1.5 rounded-md bg-white/95 border border-slate-200 text-[11px] font-mono text-slate-700 flex items-center gap-1.5">
-                <Compass className="w-3.5 h-3.5 text-[#00634F]" />
+                <Compass className="w-3.5 h-3.5 text-ms-brand" />
                 <span>Local ENU Metric Frame · Proposed</span>
               </div>
 
               <div className="absolute bottom-3 left-3 px-3 py-1.5 rounded-md bg-white/95 border border-slate-200 text-[11px] text-slate-700 flex items-center gap-3">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded-xs bg-[#D4F4E4] border border-[#00634F]" />
+                  <span className="w-3 h-3 rounded-xs bg-ms-brand-subtle border border-ms-brand" />
                   Served Lot
                 </span>
                 <span className="inline-flex items-center gap-1.5">
@@ -764,7 +764,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
         {/* Lot, Road Frontage & Residual Schedule Table */}
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between text-xs">
-            <span className="font-semibold text-[#122E26]">
+            <span className="font-semibold text-ms-ink">
               Subdivision Lot & Road Frontage Register
             </span>
             <span className="text-slate-500 font-mono tabular-nums">
@@ -789,10 +789,10 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                     key={lot.id}
                     onClick={() => setSelectedLotId(lot.id)}
                     className={`cursor-pointer ${
-                      selectedLotId === lot.id ? 'bg-[#D4F4E4]/60' : 'hover:bg-slate-50'
+                      selectedLotId === lot.id ? 'bg-ms-brand-subtle' : 'hover:bg-slate-50'
                     }`}
                   >
-                    <td className="py-2 px-3.5 font-medium text-[#122E26]">{lot.label}</td>
+                    <td className="py-2 px-3.5 font-medium text-ms-ink">{lot.label}</td>
                     <td className="py-2 px-3.5 text-slate-600 capitalize">
                       {lot.kind === 'road' ? `${lot.roadRole ?? 'access'} road` : lot.kind}
                     </td>
@@ -800,7 +800,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                       {lot.kind === 'road' ? (
                         <span className="text-slate-500">Public corridor</span>
                       ) : lot.hasRoadAccess ? (
-                        <span className="text-[#00634F] font-medium">
+                        <span className="text-ms-brand font-medium">
                           {lot.accessRoadLabel}
                         </span>
                       ) : (
@@ -813,7 +813,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                     <td className="py-2 px-3.5 text-right font-mono tabular-nums text-slate-700">
                       {formatLength(lot.widthM, lengthUnit)} × {formatLength(lot.depthM, lengthUnit)}
                     </td>
-                    <td className="py-2 px-3.5 text-right font-mono tabular-nums font-medium text-[#122E26]">
+                    <td className="py-2 px-3.5 text-right font-mono tabular-nums font-medium text-ms-ink">
                       {formatArea(lot.areaM2, areaUnit)}
                     </td>
                   </tr>

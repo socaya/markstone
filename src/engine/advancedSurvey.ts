@@ -1138,7 +1138,7 @@ export function runSubdivisionPlanner(
 }
 
 // ============================================================================
-// 4B. Architectural Setback / Inward Buffer Generator (VitalArchitect & GIS)
+// 4B. Architectural Setback / Inward Buffer Generator (CAD & GIS)
 // ============================================================================
 export function computeInwardSetbackRing(
   exteriorRing: Position[],

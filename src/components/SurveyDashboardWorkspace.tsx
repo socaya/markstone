@@ -1,35 +1,50 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight,
-  Building2,
-  ClipboardList,
   Compass,
   FileArchive,
   KeyRound,
   Layers,
-  MapPin,
   Printer,
-  Receipt,
   Route,
+  Search,
+  Webhook,
 } from 'lucide-react';
 import { loadSaasInvoices, loadSaasJobs, loadSubscription, PLAN_CATALOG } from '../engine/saasStore';
 import { formatArea } from '../engine/surveyEngine';
-import type { AreaUnit, LocalParcelRecord } from '../types/parcel';
+import type {
+  AreaUnit,
+  LocalParcelRecord,
+  QualityReviewRecord,
+} from '../types/parcel';
+import {
+  Button,
+  EmptyState,
+  PageHeader,
+  StatusIndicator,
+  type OperationalStatus,
+} from './ui/DesignSystem';
 
 export type DashboardRouteTarget =
   | 'plots'
+  | 'properties'
   | 'field'
   | 'subdivision'
+  | 'quality'
+  | 'projects'
   | 'ops-jobs'
   | 'ops-invoicing'
   | 'ops-billing'
-  | 'gis-vitalarchitect'
+  | 'gis-webhooks'
   | 'gis-shapefiles'
   | 'gis-api'
+  | 'sync-audit'
   | 'review';
 
 interface SurveyDashboardWorkspaceProps {
   parcels: LocalParcelRecord[];
+  qualityReviews?: QualityReviewRecord[];
+  workspaceName?: string;
+  workspaceTier?: string;
   areaUnit: AreaUnit;
   shapefileExportCount: number;
   apiCallCount: number;
@@ -45,8 +60,26 @@ interface MasterKeyBrief {
   prefix: string | null;
 }
 
+function mapJobStatus(status: string): { key: OperationalStatus; label: string } {
+  switch (status) {
+    case 'completed':
+      return { key: 'approved', label: 'Completed' };
+    case 'qa-review':
+      return { key: 'review', label: 'QA Review' };
+    case 'field-active':
+      return { key: 'in_progress', label: 'Field Active' };
+    case 'scheduled':
+      return { key: 'planned', label: 'Scheduled' };
+    default:
+      return { key: 'draft', label: status };
+  }
+}
+
 export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> = ({
   parcels,
+  qualityReviews = [],
+  workspaceName,
+  workspaceTier,
   areaUnit,
   shapefileExportCount,
   apiCallCount,
@@ -62,6 +95,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
     PLAN_CATALOG.find((p) => p.id === subscription.planId) ?? PLAN_CATALOG[1];
 
   const [apiKeyStatus, setApiKeyStatus] = useState<MasterKeyBrief | null>(null);
+  const [parcelQuery, setParcelQuery] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -89,6 +123,18 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
     () => parcels.filter((p) => !p.metadata?.archived),
     [parcels]
   );
+
+  const visibleParcels = useMemo(() => {
+    const q = parcelQuery.trim().toLowerCase();
+    if (!q) return activeParcels;
+    return activeParcels.filter(
+      (p) =>
+        p.revision.alias.toLowerCase().includes(q) ||
+        (p.metadata?.reference ?? '').toLowerCase().includes(q) ||
+        p.revision.methods.join(' ').toLowerCase().includes(q)
+    );
+  }, [activeParcels, parcelQuery]);
+
   const totalNetAreaM2 = useMemo(
     () => activeParcels.reduce((sum, p) => sum + p.revision.metrics.netM2, 0),
     [activeParcels]
@@ -97,6 +143,13 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
     () => jobs.filter((j) => j.status !== 'completed'),
     [jobs]
   );
+  const pendingQaCount = useMemo(() => {
+    const approvedIds = new Set(
+      qualityReviews.filter((r) => r.status === 'approved').map((r) => r.revisionId)
+    );
+    return activeParcels.filter((p) => !approvedIds.has(p.revision.revisionId)).length;
+  }, [activeParcels, qualityReviews]);
+
   const outstandingUsd = useMemo(
     () =>
       invoices
@@ -113,278 +166,273 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
   );
 
   return (
-    <div className="space-y-6">
-      {/* Executive Header Row */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#122E26]">
-            Surveying Practice Overview
-          </h1>
-          <p className="text-xs text-slate-600 mt-1">
-            {subscription.organizationName} · WGS84 Geodesic Engine · {activePlan.name} Plan
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigate('gis-api')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md border border-slate-300 bg-white text-[#122E26] hover:bg-slate-50 whitespace-nowrap shrink-0"
-          >
-            <KeyRound className="w-3.5 h-3.5 text-[#00634F]" />
-            {apiKeyStatus?.configured ? 'Manage API Key' : 'Generate MARKSTONE_API_KEY'}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('subdivision')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md bg-[#00634F] text-white hover:bg-[#004D3D] whitespace-nowrap shrink-0"
-          >
-            <Route className="w-3.5 h-3.5" />
-            Plan Road-Access Subdivision
-          </button>
-        </div>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Operations Overview"
+        description={`${workspaceName || subscription.organizationName} · WGS84 Ellipsoidal · ${workspaceTier ? `${workspaceTier.charAt(0).toUpperCase()}${workspaceTier.slice(1)}` : activePlan.name} Plan`}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => onNavigate('plots')}>
+              <Layers className="w-4 h-4 text-ms-secondary" />
+              Open Map Explorer
+            </Button>
+            <Button variant="primary" onClick={() => onNavigate('subdivision')}>
+              <Route className="w-4 h-4" />
+              Plan Subdivision
+            </Button>
+          </>
+        }
+      />
 
-      {/* 4-Column Practice KPI Strip (Single-Elevation, Zero Nested Cards, Tabular Figures) */}
+      {/* Structured 4-Column Operations Strip (Single Flat Panel, Tabular Numerals, Zero Icon Boxes) */}
       <section
         aria-label="Practice metrics"
-        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-white border border-slate-200 rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-slate-200"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-ms-surface border border-ms-border rounded-[6px] divide-y sm:divide-y-0 sm:divide-x divide-ms-border"
       >
-        <div className="p-4 space-y-1">
-          <div className="text-xs text-slate-500">Active Land Portfolio</div>
-          <div className="text-2xl font-semibold font-mono tabular-nums text-[#122E26]">
+        <div className="px-4 py-3.5 space-y-1">
+          <div className="text-xs text-ms-secondary">Measured Land Portfolio</div>
+          <div className="text-[22px] leading-snug font-semibold font-mono tabular-nums text-ms-ink">
             {formatArea(totalNetAreaM2, areaUnit)}
           </div>
-          <div className="text-[11px] text-slate-500">
-            {activeParcels.length} validated parcel{activeParcels.length === 1 ? '' : 's'} · WGS84
+          <div className="text-xs text-ms-muted">
+            {activeParcels.length} parcel{activeParcels.length === 1 ? '' : 's'} · {pendingQaCount} pending QA
           </div>
         </div>
 
-        <div className="p-4 space-y-1">
-          <div className="text-xs text-slate-500">Active Field Job Cards</div>
-          <div className="text-2xl font-semibold font-mono tabular-nums text-[#122E26]">
+        <div className="px-4 py-3.5 space-y-1">
+          <div className="text-xs text-ms-secondary">Active Field Job Cards</div>
+          <div className="text-[22px] leading-snug font-semibold font-mono tabular-nums text-ms-ink">
             {activeJobs.length}
           </div>
-          <div className="text-[11px] text-slate-500">
-            {jobs.length} total orders · {jobs.filter((j) => j.status === 'qa-review').length} in QA review
+          <div className="text-xs text-ms-muted">
+            {jobs.length} total orders · {jobs.filter((j) => j.status === 'qa-review').length} awaiting review
           </div>
         </div>
 
-        <div className="p-4 space-y-1">
-          <div className="text-xs text-slate-500">Invoiced &amp; Pending Fees</div>
-          <div className="text-2xl font-semibold font-mono tabular-nums text-[#00634F]">
+        <div className="px-4 py-3.5 space-y-1">
+          <div className="text-xs text-ms-secondary">Outstanding Receivables</div>
+          <div className="text-[22px] leading-snug font-semibold font-mono tabular-nums text-ms-ink">
             ${outstandingUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
-          <div className="text-[11px] text-slate-500">
+          <div className="text-xs text-ms-muted">
             ${paidUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} collected · {invoices.length} invoices
           </div>
         </div>
 
-        <div className="p-4 space-y-1">
-          <div className="text-xs text-slate-500">Markstone API &amp; GIS Bridge</div>
-          <div className="text-2xl font-semibold font-mono tabular-nums text-[#122E26]">
-            {apiKeyStatus?.configured ? 'Active' : 'Ready'}
+        <div className="px-4 py-3.5 space-y-1">
+          <div className="text-xs text-ms-secondary">REST API &amp; GIS Output</div>
+          <div className="text-[22px] leading-snug font-semibold font-mono tabular-nums text-ms-ink">
+            {apiKeyStatus?.configured ? 'Key Active' : 'Local Ready'}
           </div>
-          <div className="text-[11px] text-slate-500">
+          <div className="text-xs text-ms-muted">
             {apiKeyStatus?.prefix
-              ? `Key ${apiKeyStatus.prefix} (${apiKeyStatus.source === 'env' ? 'Env Secret' : 'Live Session'})`
+              ? `Prefix ${apiKeyStatus.prefix} · ${subscription.shapefileExportsThisMonth + shapefileExportCount} SHP exports`
               : `${subscription.apiCallsThisMonth + apiCallCount} API calls · ${subscription.shapefileExportsThisMonth + shapefileExportCount} SHP exports`}
           </div>
         </div>
       </section>
 
-      {/* Primary Surveying Workflows Grid */}
-      <section aria-label="Core surveying modules" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        {[
-          {
-            title: 'Satellite GIS & RTK GPS',
-            desc: 'Inspect parcel boundaries over Google Satellite & Hybrid imagery, run geodesic rulers, setback rings, and decode NMEA-0183 RTK fixes.',
-            cta: 'Open Satellite GIS',
-            icon: Layers,
-            target: 'plots' as DashboardRouteTarget,
-          },
-          {
-            title: 'Universal Road Subdivision',
-            desc: 'Subdivide large estates with automated spine and double-loaded feeder lanes guaranteeing 100% road frontage and zero landlocked plots.',
-            cta: 'Open Subdivision Planner',
-            icon: Route,
-            target: 'subdivision' as DashboardRouteTarget,
-          },
-          {
-            title: 'ESRI Shapefile Studio',
-            desc: 'Generate standards-compliant binary .shp, .shx, .dbf, .prj, and .cpg archives or inspect and import existing zipped Shapefiles.',
-            cta: 'Manage Shapefiles',
-            icon: FileArchive,
-            target: 'gis-shapefiles' as DashboardRouteTarget,
-          },
-          {
-            title: 'VitalArchitect Site Bridge',
-            desc: 'Publish signed vitalarchitect-site-v1 packages with UTM projection, local metric ENU coordinates, and buildable setback envelopes.',
-            cta: 'Sync to VitalArchitect',
-            icon: Building2,
-            target: 'gis-vitalarchitect' as DashboardRouteTarget,
-          },
-        ].map((card) => {
-          const Icon = card.icon;
-          return (
-            <button
-              key={card.title}
-              type="button"
-              onClick={() => onNavigate(card.target)}
-              className="text-left bg-white border border-slate-200 rounded-lg p-4 hover:border-[#00634F] transition-colors flex flex-col justify-between gap-4 group"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#122E26]">
-                  <Icon className="w-4 h-4 text-[#00634F] shrink-0" />
-                  <span>{card.title}</span>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">{card.desc}</p>
-              </div>
-              <div className="inline-flex items-center gap-1 text-xs font-medium text-[#00634F] group-hover:underline">
-                <span>{card.cta}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </div>
-            </button>
-          );
-        })}
+      {/* Compact Tool Launch Bar (Flat Neutral Strip — Replaces Heavy Feature Cards) */}
+      <section
+        aria-label="Surveying tools"
+        className="flex flex-wrap items-center justify-between gap-2 bg-ms-surface border border-ms-border rounded-[6px] px-3.5 py-2.5"
+      >
+        <span className="text-xs font-medium text-ms-secondary">Direct workflows</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { label: 'Field Capture & GNSS', icon: Compass, target: 'field' as DashboardRouteTarget },
+            { label: 'Road Subdivision', icon: Route, target: 'subdivision' as DashboardRouteTarget },
+            { label: 'ESRI Shapefiles', icon: FileArchive, target: 'gis-shapefiles' as DashboardRouteTarget },
+            { label: 'API Keys', icon: KeyRound, target: 'gis-api' as DashboardRouteTarget },
+            { label: 'Boundary Webhooks', icon: Webhook, target: 'gis-webhooks' as DashboardRouteTarget },
+          ].map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <Button
+                key={tool.label}
+                variant="ghost"
+                size="sm"
+                onClick={() => onNavigate(tool.target)}
+              >
+                <Icon className="w-3.5 h-3.5 text-ms-secondary" />
+                {tool.label}
+              </Button>
+            );
+          })}
+        </div>
       </section>
 
-      {/* Operational Data Tables: Active Field Jobs + Parcel Register */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        {/* Active Survey Job Queue */}
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
-          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+      {/* Primary Operational Data Tables */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-5">
+        {/* Measured Land Register Table */}
+        <section className="bg-ms-surface border border-ms-border rounded-[6px] overflow-hidden flex flex-col">
+          <div className="px-4 py-3 border-b border-ms-border flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-[15px] font-semibold text-ms-ink">Measured Land Register</h2>
             <div className="flex items-center gap-2">
-              <ClipboardList className="w-4 h-4 text-[#00634F]" />
-              <h2 className="text-sm font-semibold text-[#122E26]">Active Survey Job Cards</h2>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-ms-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  aria-label="Filter measured parcels"
+                  value={parcelQuery}
+                  onChange={(e) => setParcelQuery(e.target.value)}
+                  placeholder="Filter parcels…"
+                  className="h-8 w-44 pl-8 pr-2.5 text-xs bg-ms-surface border border-ms-border rounded-[6px] text-ms-ink placeholder:text-ms-muted"
+                />
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => onNavigate('plots')}>
+                Map View
+              </Button>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('ops-jobs')}
-              className="text-xs font-medium text-[#00634F] hover:underline whitespace-nowrap"
-            >
-              All Job Cards
-            </button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                  <th className="py-2.5 px-4 font-medium">Job Code</th>
-                  <th className="py-2.5 px-4 font-medium">Client / Site</th>
-                  <th className="py-2.5 px-4 font-medium">Equipment</th>
-                  <th className="py-2.5 px-4 font-medium text-right">Due</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {jobs.slice(0, 5).map((job) => (
-                  <tr key={job.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-4 font-mono font-medium text-[#122E26] whitespace-nowrap">
-                      {job.jobCode}
-                    </td>
-                    <td className="py-2.5 px-4">
-                      <div className="font-medium text-[#122E26] truncate max-w-[200px]">
-                        {job.clientName}
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
-                        {job.parcelAlias} · {job.status}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-4 text-slate-600 whitespace-nowrap">
-                      {job.equipmentKit}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                      {job.dueDate}
-                    </td>
+
+          <div className="overflow-x-auto flex-1">
+            {visibleParcels.length === 0 ? (
+              <EmptyState
+                title="No matching parcels"
+                description="Adjust your search term or capture a new boundary in Field Capture."
+                action={
+                  <Button variant="outline" size="sm" onClick={() => setParcelQuery('')}>
+                    Clear Filter
+                  </Button>
+                }
+              />
+            ) : (
+              <table className="w-full text-left border-collapse text-[13px]">
+                <thead>
+                  <tr className="border-b border-ms-border bg-ms-surface-secondary text-xs text-ms-secondary">
+                    <th className="py-2.5 px-4 font-medium">Parcel</th>
+                    <th className="py-2.5 px-3 font-medium">QA Status</th>
+                    <th className="py-2.5 px-3 font-medium text-right">Net Area</th>
+                    <th className="py-2.5 px-4 font-medium text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs">
-            <button
-              type="button"
-              onClick={() => onNavigate('ops-invoicing')}
-              className="inline-flex items-center gap-1 text-slate-700 hover:text-[#00634F] font-medium"
-            >
-              <Receipt className="w-3.5 h-3.5" />
-              Build Survey Quote / Invoice
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('field')}
-              className="inline-flex items-center gap-1 text-[#00634F] font-medium hover:underline"
-            >
-              <Compass className="w-3.5 h-3.5" />
-              Start Field Capture
-            </button>
+                </thead>
+                <tbody className="divide-y divide-ms-border">
+                  {visibleParcels.slice(0, 7).map((p) => {
+                    const revQa = qualityReviews.find(
+                      (r) => r.revisionId === p.revision.revisionId
+                    );
+                    const qaStatus: { key: OperationalStatus; label: string } =
+                      revQa?.status === 'approved'
+                        ? { key: 'approved', label: 'Approved' }
+                        : revQa?.status === 'changes_requested'
+                          ? { key: 'rejected', label: 'Changes Req.' }
+                          : revQa?.status === 'overridden'
+                            ? { key: 'review', label: 'Overridden' }
+                            : { key: 'draft', label: 'Unreviewed' };
+
+                    return (
+                      <tr key={p.id} className="hover:bg-ms-surface-hover transition-colors">
+                        <td className="py-2.5 px-4">
+                          <div className="font-medium text-ms-ink">{p.revision.alias}</div>
+                          <div className="text-xs text-ms-muted">
+                            {p.metadata?.reference || p.sourceLabel} · {p.revision.methods.join(', ')}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <StatusIndicator status={qaStatus.key} label={qaStatus.label} />
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-ms-ink whitespace-nowrap">
+                          {formatArea(p.revision.metrics.netM2, areaUnit)}
+                        </td>
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-2.5 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => onOpenParcel(p.id)}
+                            className="text-ms-brand hover:underline font-medium"
+                          >
+                            Map
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenSubdivision(p.id)}
+                            className="text-ms-secondary hover:text-ms-ink hover:underline"
+                          >
+                            Subdivide
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenPrintPlan(p.id)}
+                            className="inline-flex items-center gap-1 text-ms-secondary hover:text-ms-ink hover:underline"
+                            title="Open vector survey print plan"
+                          >
+                            <Printer className="w-3 h-3" />
+                            Plan
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
         </section>
 
-        {/* Measured Land Portfolio Register */}
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
-          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-[#00634F]" />
-              <h2 className="text-sm font-semibold text-[#122E26]">Measured Land Register</h2>
+        {/* Active Survey Job Cards Queue */}
+        <section className="bg-ms-surface border border-ms-border rounded-[6px] overflow-hidden flex flex-col">
+          <div className="px-4 py-3 border-b border-ms-border flex items-center justify-between gap-2">
+            <h2 className="text-[15px] font-semibold text-ms-ink">Survey Job Queue</h2>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="sm" onClick={() => onNavigate('quality')}>
+                QA Queue
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => onNavigate('ops-jobs')}>
+                All Jobs
+              </Button>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('plots')}
-              className="text-xs font-medium text-[#00634F] hover:underline whitespace-nowrap"
-            >
-              Open GIS Map
-            </button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+
+          <div className="overflow-x-auto flex-1">
+            <table className="w-full text-left border-collapse text-[13px]">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                  <th className="py-2.5 px-4 font-medium">Parcel Alias</th>
-                  <th className="py-2.5 px-4 font-medium text-right">Net Area</th>
-                  <th className="py-2.5 px-4 font-medium text-right">Actions</th>
+                <tr className="border-b border-ms-border bg-ms-surface-secondary text-xs text-ms-secondary">
+                  <th className="py-2.5 px-4 font-medium">Job</th>
+                  <th className="py-2.5 px-3 font-medium">Status</th>
+                  <th className="py-2.5 px-4 font-medium text-right">Due</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {activeParcels.slice(0, 5).map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-4">
-                      <div className="font-medium text-[#122E26]">{p.revision.alias}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {p.metadata?.reference || p.sourceLabel} · {p.revision.methods.join(', ')}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-medium text-[#00634F] whitespace-nowrap">
-                      {formatArea(p.revision.metrics.netM2, areaUnit)}
-                    </td>
-                    <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-2">
-                      <button
-                        type="button"
-                        onClick={() => onOpenParcel(p.id)}
-                        className="text-[#00634F] hover:underline font-medium"
-                      >
-                        Inspect
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenSubdivision(p.id)}
-                        className="text-slate-600 hover:text-[#122E26] hover:underline"
-                      >
-                        Subdivide
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenPrintPlan(p.id)}
-                        className="inline-flex items-center gap-0.5 text-slate-600 hover:text-[#122E26] hover:underline"
-                        title="Open A4/A3 Vector Print Plan"
-                      >
-                        <Printer className="w-3 h-3" />
-                        Plan
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-ms-border">
+                {jobs.slice(0, 6).map((job) => {
+                  const st = mapJobStatus(job.status);
+                  return (
+                    <tr key={job.id} className="hover:bg-ms-surface-hover transition-colors">
+                      <td className="py-2.5 px-4">
+                        <div className="font-medium text-ms-ink truncate max-w-[230px]">
+                          {job.clientName}
+                        </div>
+                        <div className="text-xs text-ms-muted truncate max-w-[230px]">
+                          <span className="font-mono">{job.jobCode}</span> · {job.parcelAlias}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <StatusIndicator status={st.key} label={st.label} />
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-xs text-ms-secondary whitespace-nowrap">
+                        {job.dueDate}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
+          </div>
+
+          <div className="px-4 py-2.5 border-t border-ms-border bg-ms-surface-secondary/50 flex items-center justify-between text-xs">
+            <button
+              type="button"
+              onClick={() => onNavigate('ops-invoicing')}
+              className="text-ms-secondary hover:text-ms-ink font-medium"
+            >
+              Quotes &amp; Invoicing →
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('properties')}
+              className="text-ms-brand hover:underline font-medium"
+            >
+              Properties &amp; Tenure →
+            </button>
           </div>
         </section>
       </div>

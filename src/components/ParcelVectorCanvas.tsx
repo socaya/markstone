@@ -341,32 +341,32 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
         unselectedFill: 'rgba(100, 116, 139, 0.10)',
         unselectedStroke: '#94a3b8',
         selectedFill: 'rgba(0, 99, 79, 0.14)',
-        selectedStroke: '#00634f',
+        selectedStroke: '#245747',
         holeStroke: '#b45309',
         edgeHighlight: '#b45309',
         vertexBg: '#ffffff',
-        vertexStroke: '#00634f',
-        vertexText: '#122e26',
+        vertexStroke: '#245747',
+        vertexText: '#20252B',
         labelBg: 'rgba(255, 255, 255, 0.94)',
-        labelText: '#122e26',
+        labelText: '#20252B',
         hudBg: 'bg-white/95 border-slate-200 text-slate-700',
       };
     }
     return {
-      bg: 'bg-[#F1F5F0]',
+      bg: 'bg-ms-canvas',
       gridStroke: '#dce5df',
       gridText: '#52655d',
       unselectedFill: 'rgba(100, 116, 139, 0.12)',
       unselectedStroke: '#64748b',
       selectedFill: 'rgba(0, 99, 79, 0.16)',
-      selectedStroke: '#00634f',
+      selectedStroke: '#245747',
       holeStroke: '#b45309',
       edgeHighlight: '#d97706',
       vertexBg: '#ffffff',
-      vertexStroke: '#00634f',
-      vertexText: '#122e26',
+      vertexStroke: '#245747',
+      vertexText: '#20252B',
       labelBg: 'rgba(255, 255, 255, 0.94)',
-      labelText: '#122e26',
+      labelText: '#20252B',
       hudBg: 'bg-white/95 border-slate-200 text-slate-700',
     };
   }, [canvasStyle]);
@@ -793,7 +793,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           <div className="h-6 w-px bg-slate-300/60" aria-hidden="true" />
           <div className="flex items-center gap-3 text-[11px]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-0.5 bg-[#00634F] inline-block" />
+              <span className="w-3.5 h-0.5 bg-ms-brand inline-block" />
               Exterior
             </span>
             <span className="inline-flex items-center gap-1.5">
