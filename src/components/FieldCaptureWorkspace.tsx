@@ -1,0 +1,1807 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Check,
+  CheckCircle2,
+  Compass,
+  Crosshair,
+  Edit3,
+  Layers,
+  MapPin,
+  Navigation,
+  Plus,
+  Radio,
+  Redo2,
+  RotateCcw,
+  Save,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
+import {
+  dmsToDecimal,
+  evaluateGnssWindow,
+  solveGeodesicTraverse,
+  utmToWgs84,
+  wgs84ToUtm,
+} from '../engine/advancedSurvey';
+import {
+  clearDraftCheckpoint,
+  loadDraftCheckpoint,
+  saveDraftCheckpoint,
+  type PersistedDraft,
+} from '../engine/localStore';
+import {
+  buildRevisionFromParts,
+  computeGeodesicLeg,
+  formatArea,
+  formatBearing,
+  formatLength,
+  normalizeGeometryToParts,
+} from '../engine/surveyEngine';
+import type {
+  AreaUnit,
+  GnssSample,
+  LengthUnit,
+  LocalParcelRecord,
+  ParcelMethod,
+  Position,
+  PropertyMetadata,
+  TraverseLegInput,
+} from '../types/parcel';
+
+interface FieldCaptureWorkspaceProps {
+  editingParcel: LocalParcelRecord | null;
+  areaUnit: AreaUnit;
+  lengthUnit: LengthUnit;
+  defaultGnssGateM?: 3 | 5 | 10;
+  onSaveParcel: (
+    record: LocalParcelRecord,
+    isUpdate: boolean
+  ) => void;
+  onCancelEdit: () => void;
+}
+
+type CaptureMode = 'draw' | 'manual' | 'traverse' | 'gnss';
+type ManualCrs = 'dd' | 'dms' | 'utm';
+
+interface DraftState {
+  parts: Position[][][]; // open rings per part
+  activePart: number;
+  activeRing: number; // 0 = exterior, 1+ = hole
+  methods: ParcelMethod[];
+}
+
+const INITIAL_CENTER: Position = [32.0005, 0.0005];
+
+function recordToDraft(parcel: LocalParcelRecord | null): DraftState {
+  if (!parcel) {
+    return {
+      parts: [[[]]],
+      activePart: 0,
+      activeRing: 0,
+      methods: ['manual'],
+    };
+  }
+  const normalized = normalizeGeometryToParts(parcel.revision.geometry).map((poly) =>
+    poly.map((ring) => ring.slice(0, -1))
+  );
+  return {
+    parts: normalized.length > 0 ? normalized : [[[]]],
+    activePart: 0,
+    activeRing: 0,
+    methods: [...parcel.revision.methods],
+  };
+}
+
+export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
+  editingParcel,
+  areaUnit,
+  lengthUnit,
+  defaultGnssGateM = 5,
+  onSaveParcel,
+  onCancelEdit,
+}) => {
+  const [mode, setMode] = useState<CaptureMode>('draw');
+  const [alias, setAlias] = useState(editingParcel?.revision.alias ?? '');
+  const [reference, setReference] = useState(editingParcel?.metadata?.reference ?? '');
+  const [location, setLocation] = useState(editingParcel?.metadata?.location ?? '');
+  const [tenure, setTenure] = useState<PropertyMetadata['tenure']>(
+    editingParcel?.metadata?.tenure ?? ''
+  );
+
+  // Undo/Redo history stack (GEO03)
+  const [undoStack, setUndoStack] = useState<DraftState[]>([]);
+  const [redoStack, setRedoStack] = useState<DraftState[]>([]);
+  const [draft, setDraft] = useState<DraftState>(() => recordToDraft(editingParcel));
+
+  // Crash-safe draft recovery checkpoint (UX05)
+  const [recoverableDraft, setRecoverableDraft] = useState<PersistedDraft | null>(() => {
+    if (editingParcel) return null;
+    const saved = loadDraftCheckpoint();
+    if (!saved || saved.editingParcelId !== null) return null;
+    const hasPoints = saved.parts.some((p) => p.some((r) => r.length > 0));
+    return hasPoints ? saved : null;
+  });
+
+  // Inline vertex editing & drag state (UX03 / GEO03)
+  const [editingVertexIdx, setEditingVertexIdx] = useState<number | null>(null);
+  const [editLon, setEditLon] = useState('');
+  const [editLat, setEditLat] = useState('');
+  const [displacementNote, setDisplacementNote] = useState<string | null>(null);
+  const draggingVertexRef = useRef<{
+    partIdx: number;
+    ringIdx: number;
+    vertexIdx: number;
+    originPt: Position;
+    moved: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    setDraft(recordToDraft(editingParcel));
+    setUndoStack([]);
+    setRedoStack([]);
+    setEditingVertexIdx(null);
+    setDisplacementNote(null);
+    setAlias(editingParcel?.revision.alias ?? '');
+    setReference(editingParcel?.metadata?.reference ?? '');
+    setLocation(editingParcel?.metadata?.location ?? '');
+    setTenure(editingParcel?.metadata?.tenure ?? '');
+  }, [editingParcel?.id]);
+
+  // Auto-checkpoint draft locally on every meaningful edit
+  useEffect(() => {
+    const hasPoints = draft.parts.some((p) => p.some((r) => r.length > 0));
+    if (!hasPoints) return;
+    saveDraftCheckpoint({
+      savedAt: new Date().toISOString(),
+      editingParcelId: editingParcel?.id ?? null,
+      alias,
+      reference,
+      location,
+      tenure: tenure ?? '',
+      parts: draft.parts,
+      activePart: draft.activePart,
+      activeRing: draft.activeRing,
+      methods: draft.methods,
+    });
+  }, [draft, alias, reference, location, tenure, editingParcel?.id]);
+
+  const commitDraft = (updater: (prev: DraftState) => DraftState) => {
+    setDraft((prev) => {
+      const next = updater(prev);
+      setUndoStack((stack) => [...stack.slice(-30), prev]);
+      setRedoStack([]);
+      return next;
+    });
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const previous = undoStack[undoStack.length - 1];
+    setRedoStack((r) => [...r, draft]);
+    setUndoStack((u) => u.slice(0, -1));
+    setDraft(previous);
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    setUndoStack((u) => [...u, draft]);
+    setRedoStack((r) => r.slice(0, -1));
+    setDraft(next);
+  };
+
+  const addCornerToActiveRing = (pt: Position, method: ParcelMethod) => {
+    commitDraft((prev) => {
+      const nextParts = prev.parts.map((poly, pIdx) =>
+        pIdx === prev.activePart
+          ? poly.map((ring, rIdx) => (rIdx === prev.activeRing ? [...ring, pt] : ring))
+          : poly
+      );
+      return {
+        ...prev,
+        parts: nextParts,
+        methods: Array.from(new Set([...prev.methods, method])),
+      };
+    });
+  };
+
+  const removeCorner = (idx: number) => {
+    commitDraft((prev) => ({
+      ...prev,
+      parts: prev.parts.map((poly, pIdx) =>
+        pIdx === prev.activePart
+          ? poly.map((ring, rIdx) =>
+              rIdx === prev.activeRing ? ring.filter((_, i) => i !== idx) : ring
+            )
+          : poly
+      ),
+    }));
+  };
+
+  // Manual Entry State (CAP04 — DD, DMS, UTM)
+  const [manualCrs, setManualCrs] = useState<ManualCrs>('dd');
+  const [lonInput, setLonInput] = useState('32.000000');
+  const [latInput, setLatInput] = useState('0.000000');
+  const [dmsLatD, setDmsLatD] = useState('0');
+  const [dmsLatM, setDmsLatM] = useState('0');
+  const [dmsLatS, setDmsLatS] = useState('3.6');
+  const [dmsLatH, setDmsLatH] = useState<'N' | 'S'>('N');
+  const [dmsLonD, setDmsLonD] = useState('32');
+  const [dmsLonM, setDmsLonM] = useState('0');
+  const [dmsLonS, setDmsLonS] = useState('3.6');
+  const [dmsLonH, setDmsLonH] = useState<'E' | 'W'>('E');
+  const [utmZone, setUtmZone] = useState(36);
+  const [utmHemi, setUtmHemi] = useState<'N' | 'S'>('N');
+  const [utmEasting, setUtmEasting] = useState('388740.0');
+  const [utmNorthing, setUtmNorthing] = useState('110.5');
+  const [manualError, setManualError] = useState<string | null>(null);
+
+  const handleAddManualCorner = (e: React.FormEvent) => {
+    e.preventDefault();
+    setManualError(null);
+    let pt: Position;
+    if (manualCrs === 'dd') {
+      const lon = Number(lonInput);
+      const lat = Number(latInput);
+      if (!Number.isFinite(lon) || !Number.isFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90) {
+        setManualError('Enter finite WGS84 coordinates: longitude [-180..180], latitude [-90..90].');
+        return;
+      }
+      pt = [lon, lat];
+    } else if (manualCrs === 'dms') {
+      const lat = dmsToDecimal(Number(dmsLatD), Number(dmsLatM), Number(dmsLatS), dmsLatH);
+      const lon = dmsToDecimal(Number(dmsLonD), Number(dmsLonM), Number(dmsLonS), dmsLonH);
+      if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        setManualError('Invalid DMS values.');
+        return;
+      }
+      pt = [Number(lon.toFixed(7)), Number(lat.toFixed(7))];
+    } else {
+      const east = Number(utmEasting);
+      const north = Number(utmNorthing);
+      if (!Number.isFinite(east) || !Number.isFinite(north) || east < 100000 || east > 900000) {
+        setManualError('Enter valid WGS84 UTM Easting (100,000–900,000 m) and Northing.');
+        return;
+      }
+      const [lon, lat] = utmToWgs84(east, north, utmZone, utmHemi);
+      pt = [Number(lon.toFixed(7)), Number(lat.toFixed(7))];
+    }
+    addCornerToActiveRing(pt, 'manual');
+  };
+
+  // Bearing & Distance Traverse State (CAP05)
+  const [travStartLon, setTravStartLon] = useState('32.000000');
+  const [travStartLat, setTravStartLat] = useState('0.000000');
+  const [declinationDeg, setDeclinationDeg] = useState(0);
+  const [useBowditch, setUseBowditch] = useState(true);
+  const [travLegs, setTravLegs] = useState<TraverseLegInput[]>([
+    { id: 'l1', bearingDeg: 90, distanceM: 111.32 },
+    { id: 'l2', bearingDeg: 0, distanceM: 110.57 },
+    { id: 'l3', bearingDeg: 270, distanceM: 111.32 },
+    { id: 'l4', bearingDeg: 180, distanceM: 110.57 },
+  ]);
+
+  const traverseSolution = useMemo(() => {
+    const sLon = Number(travStartLon);
+    const sLat = Number(travStartLat);
+    if (!Number.isFinite(sLon) || !Number.isFinite(sLat)) return null;
+    return solveGeodesicTraverse([sLon, sLat], travLegs, declinationDeg);
+  }, [travStartLon, travStartLat, travLegs, declinationDeg]);
+
+  const handleApplyTraverse = () => {
+    if (!traverseSolution) return;
+    const pts = useBowditch
+      ? traverseSolution.adjustedPoints
+      : traverseSolution.points.slice(0, -1);
+    if (pts.length < 3) return;
+    commitDraft((prev) => ({
+      ...prev,
+      parts: prev.parts.map((poly, pIdx) =>
+        pIdx === prev.activePart
+          ? poly.map((ring, rIdx) => (rIdx === prev.activeRing ? pts : ring))
+          : poly
+      ),
+      methods: Array.from(new Set([...prev.methods, 'traverse'])),
+    }));
+  };
+
+  // Stationary GNSS Occupation State (GPS02–GPS06)
+  const [gnssSource, setGnssSource] = useState<'device' | 'simulator'>('simulator');
+  const [gnssGateM, setGnssGateM] = useState<3 | 5 | 10>(defaultGnssGateM);
+  const [gnssRunning, setGnssRunning] = useState(false);
+  const [gnssError, setGnssError] = useState<string | null>(null);
+  const [gnssSamples, setGnssSamples] = useState<GnssSample[]>([]);
+  const [simTarget, setSimTarget] = useState<Position>([32.0004, 0.0004]);
+  const [simInjectSpike, setSimInjectSpike] = useState(false);
+  const simTimerRef = useRef<number | null>(null);
+  const geoWatchRef = useRef<number | null>(null);
+  const sampleIdRef = useRef(1);
+  const startTimeRef = useRef(0);
+
+  const gnssEval = useMemo(
+    () => evaluateGnssWindow(gnssSamples, gnssGateM),
+    [gnssSamples, gnssGateM]
+  );
+
+  const stopGnssSession = () => {
+    setGnssRunning(false);
+    if (simTimerRef.current !== null) {
+      window.clearInterval(simTimerRef.current);
+      simTimerRef.current = null;
+    }
+    if (geoWatchRef.current !== null && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(geoWatchRef.current);
+      geoWatchRef.current = null;
+    }
+  };
+
+  useEffect(() => () => stopGnssSession(), []);
+
+  const startGnssSession = () => {
+    stopGnssSession();
+    setGnssError(null);
+    setGnssSamples([]);
+    startTimeRef.current = performance.now();
+    setGnssRunning(true);
+
+    if (gnssSource === 'device') {
+      if (!('geolocation' in navigator)) {
+        setGnssError('Browser Geolocation API is unavailable. Use Manual Entry or Training Simulator.');
+        setGnssRunning(false);
+        return;
+      }
+      geoWatchRef.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          const now = performance.now();
+          const sample: GnssSample = {
+            id: sampleIdRef.current++,
+            lon: pos.coords.longitude,
+            lat: pos.coords.latitude,
+            reportedRadiusM: pos.coords.accuracy || 15,
+            timestampMs: pos.timestamp,
+            elapsedMs: now - startTimeRef.current,
+          };
+          setGnssSamples((prev) => [...prev.slice(-14), sample]);
+        },
+        (err) => {
+          setGnssError(
+            err.code === err.PERMISSION_DENIED
+              ? 'Location permission denied. Non-GPS modes (Draw, Manual/UTM, Traverse) remain fully usable.'
+              : `Location unavailable (${err.message}).`
+          );
+          stopGnssSession();
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+      );
+    } else {
+      // Synthetic 1 Hz stationary receiver harness for training & GPS04 verification
+      let tick = 0;
+      simTimerRef.current = window.setInterval(() => {
+        tick++;
+        const now = performance.now();
+        // ~0.6m realistic cluster noise, or 4.5m outlier spike if toggled
+        const isSpike = simInjectSpike && tick % 4 === 0;
+        const jitterDeg = isSpike ? 0.000045 : 0.000007;
+        const dLon = (Math.random() - 0.5) * 2 * jitterDeg;
+        const dLat = (Math.random() - 0.5) * 2 * jitterDeg;
+        const sample: GnssSample = {
+          id: sampleIdRef.current++,
+          lon: simTarget[0] + dLon,
+          lat: simTarget[1] + dLat,
+          reportedRadiusM: isSpike ? gnssGateM * 0.9 : 2.1 + Math.random() * 1.4,
+          timestampMs: Date.now(),
+          elapsedMs: now - startTimeRef.current,
+        };
+        setGnssSamples((prev) => [...prev.slice(-14), sample]);
+      }, 950);
+    }
+  };
+
+  const handleCommitGnssCorner = () => {
+    if (gnssEval.state !== 'ready' || !gnssEval.center) return;
+    addCornerToActiveRing(
+      [Number(gnssEval.center[0].toFixed(7)), Number(gnssEval.center[1].toFixed(7))],
+      'gps'
+    );
+    // Shift simulator target to next corner automatically for fluid training demo
+    if (gnssSource === 'simulator') {
+      const nextStep = [
+        [32.0012, 0.0004],
+        [32.0012, 0.0011],
+        [32.0004, 0.0011],
+        [32.0004, 0.0004],
+      ] as Position[];
+      const count = draft.parts[draft.activePart]?.[draft.activeRing]?.length ?? 0;
+      setSimTarget(nextStep[(count + 1) % nextStep.length]);
+    }
+    // GPS06: Never reuse an accepted window — restart fresh occupation
+    stopGnssSession();
+    setGnssSamples([]);
+  };
+
+  // Live validation & geodesic preview of current draft
+  const liveBuild = useMemo(() => {
+    const hasAnyPoly = draft.parts.some((p) => p[0] && p[0].length >= 3);
+    if (!hasAnyPoly) return null;
+    return buildRevisionFromParts({
+      alias: alias.trim() || 'Draft local plot',
+      parts: draft.parts,
+      methods: draft.methods,
+      parcelId: editingParcel?.revision.parcelId,
+      baseRevisionId: editingParcel?.revision.revisionId ?? null,
+    });
+  }, [draft, alias, editingParcel]);
+
+  const activeRingPoints = draft.parts[draft.activePart]?.[draft.activeRing] ?? [];
+
+  // Interactive Draft SVG Canvas viewport
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const CANVAS_W = 720;
+  const CANVAS_H = 480;
+
+  const canvasBounds = useMemo(() => {
+    let minLon = Infinity;
+    let maxLon = -Infinity;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    draft.parts.forEach((poly) =>
+      poly.forEach((ring) =>
+        ring.forEach(([lon, lat]) => {
+          minLon = Math.min(minLon, lon);
+          maxLon = Math.max(maxLon, lon);
+          minLat = Math.min(minLat, lat);
+          maxLat = Math.max(maxLat, lat);
+        })
+      )
+    );
+    if (mode === 'traverse' && traverseSolution) {
+      traverseSolution.points.forEach(([lon, lat]) => {
+        minLon = Math.min(minLon, lon);
+        maxLon = Math.max(maxLon, lon);
+        minLat = Math.min(minLat, lat);
+        maxLat = Math.max(maxLat, lat);
+      });
+    }
+    if (!Number.isFinite(minLon)) {
+      return {
+        minLon: INITIAL_CENTER[0] - 0.001,
+        maxLon: INITIAL_CENTER[0] + 0.001,
+        minLat: INITIAL_CENTER[1] - 0.0007,
+        maxLat: INITIAL_CENTER[1] + 0.0007,
+      };
+    }
+    const padLon = Math.max((maxLon - minLon) * 0.35, 0.0004);
+    const padLat = Math.max((maxLat - minLat) * 0.35, 0.0004);
+    return {
+      minLon: minLon - padLon,
+      maxLon: maxLon + padLon,
+      minLat: minLat - padLat,
+      maxLat: maxLat + padLat,
+    };
+  }, [draft, mode, traverseSolution]);
+
+  const toScreen = (pt: Position): [number, number] => {
+    const spanLon = Math.max(canvasBounds.maxLon - canvasBounds.minLon, 0.0005);
+    const spanLat = Math.max(canvasBounds.maxLat - canvasBounds.minLat, 0.0005);
+    const midLat = (canvasBounds.minLat + canvasBounds.maxLat) / 2;
+    const cosL = Math.max(0.15, Math.cos((midLat * Math.PI) / 180));
+    const scale = Math.min((CANVAS_W * 0.86) / (spanLon * cosL), (CANVAS_H * 0.86) / spanLat);
+    const cx = (canvasBounds.minLon + canvasBounds.maxLon) / 2;
+    const cy = (canvasBounds.minLat + canvasBounds.maxLat) / 2;
+    return [
+      CANVAS_W / 2 + (pt[0] - cx) * cosL * scale,
+      CANVAS_H / 2 - (pt[1] - cy) * scale,
+    ];
+  };
+
+  const screenToGeo = (sx: number, sy: number): Position => {
+    const spanLon = Math.max(canvasBounds.maxLon - canvasBounds.minLon, 0.0005);
+    const spanLat = Math.max(canvasBounds.maxLat - canvasBounds.minLat, 0.0005);
+    const midLat = (canvasBounds.minLat + canvasBounds.maxLat) / 2;
+    const cosL = Math.max(0.15, Math.cos((midLat * Math.PI) / 180));
+    const scale = Math.min((CANVAS_W * 0.86) / (spanLon * cosL), (CANVAS_H * 0.86) / spanLat);
+    const cx = (canvasBounds.minLon + canvasBounds.maxLon) / 2;
+    const cy = (canvasBounds.minLat + canvasBounds.maxLat) / 2;
+    return [
+      Number((cx + (sx - CANVAS_W / 2) / (cosL * scale)).toFixed(7)),
+      Number((cy - (sy - CANVAS_H / 2) / scale).toFixed(7)),
+    ];
+  };
+
+  const handleCanvasClick: React.MouseEventHandler<SVGSVGElement> = (e) => {
+    if (mode !== 'draw') return;
+    if (draggingVertexRef.current?.moved) {
+      draggingVertexRef.current = null;
+      return;
+    }
+    const svg = svgRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    const sx = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
+    const sy = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
+    const geo = screenToGeo(sx, sy);
+    addCornerToActiveRing(geo, 'map');
+  };
+
+  const handleVertexPointerDown = (
+    e: React.PointerEvent,
+    partIdx: number,
+    ringIdx: number,
+    vertexIdx: number,
+    pt: Position
+  ) => {
+    if (mode !== 'draw') return;
+    e.stopPropagation();
+    // Snapshot undo state before dragging begins
+    setUndoStack((stack) => [...stack.slice(-30), draft]);
+    setRedoStack([]);
+    draggingVertexRef.current = {
+      partIdx,
+      ringIdx,
+      vertexIdx,
+      originPt: pt,
+      moved: false,
+    };
+    svgRef.current?.setPointerCapture(e.pointerId);
+  };
+
+  const handleCanvasPointerMove: React.PointerEventHandler<SVGSVGElement> = (e) => {
+    const drag = draggingVertexRef.current;
+    if (!drag || mode !== 'draw') return;
+    const svg = svgRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    const sx = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
+    const sy = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
+    const nextPt = screenToGeo(sx, sy);
+    drag.moved = true;
+    const leg = computeGeodesicLeg(drag.originPt, nextPt);
+    setDisplacementNote(
+      `Moved corner #${drag.vertexIdx + 1} by ${formatLength(leg.distanceM, lengthUnit)} (manual revision; Undo restores original).`
+    );
+    setDraft((prev) => ({
+      ...prev,
+      parts: prev.parts.map((poly, pIdx) =>
+        pIdx === drag.partIdx
+          ? poly.map((ring, rIdx) =>
+              rIdx === drag.ringIdx
+                ? ring.map((v, vIdx) => (vIdx === drag.vertexIdx ? nextPt : v))
+                : ring
+            )
+          : poly
+      ),
+      methods: Array.from(new Set([...prev.methods, 'manual'])),
+    }));
+  };
+
+  const handleCanvasPointerUp: React.PointerEventHandler<SVGSVGElement> = () => {
+    if (draggingVertexRef.current && !draggingVertexRef.current.moved) {
+      draggingVertexRef.current = null;
+    }
+  };
+
+  const handleReorderCorner = (idx: number, delta: -1 | 1) => {
+    const target = idx + delta;
+    if (target < 0 || target >= activeRingPoints.length) return;
+    commitDraft((prev) => ({
+      ...prev,
+      parts: prev.parts.map((poly, pIdx) =>
+        pIdx === prev.activePart
+          ? poly.map((ring, rIdx) => {
+              if (rIdx !== prev.activeRing) return ring;
+              const copy = [...ring];
+              const tmp = copy[idx];
+              copy[idx] = copy[target];
+              copy[target] = tmp;
+              return copy;
+            })
+          : poly
+      ),
+    }));
+  };
+
+  const handleSaveInlineVertexEdit = (idx: number) => {
+    const lon = Number(editLon);
+    const lat = Number(editLat);
+    if (!Number.isFinite(lon) || !Number.isFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90) {
+      return;
+    }
+    const orig = activeRingPoints[idx];
+    const nextPt: Position = [lon, lat];
+    if (orig) {
+      const movedM = computeGeodesicLeg(orig, nextPt).distanceM;
+      setDisplacementNote(
+        `Edited corner #${idx + 1} (displacement ${formatLength(movedM, lengthUnit)}).`
+      );
+    }
+    commitDraft((prev) => ({
+      ...prev,
+      parts: prev.parts.map((poly, pIdx) =>
+        pIdx === prev.activePart
+          ? poly.map((ring, rIdx) =>
+              rIdx === prev.activeRing
+                ? ring.map((v, vIdx) => (vIdx === idx ? nextPt : v))
+                : ring
+            )
+          : poly
+      ),
+      methods: Array.from(new Set([...prev.methods, 'manual'])),
+    }));
+    setEditingVertexIdx(null);
+  };
+
+  const handleSave = () => {
+    if (!liveBuild || !liveBuild.analysis.valid) return;
+    const finalRevision = liveBuild.revision;
+    const updatedRecord: LocalParcelRecord = editingParcel
+      ? {
+          ...editingParcel,
+          origin: editingParcel.origin === 'synthetic-fixture' ? 'local-draft' : editingParcel.origin,
+          revision: finalRevision,
+          history: [...editingParcel.history, finalRevision],
+          metadata: {
+            ...editingParcel.metadata,
+            reference: reference.trim() || undefined,
+            location: location.trim() || undefined,
+            tenure: tenure || undefined,
+          },
+        }
+      : {
+          id: finalRevision.parcelId,
+          origin: 'local-draft',
+          sourceLabel: 'Captured locally on device',
+          revision: finalRevision,
+          history: [finalRevision],
+          metadata: {
+            reference: reference.trim() || undefined,
+            location: location.trim() || undefined,
+            tenure: tenure || undefined,
+          },
+        };
+    clearDraftCheckpoint();
+    onSaveParcel(updatedRecord, Boolean(editingParcel));
+  };
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] gap-4 h-full">
+      {/* Left: Interactive Field Capture Canvas & Status Strip */}
+      <div className="flex flex-col bg-white border border-slate-200 rounded-lg overflow-hidden">
+        {/* Mode Bar & Undo/Redo */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200">
+          <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md" role="tablist">
+            {(
+              [
+                { id: 'draw', label: 'Draw Plan', icon: Crosshair },
+                { id: 'manual', label: 'Manual / UTM', icon: MapPin },
+                { id: 'traverse', label: 'Traverse', icon: Navigation },
+                { id: 'gnss', label: 'GNSS Gate', icon: Radio },
+              ] as const
+            ).map((m) => {
+              const Icon = m.icon;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === m.id}
+                  onClick={() => setMode(m.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+                    mode === m.id
+                      ? 'bg-[#00634F] text-white'
+                      : 'text-slate-700 hover:text-[#122E26]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={undoStack.length === 0}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+              Undo
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={redoStack.length === 0}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+              Redo
+            </button>
+          </div>
+        </div>
+
+        {/* Crash-safe draft recovery banner (UX05) */}
+        {recoverableDraft && (
+          <div className="px-4 py-2 bg-[#E6F4EE] border-b border-[#00634F]/25 text-xs text-[#122E26] flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>Unsaved local draft found</strong> from{' '}
+              {recoverableDraft.savedAt.slice(0, 19).replace('T', ' ')} UTC.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft({
+                    parts: recoverableDraft.parts,
+                    activePart: recoverableDraft.activePart,
+                    activeRing: recoverableDraft.activeRing,
+                    methods: recoverableDraft.methods,
+                  });
+                  setAlias(recoverableDraft.alias);
+                  setReference(recoverableDraft.reference);
+                  setLocation(recoverableDraft.location);
+                  setTenure(recoverableDraft.tenure as PropertyMetadata['tenure']);
+                  setRecoverableDraft(null);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#00634F] text-white font-medium"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Restore Draft
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearDraftCheckpoint();
+                  setRecoverableDraft(null);
+                }}
+                className="px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Displacement notice after vertex drag/edit (UX03) */}
+        {displacementNote && (
+          <div className="px-4 py-1.5 bg-blue-50 border-b border-blue-200 text-[11px] text-blue-950 flex items-center justify-between gap-2">
+            <span>{displacementNote}</span>
+            <button
+              type="button"
+              onClick={() => setDisplacementNote(null)}
+              className="underline font-medium"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Simulation disclosure banner if GNSS training simulator is active */}
+        {mode === 'gnss' && gnssSource === 'simulator' && (
+          <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-950 flex items-center justify-between gap-2">
+            <span>
+              <strong>Training Simulator Active:</strong> Synthetic 1 Hz fixes for testing the GPS04
+              medoid screening gate. Switch to Live Device Geolocation for real sensor input.
+            </span>
+          </div>
+        )}
+
+        {/* Interactive SVG Drawing & Occupation Canvas */}
+        <div className="relative flex-1 min-h-[380px] bg-[#F1F5F0]">
+          <svg
+            ref={svgRef}
+            viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
+            onClick={handleCanvasClick}
+            onPointerMove={handleCanvasPointerMove}
+            onPointerUp={handleCanvasPointerUp}
+            onPointerLeave={handleCanvasPointerUp}
+            className={`w-full h-full block ${mode === 'draw' ? 'cursor-crosshair' : 'cursor-default'}`}
+            role="img"
+            aria-label="Field capture drafting plan"
+          >
+            {/* Subtle survey grid */}
+            <defs>
+              <pattern id="fieldGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#dce5df" strokeWidth="1" />
+              </pattern>
+            </defs>
+            <rect width={CANVAS_W} height={CANVAS_H} fill="url(#fieldGrid)" />
+
+            {/* Render draft polygons & holes */}
+            {draft.parts.map((poly, pIdx) => {
+              const ext = poly[0] ?? [];
+              const closedPath = poly
+                .filter((r) => r.length >= 3)
+                .map((r) => {
+                  const pts = r.map((pt) => toScreen(pt).map((n) => n.toFixed(1)).join(','));
+                  return `M ${pts.join(' L ')} Z`;
+                })
+                .join(' ');
+
+              return (
+                <g key={`draft-part-${pIdx}`}>
+                  {closedPath && (
+                    <path
+                      d={closedPath}
+                      fill={
+                        liveBuild && !liveBuild.analysis.valid
+                          ? 'rgba(185, 28, 28, 0.14)'
+                          : 'rgba(0, 99, 79, 0.16)'
+                      }
+                      fillRule="evenodd"
+                      stroke={liveBuild && !liveBuild.analysis.valid ? '#b91c1c' : '#00634f'}
+                      strokeWidth={2.25}
+                      strokeLinejoin="round"
+                    />
+                  )}
+                  {/* Draw open polyline if < 3 points */}
+                  {ext.length >= 2 && ext.length < 3 && (
+                    <polyline
+                      points={ext.map((pt) => toScreen(pt).join(',')).join(' ')}
+                      fill="none"
+                      stroke="#00634f"
+                      strokeWidth={2}
+                      strokeDasharray="6 4"
+                    />
+                  )}
+                  {/* Dashed exclusion hole outlines */}
+                  {poly.slice(1).map((hole, hIdx) => {
+                    if (hole.length < 2) return null;
+                    const pts = hole.map((pt) => toScreen(pt).join(','));
+                    return (
+                      <path
+                        key={`h-${hIdx}`}
+                        d={`M ${pts.join(' L ')}${hole.length >= 3 ? ' Z' : ''}`}
+                        fill="none"
+                        stroke="#b45309"
+                        strokeWidth={2}
+                        strokeDasharray="6 3"
+                      />
+                    );
+                  })}
+                  {/* Numbered corner vertices (draggable in Draw mode) */}
+                  {poly.map((ring, rIdx) =>
+                    ring.map((pt, vIdx) => {
+                      const [vx, vy] = toScreen(pt);
+                      const isActiveRing = pIdx === draft.activePart && rIdx === draft.activeRing;
+                      return (
+                        <g
+                          key={`v-${pIdx}-${rIdx}-${vIdx}`}
+                          onPointerDown={(e) => handleVertexPointerDown(e, pIdx, rIdx, vIdx, pt)}
+                          className={mode === 'draw' ? 'cursor-move' : 'cursor-default'}
+                        >
+                          <circle
+                            cx={vx}
+                            cy={vy}
+                            r={isActiveRing ? 10 : 7.5}
+                            fill="#ffffff"
+                            stroke={rIdx === 0 ? '#00634f' : '#b45309'}
+                            strokeWidth={isActiveRing ? 2.25 : 1.5}
+                          />
+                          <text
+                            x={vx}
+                            y={vy + 3.5}
+                            textAnchor="middle"
+                            fontSize={9.5}
+                            fontWeight={600}
+                            fill="#122e26"
+                            className="font-mono pointer-events-none select-none"
+                          >
+                            {vIdx + 1}
+                          </text>
+                        </g>
+                      );
+                    })
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Traverse preview overlay */}
+            {mode === 'traverse' && traverseSolution && traverseSolution.points.length >= 2 && (
+              <g>
+                <polyline
+                  points={traverseSolution.points.map((pt) => toScreen(pt).join(',')).join(' ')}
+                  fill="none"
+                  stroke="#1d4ed8"
+                  strokeWidth={2.5}
+                  strokeDasharray="7 4"
+                />
+                {useBowditch && traverseSolution.adjustedPoints.length >= 3 && (
+                  <polygon
+                    points={traverseSolution.adjustedPoints
+                      .map((pt) => toScreen(pt).join(','))
+                      .join(' ')}
+                    fill="rgba(0, 99, 79, 0.14)"
+                    stroke="#00634f"
+                    strokeWidth={2}
+                  />
+                )}
+              </g>
+            )}
+
+            {/* GNSS Occupation live scatter & medoid target */}
+            {mode === 'gnss' &&
+              gnssSamples.map((s) => {
+                const [sx, sy] = toScreen([s.lon, s.lat]);
+                const isInlier = gnssEval.inlierSampleIds.has(s.id);
+                return (
+                  <circle
+                    key={s.id}
+                    cx={sx}
+                    cy={sy}
+                    r={4}
+                    fill={isInlier ? '#1d4ed8' : '#b91c1c'}
+                    opacity={0.75}
+                  />
+                );
+              })}
+            {mode === 'gnss' && gnssEval.center && (() => {
+              const [cx, cy] = toScreen(gnssEval.center);
+              return (
+                <g>
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={16}
+                    fill="rgba(29, 78, 216, 0.12)"
+                    stroke="#1d4ed8"
+                    strokeWidth={1.5}
+                    strokeDasharray="4 3"
+                  />
+                  <circle cx={cx} cy={cy} r={5} fill="#1d4ed8" stroke="#ffffff" strokeWidth={2} />
+                </g>
+              );
+            })()}
+          </svg>
+
+          {/* Top-left Mode Guidance Overlay */}
+          <div className="absolute top-3 left-3 px-3 py-1.5 rounded-md bg-white/95 border border-slate-200 text-xs text-[#122E26]">
+            {mode === 'draw' && (
+              <span>
+                Click anywhere on the plan to append corners to{' '}
+                <strong>
+                  Part {draft.activePart + 1} ·{' '}
+                  {draft.activeRing === 0 ? 'Exterior' : `Hole ${draft.activeRing}`}
+                </strong>
+                .
+              </span>
+            )}
+            {mode === 'manual' && <span>Enter exact WGS84 DD, DMS, or UTM coordinates on the right.</span>}
+            {mode === 'traverse' && (
+              <span>Geodesic direct traverse preview · Blue dashed = raw, Green = adjusted.</span>
+            )}
+            {mode === 'gnss' && <span>{gnssEval.reason}</span>}
+          </div>
+
+          {/* Top-right North Indicator */}
+          <div className="absolute top-3 right-3 px-2.5 py-1.5 rounded-md bg-white/95 border border-slate-200 text-[11px] font-mono text-slate-700 flex items-center gap-1.5">
+            <Compass className="w-3.5 h-3.5 text-[#00634F]" />
+            <span>True North · WGS84</span>
+          </div>
+        </div>
+
+        {/* Bottom Field Readout Bar (UX02) */}
+        <div className="px-4 py-3 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="flex flex-wrap items-center gap-5">
+            <div>
+              <div className="text-slate-500">Active Target</div>
+              <div className="font-medium text-[#122E26]">
+                Part {draft.activePart + 1} ·{' '}
+                {draft.activeRing === 0 ? 'Exterior' : `Hole ${draft.activeRing}`} (
+                {activeRingPoints.length} pts)
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-500">Net Area</div>
+              <div className="font-mono font-semibold tabular-nums text-[#122E26]">
+                {liveBuild?.analysis.computedMetrics
+                  ? formatArea(liveBuild.analysis.computedMetrics.netM2, areaUnit)
+                  : '—'}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-500">Outer Perimeter</div>
+              <div className="font-mono font-medium tabular-nums text-slate-800">
+                {liveBuild?.analysis.computedMetrics
+                  ? formatLength(liveBuild.analysis.computedMetrics.outerM, lengthUnit)
+                  : '—'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {editingParcel && (
+              <button
+                type="button"
+                onClick={onCancelEdit}
+                className="px-3 py-2 text-xs font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50"
+              >
+                Cancel Edit
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!liveBuild || !liveBuild.analysis.valid}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md bg-[#00634F] text-white hover:bg-[#004D3D] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {editingParcel ? 'Save New Revision' : 'Save Plot Locally'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Right: Capture Controls, Multipart Hierarchy & Ring Editor */}
+      <div className="flex flex-col bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="flex-1 overflow-y-auto divide-y divide-slate-200">
+          {/* Plot Identity & Metadata */}
+          <div className="p-4 space-y-2.5">
+            <div className="text-xs font-semibold text-[#122E26]">
+              {editingParcel ? 'Editing Saved Parcel (Creates Immutable Revision)' : 'New Offline Parcel'}
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <label className="col-span-2 space-y-1">
+                <span className="text-slate-600">Parcel Alias</span>
+                <input
+                  type="text"
+                  value={alias}
+                  onChange={(e) => setAlias(e.target.value)}
+                  placeholder="e.g. North Orchard Block B"
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00634F]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-600">Plot Reference</span>
+                <input
+                  type="text"
+                  value={reference}
+                  onChange={(e) => setReference(e.target.value)}
+                  placeholder="e.g. BLK-14 / PLT-8"
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-600">Tenure (optional)</span>
+                <select
+                  value={tenure ?? ''}
+                  onChange={(e) => setTenure(e.target.value as PropertyMetadata['tenure'])}
+                  className="w-full px-2 py-1.5 border border-slate-200 rounded-md bg-white"
+                >
+                  <option value="">Unspecified</option>
+                  <option value="Customary">Customary</option>
+                  <option value="Freehold">Freehold</option>
+                  <option value="Mailo">Mailo</option>
+                  <option value="Leasehold">Leasehold</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+              <label className="col-span-2 space-y-1">
+                <span className="text-slate-600">Location Description</span>
+                <input
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="District, Subcounty, Parish or Village"
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Part & Exclusion Hole Hierarchy (UX05) */}
+          <div className="p-4 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-[#122E26] inline-flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-slate-500" />
+                Parts & Exclusions
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitDraft((prev) => ({
+                      ...prev,
+                      parts: [...prev.parts, [[]]],
+                      activePart: prev.parts.length,
+                      activeRing: 0,
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 text-[11px] font-medium whitespace-nowrap"
+                >
+                  <Plus className="w-3 h-3" />
+                  Part
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitDraft((prev) => {
+                      const targetPart = prev.parts[prev.activePart];
+                      if (!targetPart) return prev;
+                      const nextParts = prev.parts.map((p, idx) =>
+                        idx === prev.activePart ? [...p, []] : p
+                      );
+                      return {
+                        ...prev,
+                        parts: nextParts,
+                        activeRing: targetPart.length,
+                      };
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 text-[11px] font-medium whitespace-nowrap"
+                >
+                  <Plus className="w-3 h-3" />
+                  Exclusion Hole
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              {draft.parts.map((poly, pIdx) => (
+                <div key={`hier-${pIdx}`} className="space-y-1">
+                  {poly.map((ring, rIdx) => {
+                    const isActive = pIdx === draft.activePart && rIdx === draft.activeRing;
+                    return (
+                      <div
+                        key={`hier-${pIdx}-${rIdx}`}
+                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-md border ${
+                          isActive
+                            ? 'bg-[#D4F4E4]/65 border-[#00634F]/40 text-[#122E26] font-medium'
+                            : 'bg-white border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((prev) => ({ ...prev, activePart: pIdx, activeRing: rIdx }))
+                          }
+                          className="text-left flex-1 truncate"
+                        >
+                          Part {pIdx + 1} · {rIdx === 0 ? 'Exterior ring' : `Exclusion hole ${rIdx}`}{' '}
+                          <span className="font-mono text-slate-500">({ring.length} pts)</span>
+                        </button>
+                        {(draft.parts.length > 1 || rIdx > 0) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              commitDraft((prev) => {
+                                if (rIdx === 0) {
+                                  const nextParts = prev.parts.filter((_, idx) => idx !== pIdx);
+                                  return {
+                                    ...prev,
+                                    parts: nextParts.length > 0 ? nextParts : [[[]]],
+                                    activePart: 0,
+                                    activeRing: 0,
+                                  };
+                                }
+                                const nextParts = prev.parts.map((p, idx) =>
+                                  idx === pIdx ? p.filter((_, ri) => ri !== rIdx) : p
+                                );
+                                return { ...prev, parts: nextParts, activeRing: 0 };
+                              })
+                            }
+                            className="p-1 text-slate-400 hover:text-red-700"
+                            title="Remove ring"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Active Mode Specific Controls */}
+          {mode === 'manual' && (
+            <form onSubmit={handleAddManualCorner} className="p-4 space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[#122E26]">Coordinate Entry (CAP04)</span>
+                <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded">
+                  {(
+                    [
+                      { id: 'dd', label: 'WGS84 DD' },
+                      { id: 'dms', label: 'DMS' },
+                      { id: 'utm', label: 'UTM' },
+                    ] as const
+                  ).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setManualCrs(c.id)}
+                      className={`px-2 py-0.5 text-[11px] font-medium rounded ${
+                        manualCrs === c.id ? 'bg-white text-[#122E26] shadow-xs' : 'text-slate-600'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {manualCrs === 'dd' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="space-y-1">
+                    <span className="text-slate-600">Longitude (°E)</span>
+                    <input
+                      type="number"
+                      step="any"
+                      value={lonInput}
+                      onChange={(e) => setLonInput(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md font-mono tabular-nums"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-slate-600">Latitude (°N)</span>
+                    <input
+                      type="number"
+                      step="any"
+                      value={latInput}
+                      onChange={(e) => setLatInput(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md font-mono tabular-nums"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {manualCrs === 'dms' && (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-4 gap-1.5">
+                    <input
+                      type="number"
+                      value={dmsLatD}
+                      onChange={(e) => setDmsLatD(e.target.value)}
+                      placeholder="Lat D"
+                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                    />
+                    <input
+                      type="number"
+                      value={dmsLatM}
+                      onChange={(e) => setDmsLatM(e.target.value)}
+                      placeholder="M"
+                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                    />
+                    <input
+                      type="number"
+                      step="any"
+                      value={dmsLatS}
+                      onChange={(e) => setDmsLatS(e.target.value)}
+                      placeholder="S"
+                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                    />
+                    <select
+                      value={dmsLatH}
+                      onChange={(e) => setDmsLatH(e.target.value as 'N' | 'S')}
+                      className="px-2 py-1.5 border border-slate-200 rounded bg-white"
+                    >
+                      <option value="N">N</option>
+                      <option value="S">S</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    <input
+                      type="number"
+                      value={dmsLonD}
+                      onChange={(e) => setDmsLonD(e.target.value)}
+                      placeholder="Lon D"
+                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                    />
+                    <input
+                      type="number"
+                      value={dmsLonM}
+                      onChange={(e) => setDmsLonM(e.target.value)}
+                      placeholder="M"
+                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                    />
+                    <input
+                      type="number"
+                      step="any"
+                      value={dmsLonS}
+                      onChange={(e) => setDmsLonS(e.target.value)}
+                      placeholder="S"
+                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                    />
+                    <select
+                      value={dmsLonH}
+                      onChange={(e) => setDmsLonH(e.target.value as 'E' | 'W')}
+                      className="px-2 py-1.5 border border-slate-200 rounded bg-white"
+                    >
+                      <option value="E">E</option>
+                      <option value="W">W</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {manualCrs === 'utm' && (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1">
+                      <span className="text-slate-600">WGS84 UTM Zone</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={60}
+                        value={utmZone}
+                        onChange={(e) => setUtmZone(Number(e.target.value) || 36)}
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded font-mono"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-600">Hemisphere</span>
+                      <select
+                        value={utmHemi}
+                        onChange={(e) => setUtmHemi(e.target.value as 'N' | 'S')}
+                        className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white"
+                      >
+                        <option value="N">North (EPSG:326{String(utmZone).padStart(2, '0')})</option>
+                        <option value="S">South (EPSG:327{String(utmZone).padStart(2, '0')})</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-600">Easting (m)</span>
+                      <input
+                        type="number"
+                        step="any"
+                        value={utmEasting}
+                        onChange={(e) => setUtmEasting(e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded font-mono"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-600">Northing (m)</span>
+                      <input
+                        type="number"
+                        step="any"
+                        value={utmNorthing}
+                        onChange={(e) => setUtmNorthing(e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded font-mono"
+                      />
+                    </label>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Uses WGS84 Transverse Mercator. Legacy Arc 1960 datum conversions are declined
+                    unless authoritative grid parameters are verified (CRS01).
+                  </p>
+                </div>
+              )}
+
+              {manualError && <p className="text-red-700 text-[11px]">{manualError}</p>}
+
+              <button
+                type="submit"
+                className="w-full py-2 px-3 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D]"
+              >
+                Append Corner to Active Ring
+              </button>
+            </form>
+          )}
+
+          {mode === 'traverse' && (
+            <div className="p-4 space-y-3 text-xs">
+              <div className="font-semibold text-[#122E26]">
+                Bearing & Distance Traverse (CAP05)
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <label className="space-y-1">
+                  <span className="text-slate-600">Start Lon</span>
+                  <input
+                    type="number"
+                    step="any"
+                    value={travStartLon}
+                    onChange={(e) => setTravStartLon(e.target.value)}
+                    className="w-full px-2 py-1 border border-slate-200 rounded font-mono"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-slate-600">Start Lat</span>
+                  <input
+                    type="number"
+                    step="any"
+                    value={travStartLat}
+                    onChange={(e) => setTravStartLat(e.target.value)}
+                    className="w-full px-2 py-1 border border-slate-200 rounded font-mono"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-slate-600">Declination °</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={declinationDeg}
+                    onChange={(e) => setDeclinationDeg(Number(e.target.value) || 0)}
+                    className="w-full px-2 py-1 border border-slate-200 rounded font-mono"
+                  />
+                </label>
+              </div>
+
+              <div className="space-y-1.5">
+                {travLegs.map((leg, i) => (
+                  <div key={leg.id} className="grid grid-cols-[26px_1fr_1fr_28px] gap-1.5 items-center">
+                    <span className="font-mono text-slate-500">L{i + 1}</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={leg.bearingDeg}
+                      onChange={(e) =>
+                        setTravLegs((ls) =>
+                          ls.map((l) =>
+                            l.id === leg.id ? { ...l, bearingDeg: Number(e.target.value) || 0 } : l
+                          )
+                        )
+                      }
+                      aria-label={`Leg ${i + 1} bearing degrees`}
+                      className="px-2 py-1 border border-slate-200 rounded font-mono"
+                    />
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={leg.distanceM}
+                      onChange={(e) =>
+                        setTravLegs((ls) =>
+                          ls.map((l) =>
+                            l.id === leg.id ? { ...l, distanceM: Number(e.target.value) || 0 } : l
+                          )
+                        )
+                      }
+                      aria-label={`Leg ${i + 1} distance metres`}
+                      className="px-2 py-1 border border-slate-200 rounded font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setTravLegs((ls) => ls.filter((l) => l.id !== leg.id))}
+                      className="p-1 text-slate-400 hover:text-red-700"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTravLegs((ls) => [
+                      ...ls,
+                      { id: `l-${Date.now()}`, bearingDeg: 90, distanceM: 50 },
+                    ])
+                  }
+                  className="text-[#00634F] hover:underline font-medium inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" /> Add Traverse Leg (Azimuth ° / Metres)
+                </button>
+              </div>
+
+              {traverseSolution && (
+                <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Linear Misclosure</span>
+                    <span className="font-mono font-semibold tabular-nums text-[#122E26]">
+                      {traverseSolution.misclosureM.toFixed(3)} m @{' '}
+                      {formatBearing(traverseSolution.misclosureBearingDeg)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Relative Precision</span>
+                    <span className="font-mono tabular-nums text-slate-800">
+                      {traverseSolution.precisionRatio}
+                    </span>
+                  </div>
+                  <label className="flex items-center gap-2 pt-1 text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={useBowditch}
+                      onChange={(e) => setUseBowditch(e.target.checked)}
+                    />
+                    Apply Bowditch (Compass Rule) closure adjustment
+                  </label>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleApplyTraverse}
+                className="w-full py-2 px-3 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D]"
+              >
+                Commit Traverse Corners to Active Ring
+              </button>
+            </div>
+          )}
+
+          {mode === 'gnss' && (
+            <div className="p-4 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#122E26]">
+                  Stationary Occupation Gate (GPS04)
+                </span>
+                <select
+                  value={gnssGateM}
+                  onChange={(e) => {
+                    setGnssGateM(Number(e.target.value) as 3 | 5 | 10);
+                    setGnssSamples([]); // T05: changing threshold clears stale eligibility
+                  }}
+                  className="border border-slate-200 rounded px-2 py-1 bg-white text-[11px]"
+                >
+                  <option value={3}>3 m Tight Gate</option>
+                  <option value={5}>5 m Standard Gate</option>
+                  <option value={10}>10 m Relaxed Gate</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopGnssSession();
+                    setGnssSamples([]);
+                    setGnssSource('simulator');
+                  }}
+                  className={`flex-1 py-1 text-[11px] font-medium rounded ${
+                    gnssSource === 'simulator' ? 'bg-white text-[#122E26] shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  Training Simulator
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopGnssSession();
+                    setGnssSamples([]);
+                    setGnssSource('device');
+                  }}
+                  className={`flex-1 py-1 text-[11px] font-medium rounded ${
+                    gnssSource === 'device' ? 'bg-white text-[#122E26] shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  Live Device GPS
+                </button>
+              </div>
+
+              {gnssSource === 'simulator' && (
+                <label className="flex items-center gap-2 text-[11px] text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={simInjectSpike}
+                    onChange={(e) => setSimInjectSpike(e.target.checked)}
+                  />
+                  Inject periodic 4.5 m multipath outlier spikes (test medoid screening)
+                </label>
+              )}
+
+              {gnssError && (
+                <div className="p-2.5 rounded-md bg-amber-50 border border-amber-200 text-amber-950 text-[11px]">
+                  {gnssError}
+                </div>
+              )}
+
+              {/* Live Quality Metrics Grid */}
+              <div className="grid grid-cols-2 gap-2 p-2.5 rounded-md bg-slate-50 border border-slate-200 text-[11px]">
+                <div>
+                  <span className="text-slate-500">Inliers (≤ 2.5 m)</span>
+                  <div className="font-mono font-semibold tabular-nums text-[#122E26]">
+                    {gnssEval.inlierCount} / {gnssEval.acceptedCount} (
+                    {Math.round(gnssEval.inlierRatio * 100)}%)
+                  </div>
+                </div>
+                <div>
+                  <span className="text-slate-500">Window Coverage</span>
+                  <div className="font-mono font-semibold tabular-nums text-[#122E26]">
+                    {gnssEval.coverageSec.toFixed(1)} s / 5.0 s
+                  </div>
+                </div>
+                <div>
+                  <span className="text-slate-500">Median Rep. Radius</span>
+                  <div className="font-mono tabular-nums text-slate-800">
+                    {gnssEval.medianRadiusM !== null ? `${gnssEval.medianRadiusM.toFixed(2)} m` : '—'}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-slate-500">Radial RMS / Drift</span>
+                  <div className="font-mono tabular-nums text-slate-800">
+                    {gnssEval.radialRmsM !== null
+                      ? `${gnssEval.radialRmsM.toFixed(2)} m / ${(gnssEval.endpointDriftM ?? 0).toFixed(2)} m`
+                      : '—'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {!gnssRunning ? (
+                  <button
+                    type="button"
+                    onClick={startGnssSession}
+                    className="flex-1 py-2 px-3 rounded-md border border-[#00634F] text-[#00634F] font-medium hover:bg-[#E6F4EE]"
+                  >
+                    Start Occupation
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={stopGnssSession}
+                    className="flex-1 py-2 px-3 rounded-md border border-slate-300 text-slate-700 font-medium hover:bg-slate-50"
+                  >
+                    Stop Session
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={gnssEval.state !== 'ready'}
+                  onClick={handleCommitGnssCorner}
+                  className="flex-1 py-2 px-3 rounded-md bg-[#00634F] text-white font-medium hover:bg-[#004D3D] disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Mark Corner #{activeRingPoints.length + 1}
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Screening limits do not guarantee 3 m or 5 m absolute accuracy; a steady cluster may
+                remain systematically biased.
+              </p>
+            </div>
+          )}
+
+          {/* Active Ring Vertex List & Validation Feedback */}
+          <div className="p-4 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[#122E26]">
+                Active Ring Vertices ({activeRingPoints.length})
+              </span>
+              {activeRingPoints.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitDraft((prev) => ({
+                      ...prev,
+                      parts: prev.parts.map((p, pIdx) =>
+                        pIdx === prev.activePart
+                          ? p.map((r, rIdx) => (rIdx === prev.activeRing ? [] : r))
+                          : p
+                      ),
+                    }))
+                  }
+                  className="text-[11px] text-red-700 hover:underline"
+                >
+                  Clear ring
+                </button>
+              )}
+            </div>
+
+            {liveBuild && !liveBuild.analysis.valid && (
+              <div className="p-2.5 rounded-md bg-red-50 border border-red-200 text-red-900 text-[11px] space-y-1">
+                <div className="font-medium flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  Validation issue — cannot save until resolved:
+                </div>
+                {liveBuild.analysis.issues
+                  .filter((i) => i.severity === 'error')
+                  .map((iss, idx) => (
+                    <div key={idx}>{iss.message}</div>
+                  ))}
+              </div>
+            )}
+
+            {liveBuild && liveBuild.analysis.valid && (
+              <div className="p-2 rounded-md bg-[#E6F4EE] border border-[#00634F]/25 text-[#122E26] text-[11px] flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#00634F] shrink-0" />
+                <span>Topology valid · ready to save as canonical WGS84 v1 revision.</span>
+              </div>
+            )}
+
+            {activeRingPoints.length === 0 ? (
+              <p className="text-[11px] text-slate-500 py-3">
+                No corners recorded yet. Click on the plan canvas, enter WGS84/UTM coordinates, run
+                a traverse, or start a stationary GNSS occupation.
+              </p>
+            ) : (
+              <div className="max-h-56 overflow-y-auto border border-slate-200 rounded-md divide-y divide-slate-100">
+                {activeRingPoints.map((pt, idx) => {
+                  const utm = wgs84ToUtm(pt[0], pt[1]);
+                  const isEditingRow = editingVertexIdx === idx;
+                  return (
+                    <div
+                      key={`${idx}-${pt[0]}-${pt[1]}`}
+                      className="px-2.5 py-1.5 text-[11px] hover:bg-slate-50"
+                    >
+                      {isEditingRow ? (
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-slate-500">#{idx + 1}</span>
+                          <input
+                            type="number"
+                            step="any"
+                            value={editLon}
+                            onChange={(e) => setEditLon(e.target.value)}
+                            aria-label={`Corner ${idx + 1} longitude`}
+                            className="w-24 px-1.5 py-0.5 border border-slate-300 rounded font-mono"
+                          />
+                          <input
+                            type="number"
+                            step="any"
+                            value={editLat}
+                            onChange={(e) => setEditLat(e.target.value)}
+                            aria-label={`Corner ${idx + 1} latitude`}
+                            className="w-24 px-1.5 py-0.5 border border-slate-300 rounded font-mono"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveInlineVertexEdit(idx)}
+                            aria-label="Apply coordinate edit"
+                            className="p-1 text-[#00634F] hover:bg-[#E6F4EE] rounded"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingVertexIdx(null)}
+                            aria-label="Cancel coordinate edit"
+                            className="p-1 text-slate-400 hover:text-slate-700 rounded"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="font-mono tabular-nums text-slate-800 truncate">
+                            <span className="text-slate-500 mr-1.5">#{idx + 1}</span>
+                            {pt[0].toFixed(6)}, {pt[1].toFixed(6)}
+                            <span className="text-slate-400 ml-1.5">
+                              ({utm.zone}
+                              {utm.hemisphere})
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => handleReorderCorner(idx, -1)}
+                              aria-label={`Move corner ${idx + 1} up`}
+                              className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === activeRingPoints.length - 1}
+                              onClick={() => handleReorderCorner(idx, 1)}
+                              aria-label={`Move corner ${idx + 1} down`}
+                              className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingVertexIdx(idx);
+                                setEditLon(String(pt[0]));
+                                setEditLat(String(pt[1]));
+                              }}
+                              aria-label={`Edit corner ${idx + 1} coordinates`}
+                              className="p-1 text-slate-400 hover:text-[#00634F]"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeCorner(idx)}
+                              aria-label={`Remove corner ${idx + 1}`}
+                              className="p-1 text-slate-400 hover:text-red-700"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
