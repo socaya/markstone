@@ -1133,7 +1133,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                 <ChevronDown className="w-3.5 h-3.5" />
               </button>
               {moreOpen && (
-                <div className="absolute left-0 top-full mt-1 z-30 bg-ms-surface shadow-[0_8px_24px_rgba(20,28,39,0.14)] min-w-[170px] py-1">
+                <div className="absolute left-0 top-full mt-1 z-30 bg-ms-surface shadow-md border border-ms-border min-w-[170px] py-1">
                   {permittedOverflowTabs.map((t) => (
                     <button
                       key={t}
