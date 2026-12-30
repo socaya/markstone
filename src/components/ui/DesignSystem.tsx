@@ -1,4 +1,105 @@
-import React from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { Info } from 'lucide-react';
+
+/**
+ * Accessible contextual information hint (`ⓘ`) — V3.0 Priority 3 / G15.
+ * - Reserved 18px slot prevents layout shift.
+ * - Accessible via click, tap, Enter, or Space (never hover-only).
+ * - Opens at most one viewport-safe popover at a time across the app.
+ * - Escape or outside click dismisses and restores focus to the trigger.
+ */
+const INFO_HINT_OPEN_EVENT = 'markstone:info-hint-open';
+
+export const InfoHint: React.FC<{
+  label: string;
+  content: React.ReactNode;
+  align?: 'left' | 'right';
+  revealOnActive?: boolean;
+  className?: string;
+}> = ({ label, content, align = 'left', revealOnActive = false, className = '' }) => {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLSpanElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const onOtherOpen = (ev: Event) => {
+      const detail = (ev as CustomEvent<string>).detail;
+      if (detail !== id) setOpen(false);
+    };
+    window.addEventListener(INFO_HINT_OPEN_EVENT, onOtherOpen);
+    return () => window.removeEventListener(INFO_HINT_OPEN_EVENT, onOtherOpen);
+  }, [id]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocPointerDown = (ev: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(ev.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', onDocPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  const toggle = (ev: React.MouseEvent | React.KeyboardEvent) => {
+    ev.stopPropagation();
+    setOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        window.dispatchEvent(new CustomEvent(INFO_HINT_OPEN_EVENT, { detail: id }));
+      }
+      return next;
+    });
+  };
+
+  return (
+    <span
+      ref={containerRef}
+      className={`relative inline-flex items-center justify-center w-5 h-5 align-middle shrink-0 ${className}`}
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={`More information: ${label}`}
+        aria-expanded={open}
+        aria-controls={open ? `hint-pop-${id}` : undefined}
+        onClick={toggle}
+        className={`inline-flex items-center justify-center w-4 h-4 text-ms-muted hover:text-ms-ink focus:text-ms-ink focus:outline-none focus:ring-1 focus:ring-ms-brand transition-opacity cursor-pointer ${
+          revealOnActive && !open
+            ? 'opacity-40 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100'
+            : 'opacity-85 hover:opacity-100'
+        }`}
+      >
+        <Info className="w-3.5 h-3.5" aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          id={`hint-pop-${id}`}
+          role="dialog"
+          aria-label={label}
+          className={`absolute top-full mt-1.5 z-50 w-64 max-w-[calc(100vw-2rem)] bg-ms-surface text-ms-ink text-[11.5px] leading-snug p-2.5 shadow-md ring-1 ring-ms-border ${
+            align === 'right' ? 'right-0' : 'left-0'
+          }`}
+        >
+          <div className="font-semibold text-ms-ink mb-0.5">{label}</div>
+          <div className="text-ms-secondary font-normal">{content}</div>
+        </div>
+      )}
+    </span>
+  );
+};
 
 /**
  * Geometric Markstone survey monument emblem.
@@ -174,35 +275,56 @@ export const StatusIndicator: React.FC<{
 interface PageHeaderProps {
   title: string;
   description?: string;
+  hint?: string;
   actions?: React.ReactNode;
 }
 
-export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, actions }) => (
-  <div className="flex flex-wrap items-center justify-between gap-3 bg-ms-surface px-3.5 py-2.5">
-    <div className="min-w-0">
-      <h1 className="font-display text-[19px] leading-snug font-bold tracking-[-0.005em] text-ms-ink">
-        {title}
-      </h1>
-      {description && (
-        <p className="text-[12px] leading-snug text-ms-secondary truncate max-w-3xl mt-0.5">
-          {description}
-        </p>
-      )}
+export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, hint, actions }) => {
+  // V3.0 Priority 3: Automatically collapse verbose page descriptions (>72 chars) into compact InfoHint (ⓘ)
+  const effectiveHint = hint ?? (description && description.length > 72 ? description : undefined);
+  const inlineSub = !effectiveHint ? description : undefined;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 bg-ms-surface px-3.5 py-2.5">
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5">
+          <h1 className="font-display text-[19px] leading-snug font-bold tracking-[-0.005em] text-ms-ink truncate">
+            {title}
+          </h1>
+          {effectiveHint && <InfoHint label={title} content={effectiveHint} />}
+        </div>
+        {inlineSub && (
+          <p className="text-[12px] leading-snug text-ms-secondary truncate max-w-3xl mt-0.5">
+            {inlineSub}
+          </p>
+        )}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-1.5 shrink-0">{actions}</div>}
     </div>
-    {actions && <div className="flex flex-wrap items-center gap-1.5 shrink-0">{actions}</div>}
-  </div>
-);
+  );
+};
 
 export const SectionCard: React.FC<{
   title?: string;
   subtitle?: string;
   description?: string;
+  hint?: string;
   actions?: React.ReactNode;
   noPadding?: boolean;
   children: React.ReactNode;
   className?: string;
-}> = ({ title, subtitle, description, actions, noPadding = false, children, className = '' }) => {
-  const sub = subtitle ?? description;
+}> = ({
+  title,
+  subtitle,
+  description,
+  hint,
+  actions,
+  noPadding = false,
+  children,
+  className = '',
+}) => {
+  const rawSub = subtitle ?? description;
+  const effectiveHint = hint ?? (rawSub && rawSub.length > 72 ? rawSub : undefined);
+  const inlineSub = !effectiveHint ? rawSub : undefined;
   return (
     <section
       className={`bg-ms-surface ${noPadding ? '' : 'p-3.5 space-y-2.5'} ${className}`}
@@ -215,11 +337,14 @@ export const SectionCard: React.FC<{
         >
           <div className="min-w-0">
             {title && (
-              <h2 className="font-display text-[13.5px] font-semibold text-ms-ink leading-tight">
-                {title}
-              </h2>
+              <div className="flex items-center gap-1">
+                <h2 className="font-display text-[13.5px] font-semibold text-ms-ink leading-tight truncate">
+                  {title}
+                </h2>
+                {effectiveHint && <InfoHint label={title} content={effectiveHint} />}
+              </div>
             )}
-            {sub && <p className="text-[11.5px] text-ms-secondary mt-0.5">{sub}</p>}
+            {inlineSub && <p className="text-[11.5px] text-ms-secondary mt-0.5">{inlineSub}</p>}
           </div>
           {actions && <div className="flex items-center gap-1.5 shrink-0">{actions}</div>}
         </div>

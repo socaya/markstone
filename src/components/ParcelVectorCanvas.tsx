@@ -33,6 +33,11 @@ import {
 } from '../engine/advancedSurvey';
 import { detectPortfolioOverlaps, wgs84ToArc1960Utm } from '../engine/geodesyTools';
 import {
+  formatAccuracyLabel,
+  sharedGeolocationController,
+  type LiveLocationFix,
+} from '../engine/locationService';
+import {
   buildRevisionFromParts,
   computeGeodesicLeg,
   computeRingGeodesic,
@@ -137,14 +142,12 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
   const [selectedBeacon, setSelectedBeacon] = useState<SurveyPointRecord | null>(null);
 
   const [gpsActive, setGpsActive] = useState(false);
-  const [liveGps, setLiveGps] = useState<{
-    lat: number;
-    lng: number;
-    accuracyM: number;
-    simulated?: boolean;
-  } | null>(null);
+  const [liveGps, setLiveGps] = useState<LiveLocationFix | null>(
+    () => sharedGeolocationController.latestFix
+  );
   const [gpsError, setGpsError] = useState<string | null>(null);
-  const watchIdRef = useRef<number | null>(null);
+  const watchUnsubRef = useRef<(() => void) | null>(null);
+  const watchSubIdRef = useRef(`cad-canvas-${Math.random().toString(36).slice(2, 9)}`);
 
   const [showRtkDrawer, setShowRtkDrawer] = useState(false);
   const [nmeaInput, setNmeaInput] = useState(SAMPLE_RTK_NMEA);
@@ -229,8 +232,9 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
 
   useEffect(() => {
     return () => {
-      if (watchIdRef.current !== null && 'geolocation' in navigator) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
+      if (watchUnsubRef.current) {
+        watchUnsubRef.current();
+        watchUnsubRef.current = null;
       }
     };
   }, []);
@@ -341,51 +345,40 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
     dragStartRef.current = null;
   };
 
+  const startLiveGpsWatch = () => {
+    if (watchUnsubRef.current) {
+      watchUnsubRef.current();
+      watchUnsubRef.current = null;
+    }
+    setGpsError(null);
+    setGpsActive(true);
+    watchUnsubRef.current = sharedGeolocationController.subscribeWatch({
+      id: watchSubIdRef.current,
+      onFix: (fix) => {
+        setGpsError(null);
+        setLiveGps(fix);
+      },
+      onError: (failure) => {
+        setGpsError(`${failure.title}: ${failure.detail}`);
+        if (failure.kind === 'permission_denied' || failure.kind === 'embedded_blocked') {
+          setGpsActive(false);
+        }
+      },
+    });
+  };
+
   const toggleLiveGps = () => {
     if (gpsActive || liveGps) {
-      if (watchIdRef.current !== null && 'geolocation' in navigator) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
-        watchIdRef.current = null;
+      if (watchUnsubRef.current) {
+        watchUnsubRef.current();
+        watchUnsubRef.current = null;
       }
       setGpsActive(false);
       setLiveGps(null);
       setGpsError(null);
       return;
     }
-    if (!('geolocation' in navigator)) {
-      setGpsError('Browser Geolocation API is unavailable here. You can test with a simulated field fix.');
-      return;
-    }
-    setGpsError(null);
-    setGpsActive(true);
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      (pos) => {
-        setLiveGps({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracyM: pos.coords.accuracy,
-        });
-      },
-      (err) => {
-        setGpsError(err.message || 'Location permission denied by browser.');
-        setGpsActive(false);
-      },
-      { enableHighAccuracy: true, maximumAge: 1000, timeout: 8000 }
-    );
-  };
-
-  const handleSimulateFieldGps = () => {
-    const center = selectedAnalysis?.centroid ?? [32.5835, 0.3457];
-    setGpsError(null);
-    setGpsActive(true);
-    const fix = {
-      lat: Number((center[1] + 0.00008).toFixed(6)),
-      lng: Number((center[0] + 0.00006).toFixed(6)),
-      accuracyM: 2.4,
-      simulated: true,
-    };
-    setLiveGps(fix);
-    centerOnGeo(fix.lng, fix.lat);
+    startLiveGpsWatch();
   };
 
   const handleParseNmea = () => {
@@ -947,7 +940,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
         </div>
       </div>
 
-      {/* Live GPS Status / Error Strip (Always visible whenever GPS is active or reports an issue) */}
+      {/* Live GPS Status / Error Strip */}
       {(gpsError || liveGps || gpsActive) && (
         <div className="px-3 py-1.5 bg-ms-info-subtle text-ms-ink text-[11.5px] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -956,21 +949,21 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               <span className="text-ms-error">{gpsError}</span>
             ) : liveGps ? (
               <span className="tabular-nums">
-                <strong>{liveGps.simulated ? 'Simulated Field GPS' : 'Live GPS'}:</strong>{' '}
-                {liveGps.lat.toFixed(6)}°N, {liveGps.lng.toFixed(6)}°E (±{liveGps.accuracyM.toFixed(1)} m)
+                <strong>Live Location:</strong>{' '}
+                {liveGps.lat.toFixed(6)}°N, {liveGps.lng.toFixed(6)}°E ({formatAccuracyLabel(liveGps)})
               </span>
             ) : (
-              <span className="text-ms-secondary">Acquiring browser GNSS position…</span>
+              <span className="text-ms-secondary">Acquiring device position…</span>
             )}
           </div>
           <div className="flex items-center gap-1.5">
             {gpsError && (
               <button
                 type="button"
-                onClick={handleSimulateFieldGps}
+                onClick={startLiveGpsWatch}
                 className="px-2 py-0.5 bg-ms-brand text-white text-[11px] font-medium"
               >
-                Use Simulated Field Fix
+                Retry
               </button>
             )}
             {liveGps && (
@@ -986,7 +979,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               type="button"
               onClick={toggleLiveGps}
               className="p-0.5 text-ms-secondary hover:text-ms-ink"
-              title="Stop GPS"
+              title="Stop location"
             >
               <X className="w-3.5 h-3.5" />
             </button>

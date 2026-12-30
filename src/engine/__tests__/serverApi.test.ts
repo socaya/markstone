@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createMarkstoneApp, validateWebhookUrl } from '../../../server';
 import { SYNTHETIC_PARCELS } from '../../data/fixtures';
+import { buildRevisionFromParts } from '../surveyEngine';
 
 describe('Markstone REST API, Scope Enforcement, Webhooks & DXF Server Routes', () => {
   let baseUrl = '';
@@ -200,5 +201,86 @@ describe('Markstone REST API, Scope Enforcement, Webhooks & DXF Server Routes', 
     });
     expect(crossWs.status).toBe(404);
   });
+
+  it('persists locked vertex metadata and rejects locked-vertex tampering with 409 VERTEX_LOCK_VIOLATION (G09)', async () => {
+    const parcelId = `00000000-0000-4000-8000-${String(Date.now()).slice(-12).padStart(12, '0')}`;
+    const openBase: [number, number][] = [
+      [32.58, 0.34],
+      [32.581, 0.34],
+      [32.581, 0.341],
+      [32.58, 0.341],
+    ];
+    const baseBuilt = buildRevisionFromParts({
+      parcelId,
+      alias: 'Lock Test Plot',
+      parts: [[openBase]],
+      methods: ['map'],
+    });
+    const canonicalRing = baseBuilt.revision.geometry.coordinates[0] as [number, number][];
+    const lockedMeta = canonicalRing.slice(0, -1).map((pt, idx) => ({
+      vertexId: `v-0-0-${idx}`,
+      partIndex: 0,
+      ringIndex: 0,
+      vertexIndex: idx,
+      locked: idx === 0,
+      lon: pt[0],
+      lat: pt[1],
+    }));
+
+    const mkHeaders = (idem: string, meta?: typeof lockedMeta) => ({
+      Authorization: `Bearer ${sessionToken}`,
+      'Content-Type': 'application/json',
+      'X-Workspace-Id': 'ws-meridian',
+      'Idempotency-Key': idem,
+      ...(meta ? { 'X-Markstone-Vertex-Meta': JSON.stringify(meta) } : {}),
+    });
+
+    // 1. Create initial revision with vertex 0 locked
+    const initRes = await fetch(`${baseUrl}/api/v1/parcels/${parcelId}/revisions`, {
+      method: 'POST',
+      headers: mkHeaders(`idem-lock-init-${parcelId}`, lockedMeta),
+      body: JSON.stringify(baseBuilt.revision),
+    });
+    expect(initRes.status).toBe(201);
+
+    // 2. Attempt to move locked vertex 0 -> 409 VERTEX_LOCK_VIOLATION
+    const tamperedOpen = canonicalRing.slice(0, -1).map((pt, idx) =>
+      idx === 0 ? ([pt[0] + 0.0004, pt[1] + 0.0004] as [number, number]) : pt
+    );
+    const badBuilt = buildRevisionFromParts({
+      parcelId,
+      baseRevisionId: baseBuilt.revision.revisionId,
+      alias: 'Lock Test Plot',
+      parts: [[tamperedOpen]],
+      methods: ['map'],
+    });
+    const badRes = await fetch(`${baseUrl}/api/v1/parcels/${parcelId}/revisions`, {
+      method: 'POST',
+      headers: mkHeaders(`idem-lock-bad-${parcelId}`, lockedMeta),
+      body: JSON.stringify(badBuilt.revision),
+    });
+    expect(badRes.status).toBe(409);
+    const badJson = (await badRes.json()) as { code: string };
+    expect(badJson.code).toBe('VERTEX_LOCK_VIOLATION');
+
+    // 3. Move only unlocked vertex 2 while keeping locked vertex 0 exact -> 201 Created
+    const validOpen = canonicalRing.slice(0, -1).map((pt, idx) =>
+      idx === 2 ? ([pt[0] + 0.0005, pt[1] + 0.0005] as [number, number]) : pt
+    );
+    const okBuilt = buildRevisionFromParts({
+      parcelId,
+      baseRevisionId: baseBuilt.revision.revisionId,
+      alias: 'Lock Test Plot',
+      parts: [[validOpen]],
+      methods: ['map'],
+    });
+    const okRes = await fetch(`${baseUrl}/api/v1/parcels/${parcelId}/revisions`, {
+      method: 'POST',
+      headers: mkHeaders(`idem-lock-ok-${parcelId}`, lockedMeta),
+      body: JSON.stringify(okBuilt.revision),
+    });
+    expect(okRes.status).toBe(201);
+  });
 });
+
 

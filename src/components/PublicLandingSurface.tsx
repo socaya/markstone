@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -12,8 +12,16 @@ import {
   Smartphone,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import {
+  AUTHORITATIVE_PACKAGES,
+  computePriceSummary,
+  getActivePriceVersion,
+  loadAuthoritativePriceVersions,
+  type PriceVersionRecord,
+  type SupportedCurrency,
+} from '../engine/commercialCatalogue';
 import { signInWithGoogle } from '../lib/firebase';
-import { Badge, Button } from './ui/DesignSystem';
+import { Badge, Button, InfoHint } from './ui/DesignSystem';
 
 interface Props {
   user: User | null;
@@ -21,63 +29,27 @@ interface Props {
   onOpenPortal: () => void;
 }
 
-const PRICING_TIERS = [
-  {
-    name: 'Personal',
-    price: '$0',
-    period: 'Offline-first forever',
-    desc: 'Independent landowners and solo field scouts capturing indicative boundaries without mandatory login.',
-    features: [
-      'WGS84 ellipsoidal area & perimeter engine',
-      'Offline local capture + IndexedDB photo vault',
-      'Points & Beacons registry + KML/GeoJSON export',
-      'Property titles & proof-of-ownership dossier',
-    ],
-  },
-  {
-    name: 'Professional',
-    price: '$49',
-    period: '/ month · up to 5 seats',
-    desc: 'Licensed surveyors producing scale deed plans, subdivisions, and Arc 1960 / UTM CAD deliverables.',
-    features: [
-      'Universal road-access subdivision planner',
-      'COGO Hub: inverse, resection, Arc 1960 CRS & area split',
-      'ESRI Shapefile (.shp) + AutoCAD DXF export',
-      'QA approval workflows & signed certificates',
-    ],
-    featured: true,
-  },
-  {
-    name: 'Business',
-    price: '$149',
-    period: '/ month · up to 12 seats',
-    desc: 'Survey practices managing multi-crew jobs, client portals, invoicing, and GIS webhooks.',
-    features: [
-      'Client directory, project tasks & revision sharing',
-      'Job cards, rate cards, partial payment receipts',
-      'Scoped Bearer API keys & HMAC webhook subscriptions',
-      'PostgreSQL cloud sync with conflict resolution',
-    ],
-  },
-  {
-    name: 'Enterprise',
-    price: '$399',
-    period: '/ month · 50+ seats',
-    desc: 'Multi-workspace cadastral authorities, estate developers, and infrastructure corridors.',
-    features: [
-      'Multi-tenant workspace isolation & Operator Console',
-      'Batch subdivision deed-plan booklets & custom seals',
-      'Custom WMS/XYZ map layers & offline tile packs',
-      'Dedicated PostgreSQL + PostGIS audit SLA',
-    ],
-  },
-];
-
 export const PublicLandingSurface: React.FC<Props> = ({
   user,
   onEnterWorkspace,
   onOpenPortal,
 }) => {
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
+  const [currency, setCurrency] = useState<SupportedCurrency>('USD');
+  const [priceVersions, setPriceVersions] = useState<PriceVersionRecord[]>(() =>
+    loadAuthoritativePriceVersions()
+  );
+
+  useEffect(() => {
+    fetch('/api/v1/catalogue')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { priceVersions?: PriceVersionRecord[] } | null) => {
+        if (data?.priceVersions && data.priceVersions.length > 0) {
+          setPriceVersions(data.priceVersions);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const handleSignInAndEnter = async () => {
     try {
       await signInWithGoogle();
@@ -215,65 +187,121 @@ export const PublicLandingSurface: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Pricing */}
+        {/* Pricing — Single Authoritative Versioned Commercial Catalogue */}
         <div className="space-y-3">
-          <div className="flex items-end justify-between">
-            <div>
-              <h2 className="text-lg font-bold text-ms-ink">Transparent Practice Pricing</h2>
-              <p className="text-[12px] text-ms-secondary">
-                Start offline with zero login. Upgrade anytime for multi-seat PostgreSQL workspaces and GIS API automation.
-              </p>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold text-ms-ink">Plans &amp; Packages</h2>
+              <InfoHint
+                label="Commercial schedule notice"
+                content="Displayed figures come from the shared versioned catalogue. Commercial rates remain staged pending operator publication and live billing provider activation."
+              />
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <div className="inline-flex bg-ms-surface border border-ms-border p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle('monthly')}
+                  className={`px-2.5 py-1 ${billingCycle === 'monthly' ? 'bg-ms-brand text-white font-semibold' : 'text-ms-secondary'}`}
+                >
+                  Monthly
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle('annual')}
+                  className={`px-2.5 py-1 ${billingCycle === 'annual' ? 'bg-ms-brand text-white font-semibold' : 'text-ms-secondary'}`}
+                >
+                  Annual (Save)
+                </button>
+              </div>
+              <select
+                aria-label="Pricing currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value as SupportedCurrency)}
+                className="h-7 px-2 text-xs text-ms-ink"
+              >
+                <option value="USD">USD ($)</option>
+                <option value="UGX">UGX (0 dec)</option>
+              </select>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {PRICING_TIERS.map((tier) => (
-              <div
-                key={tier.name}
-                className={`p-4 flex flex-col justify-between space-y-4 ${
-                  tier.featured ? 'bg-ms-rail-bg text-ms-rail-text' : 'bg-ms-surface text-ms-ink'
-                }`}
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-display font-bold text-[15px]">{tier.name}</span>
-                    {tier.featured && <Badge tone="brand">Popular</Badge>}
-                  </div>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-2xl font-bold font-mono">{tier.price}</span>
-                    <span
-                      className={`text-[11px] ${
-                        tier.featured ? 'text-ms-rail-muted' : 'text-ms-muted'
+            {AUTHORITATIVE_PACKAGES.map((pkg) => {
+              const pv =
+                getActivePriceVersion(priceVersions, pkg.code, currency) ??
+                getActivePriceVersion(priceVersions, pkg.code, 'USD');
+              const summary = pv ? computePriceSummary(pv) : null;
+              const featured = pkg.code === 'practice';
+              const displayPrice = !summary
+                ? '$0'
+                : billingCycle === 'monthly'
+                  ? summary.monthlyFormatted
+                  : summary.annualMonthlyEquivalentFormatted;
+              const periodLine =
+                pkg.code === 'personal'
+                  ? 'Offline-first forever'
+                  : billingCycle === 'monthly'
+                    ? `/ month · up to ${pkg.seatLimit} seat${pkg.seatLimit > 1 ? 's' : ''}`
+                    : `/ mo equiv · billed ${summary?.annualTotalFormatted}/yr (saves ${summary?.annualSavingsFormatted})`;
+
+              return (
+                <div
+                  key={pkg.code}
+                  className={`p-4 flex flex-col justify-between space-y-4 ${
+                    featured ? 'bg-ms-rail-bg text-ms-rail-text' : 'bg-ms-surface text-ms-ink'
+                  }`}
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-display font-bold text-[15px]">{pkg.name}</span>
+                      {featured && <Badge tone="brand">Popular</Badge>}
+                    </div>
+                    <div className="space-y-0.5">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-2xl font-bold font-mono">{displayPrice}</span>
+                        <span
+                          className={`text-[11px] ${
+                            featured ? 'text-ms-rail-muted' : 'text-ms-muted'
+                          }`}
+                        >
+                          {billingCycle === 'monthly' || pkg.code === 'personal' ? '' : '/mo'}
+                        </span>
+                      </div>
+                      <div
+                        className={`text-[11px] ${
+                          featured ? 'text-ms-rail-muted' : 'text-ms-muted'
+                        }`}
+                      >
+                        {periodLine}
+                      </div>
+                    </div>
+                    <p
+                      className={`text-[11.5px] leading-snug ${
+                        featured ? 'text-ms-rail-muted' : 'text-ms-secondary'
                       }`}
                     >
-                      {tier.period}
-                    </span>
+                      {pkg.tagline}
+                    </p>
+                    <ul className="space-y-1.5 pt-2 text-[11.5px]">
+                      {pkg.highlights.map((f) => (
+                        <li key={f} className="flex items-start gap-1.5">
+                          <Check className="w-3.5 h-3.5 text-ms-success shrink-0 mt-0.5" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <p
-                    className={`text-[11.5px] leading-snug ${
-                      tier.featured ? 'text-ms-rail-muted' : 'text-ms-secondary'
-                    }`}
+                  <Button
+                    variant={featured ? 'primary' : 'secondary'}
+                    size="sm"
+                    className="w-full"
+                    onClick={onEnterWorkspace}
                   >
-                    {tier.desc}
-                  </p>
-                  <ul className="space-y-1.5 pt-2 text-[11.5px]">
-                    {tier.features.map((f) => (
-                      <li key={f} className="flex items-start gap-1.5">
-                        <Check className="w-3.5 h-3.5 text-ms-success shrink-0 mt-0.5" />
-                        <span>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
+                    Start with {pkg.name}
+                  </Button>
                 </div>
-                <Button
-                  variant={tier.featured ? 'primary' : 'secondary'}
-                  size="sm"
-                  className="w-full"
-                  onClick={onEnterWorkspace}
-                >
-                  Start with {tier.name}
-                </Button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>

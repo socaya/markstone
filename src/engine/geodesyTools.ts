@@ -1,6 +1,11 @@
 // Markstone Geodesy, COGO, Arc 1960 CRS, Topology Overlap Detector,
 // Target-Area Splitter, Area Discrepancy Parser, and AutoCAD DXF Exporter.
 
+import polygonClipping, {
+  type MultiPolygon as ClipMultiPolygon,
+  type Pair as ClipPair,
+  type Ring as ClipRing,
+} from 'polygon-clipping';
 import {
   utmToWgs84,
   wgs84ToUtm,
@@ -12,7 +17,6 @@ import {
   computeGeodesicLeg,
   computeRingGeodesic,
   normalizeGeometryToParts,
-  pointInRing,
 } from './surveyEngine';
 import type { LocalParcelRecord, ParcelRevision, Position } from '../types/parcel';
 
@@ -436,146 +440,615 @@ export function splitParcelByTargetArea(
 }
 
 // ============================================================================
-// 4. Cross-Parcel Topology Overlap & Encroachment Detector
+// 4. Exact Cross-Parcel Polygon Overlap & Coverage Engine (V3.0 G01–G06, G14, G17, G18)
+// Uses exact Martinez-Rueda polygon boolean clipping (shells + holes + MultiPolygon)
 // ============================================================================
+export type ExactOverlapClassification =
+  | 'partial_overlap'
+  | 'containment'
+  | 'duplicate_footprint';
+
+export type BoundaryTouchClassification = 'shared_edge' | 'shared_point';
+
 export interface ParcelOverlapFinding {
+  id: string;
   parcelAId: string;
   parcelAAlias: string;
   parcelBId: string;
   parcelBAlias: string;
+  /** Legacy compatibility tag */
   kind: 'edge-crossing' | 'containment';
+  /** Exact V3.0 geometric classification */
+  classification: ExactOverlapClassification;
+  containedParcelId?: string | null;
+  sharedAreaM2: number;
+  pctOfA: number;
+  pctOfB: number;
+  /** Exact clipped intersection MultiPolygon parts for restrained map highlight */
+  intersectionParts: Position[][][];
   detail: string;
 }
 
-function getExteriorRings(record: LocalParcelRecord): Position[][] {
-  const parts = normalizeGeometryToParts(record.revision.geometry);
-  return parts
-    .map((poly) => poly[0])
-    .filter((ring): ring is Position[] => Array.isArray(ring) && ring.length >= 4);
+export interface ParcelBoundaryTouchInfo {
+  parcelAId: string;
+  parcelBId: string;
+  classification: BoundaryTouchClassification;
+  sharedAreaM2: 0;
 }
 
-function ringBounds(ring: Position[]) {
-  let minLon = Infinity;
-  let maxLon = -Infinity;
-  let minLat = Infinity;
-  let maxLat = -Infinity;
-  for (const [lon, lat] of ring) {
-    if (lon < minLon) minLon = lon;
-    if (lon > maxLon) maxLon = lon;
-    if (lat < minLat) minLat = lat;
-    if (lat > maxLat) maxLat = lat;
+export interface InvalidOverlapParcelInfo {
+  parcelId: string;
+  alias: string;
+  reason: string;
+}
+
+export interface PortfolioOverlapAnalysis {
+  coordinateSpace: 'wgs84' | 'planar-meters';
+  distinctParcelCount: number;
+  checkedParcelCount: number;
+  excludedCount: number;
+  invalidParcels: InvalidOverlapParcelInfo[];
+  checkComplete: boolean;
+  findings: ParcelOverlapFinding[];
+  touches: ParcelBoundaryTouchInfo[];
+  /** Sum of individual valid parcel net areas (outer minus holes) */
+  summedNetAreaM2: number;
+  /** Exact area of the union of all valid parcels */
+  uniqueCoveredAreaM2: number;
+  /** Exact area covered by >= 2 distinct parcels (union of pairwise intersections) */
+  multiplyCoveredAreaM2: number;
+  /** Exact area covered by >= 3 distinct parcels */
+  tripleCoveredAreaM2: number;
+  /** Summed area minus unique union area */
+  excessOvercountedAreaM2: number;
+  /** Deterministic geometry+finding signature to invalidate stale dismissals (G14) */
+  findingSignature: string;
+}
+
+export interface OverlapAnalysisOptions {
+  coordinateSpace?: 'wgs84' | 'planar-meters';
+  workspaceId?: string;
+  includeArchived?: boolean;
+  /** Exclude parent/child subdivision lineage pairs from conflict alerts */
+  ignoreParentChildLineage?: boolean;
+  /** Replace an existing parcel with an active draft revision without self-collision */
+  draftReplacement?: {
+    replacesParcelId?: string;
+    record: LocalParcelRecord;
+  };
+  /** Skip expensive exact union computation only if caller explicitly opts out */
+  computeCoverageTotals?: boolean;
+}
+
+const OVERLAP_AREA_EPSILON_M2 = 1e-4; // 1 cm² noise floor for floating-point edge touching
+const CONTAINMENT_RATIO_THRESHOLD = 0.999;
+
+function planarRingAbsArea(ring: readonly Position[]): number {
+  if (ring.length < 4) return 0;
+  let sum = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    const [x1, y1] = ring[i];
+    const [x2, y2] = ring[i + 1];
+    sum += x1 * y2 - x2 * y1;
   }
-  return { minLon, maxLon, minLat, maxLat };
+  return Math.abs(sum) * 0.5;
 }
 
-function ringCentroid(ring: Position[]): Position {
-  const open = ring.slice(0, -1);
-  if (open.length === 0) return [0, 0];
-  let sumLon = 0;
-  let sumLat = 0;
-  for (const [lon, lat] of open) {
-    sumLon += lon;
-    sumLat += lat;
+function ringAbsAreaM2(
+  ring: readonly Position[],
+  coordinateSpace: 'wgs84' | 'planar-meters'
+): number {
+  if (ring.length < 4) return 0;
+  if (coordinateSpace === 'planar-meters') {
+    return planarRingAbsArea(ring);
   }
-  return [sumLon / open.length, sumLat / open.length];
+  return computeRingGeodesic(ring as Position[]).absAreaM2;
 }
 
-export function detectPortfolioOverlaps(
-  parcels: LocalParcelRecord[]
-): ParcelOverlapFinding[] {
+export function multiPolygonNetAreaM2(
+  parts: readonly Position[][][],
+  coordinateSpace: 'wgs84' | 'planar-meters' = 'wgs84'
+): number {
+  let total = 0;
+  for (const poly of parts) {
+    if (!poly || poly.length === 0) continue;
+    const outer = ringAbsAreaM2(poly[0], coordinateSpace);
+    let holes = 0;
+    for (let h = 1; h < poly.length; h++) {
+      holes += ringAbsAreaM2(poly[h], coordinateSpace);
+    }
+    total += Math.max(0, outer - holes);
+  }
+  return total;
+}
+
+function clipGeomAreaM2(
+  mp: ClipMultiPolygon,
+  coordinateSpace: 'wgs84' | 'planar-meters'
+): number {
+  let total = 0;
+  for (const poly of mp) {
+    if (!poly || poly.length === 0) continue;
+    const outer = ringAbsAreaM2(poly[0] as unknown as Position[], coordinateSpace);
+    let holes = 0;
+    for (let h = 1; h < poly.length; h++) {
+      holes += ringAbsAreaM2(poly[h] as unknown as Position[], coordinateSpace);
+    }
+    total += Math.max(0, outer - holes);
+  }
+  return total;
+}
+
+function toClosedClipRing(ring: Position[]): ClipRing | null {
+  if (!Array.isArray(ring) || ring.length < 3) return null;
+  const pts: ClipPair[] = [];
+  for (const p of ring) {
+    if (!Array.isArray(p) || p.length < 2) return null;
+    const x = Number(p[0]);
+    const y = Number(p[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const prev = pts[pts.length - 1];
+    if (!prev || Math.abs(prev[0] - x) > 1e-12 || Math.abs(prev[1] - y) > 1e-12) {
+      pts.push([x, y]);
+    }
+  }
+  if (pts.length < 3) return null;
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  if (Math.abs(first[0] - last[0]) > 1e-12 || Math.abs(first[1] - last[1]) > 1e-12) {
+    pts.push([first[0], first[1]]);
+  }
+  if (pts.length < 4) return null;
+  return pts;
+}
+
+function ringSelfIntersects(ring: ClipRing): boolean {
+  const n = ring.length - 1;
+  if (n < 4) return false;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (
+        segmentsProperlyIntersect(
+          ring[i] as Position,
+          ring[i + 1] as Position,
+          ring[j] as Position,
+          ring[j + 1] as Position
+        )
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function toClipMultiPolygon(
+  parts: Position[][][],
+  coordinateSpace: 'wgs84' | 'planar-meters'
+): { ok: true; geom: ClipMultiPolygon; areaM2: number; bounds: { minX: number; maxX: number; minY: number; maxY: number } } | { ok: false; reason: string } {
+  if (!parts || parts.length === 0) {
+    return { ok: false, reason: 'Empty geometry' };
+  }
+  const mp: ClipMultiPolygon = [];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (const poly of parts) {
+    if (!poly || poly.length === 0) continue;
+    const outer = toClosedClipRing(poly[0]);
+    if (!outer) {
+      return { ok: false, reason: 'Invalid or non-finite exterior ring' };
+    }
+    if (ringSelfIntersects(outer)) {
+      return { ok: false, reason: 'Self-intersecting exterior ring' };
+    }
+    if (ringAbsAreaM2(outer as unknown as Position[], coordinateSpace) <= OVERLAP_AREA_EPSILON_M2) {
+      return { ok: false, reason: 'Zero-area exterior ring' };
+    }
+    const rings: ClipRing[] = [outer];
+    for (const [x, y] of outer) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    for (let h = 1; h < poly.length; h++) {
+      const hole = toClosedClipRing(poly[h]);
+      if (!hole) {
+        return { ok: false, reason: `Invalid hole ring #${h}` };
+      }
+      if (ringSelfIntersects(hole)) {
+        return { ok: false, reason: `Self-intersecting hole ring #${h}` };
+      }
+      rings.push(hole);
+    }
+    mp.push(rings);
+  }
+
+  if (mp.length === 0) {
+    return { ok: false, reason: 'No valid polygon parts' };
+  }
+  const areaM2 = clipGeomAreaM2(mp, coordinateSpace);
+  if (!Number.isFinite(areaM2) || areaM2 <= OVERLAP_AREA_EPSILON_M2) {
+    return { ok: false, reason: 'Non-positive net parcel area' };
+  }
+  return { ok: true, geom: mp, areaM2, bounds: { minX, maxX, minY, maxY } };
+}
+
+function pointOnSegmentDistSq(p: ClipPair, a: ClipPair, b: ClipPair): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1e-24) {
+    const px = p[0] - a[0];
+    const py = p[1] - a[1];
+    return px * px + py * py;
+  }
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq));
+  const projX = a[0] + t * dx;
+  const projY = a[1] + t * dy;
+  const ex = p[0] - projX;
+  const ey = p[1] - projY;
+  return ex * ex + ey * ey;
+}
+
+function classifyZeroAreaTouch(
+  geomA: ClipMultiPolygon,
+  geomB: ClipMultiPolygon
+): BoundaryTouchClassification | null {
+  const EPS_SQ = 1e-14;
+  let sharedPointFound = false;
+
+  const segsOf = (g: ClipMultiPolygon): [ClipPair, ClipPair][] => {
+    const out: [ClipPair, ClipPair][] = [];
+    for (const poly of g) {
+      for (const ring of poly) {
+        for (let i = 0; i < ring.length - 1; i++) {
+          out.push([ring[i], ring[i + 1]]);
+        }
+      }
+    }
+    return out;
+  };
+
+  const segsA = segsOf(geomA);
+  const segsB = segsOf(geomB);
+
+  for (const [a1, a2] of segsA) {
+    const aMinX = Math.min(a1[0], a2[0]) - 1e-7;
+    const aMaxX = Math.max(a1[0], a2[0]) + 1e-7;
+    const aMinY = Math.min(a1[1], a2[1]) - 1e-7;
+    const aMaxY = Math.max(a1[1], a2[1]) + 1e-7;
+
+    for (const [b1, b2] of segsB) {
+      if (
+        Math.max(b1[0], b2[0]) < aMinX ||
+        Math.min(b1[0], b2[0]) > aMaxX ||
+        Math.max(b1[1], b2[1]) < aMinY ||
+        Math.min(b1[1], b2[1]) > aMaxY
+      ) {
+        continue;
+      }
+
+      // Collinear overlap check -> shared_edge (length > 0)
+      const dxA = a2[0] - a1[0];
+      const dyA = a2[1] - a1[1];
+      const lenA = Math.hypot(dxA, dyA);
+      if (lenA <= 1e-12) continue;
+
+      const cross1 = Math.abs((b1[0] - a1[0]) * dyA - (b1[1] - a1[1]) * dxA) / lenA;
+      const cross2 = Math.abs((b2[0] - a1[0]) * dyA - (b2[1] - a1[1]) * dxA) / lenA;
+
+      if (cross1 < 1e-7 && cross2 < 1e-7) {
+        // Project onto segment A's unit direction
+        const ux = dxA / lenA;
+        const uy = dyA / lenA;
+        const tB1 = (b1[0] - a1[0]) * ux + (b1[1] - a1[1]) * uy;
+        const tB2 = (b2[0] - a1[0]) * ux + (b2[1] - a1[1]) * uy;
+        const lo = Math.max(0, Math.min(tB1, tB2));
+        const hi = Math.min(lenA, Math.max(tB1, tB2));
+        if (hi - lo > 1e-7) {
+          return 'shared_edge';
+        }
+        if (hi - lo >= -1e-7) {
+          sharedPointFound = true;
+        }
+      } else if (
+        pointOnSegmentDistSq(b1, a1, a2) <= EPS_SQ ||
+        pointOnSegmentDistSq(b2, a1, a2) <= EPS_SQ ||
+        pointOnSegmentDistSq(a1, b1, b2) <= EPS_SQ ||
+        pointOnSegmentDistSq(a2, b1, b2) <= EPS_SQ
+      ) {
+        sharedPointFound = true;
+      }
+    }
+  }
+
+  return sharedPointFound ? 'shared_point' : null;
+}
+
+function balancedUnion(geoms: ClipMultiPolygon[]): ClipMultiPolygon {
+  if (geoms.length === 0) return [];
+  if (geoms.length === 1) return geoms[0];
+  let current: ClipMultiPolygon[] = geoms;
+  while (current.length > 1) {
+    const next: ClipMultiPolygon[] = [];
+    for (let i = 0; i < current.length; i += 2) {
+      if (i + 1 < current.length) {
+        next.push(polygonClipping.union(current[i], current[i + 1]));
+      } else {
+        next.push(current[i]);
+      }
+    }
+    current = next;
+  }
+  return current[0];
+}
+
+function isParentChildLineage(a: LocalParcelRecord, b: LocalParcelRecord): boolean {
+  const aParent = (a.revision as unknown as { parentParcelId?: string }).parentParcelId;
+  const bParent = (b.revision as unknown as { parentParcelId?: string }).parentParcelId;
+  if (aParent && aParent === b.id) return true;
+  if (bParent && bParent === a.id) return true;
+  if (a.revision.parcelId && a.revision.parcelId === b.revision.parcelId && a.id !== b.id) {
+    return true;
+  }
+  return false;
+}
+
+export function analyzePortfolioOverlaps(
+  parcels: LocalParcelRecord[],
+  options: OverlapAnalysisOptions = {}
+): PortfolioOverlapAnalysis {
+  const coordinateSpace = options.coordinateSpace ?? 'wgs84';
+  const ignoreParentChildLineage = options.ignoreParentChildLineage ?? true;
+  const computeCoverageTotals = options.computeCoverageTotals ?? true;
+
+  // 1. Canonical scope & deduplication (one active revision per parcel; draft replaces its base — G18)
+  const byId = new Map<string, LocalParcelRecord>();
+  let excludedCount = 0;
+  for (const p of parcels) {
+    if (options.workspaceId && p.workspaceId && p.workspaceId !== options.workspaceId) {
+      excludedCount++;
+      continue;
+    }
+    const archived = Boolean(
+      (p as unknown as { archivedAtUtc?: string | null; status?: string }).archivedAtUtc ||
+        (p as unknown as { status?: string }).status === 'archived'
+    );
+    if (archived && !options.includeArchived) {
+      excludedCount++;
+      continue;
+    }
+    byId.set(p.id, p);
+  }
+  if (options.draftReplacement) {
+    if (options.draftReplacement.replacesParcelId) {
+      byId.delete(options.draftReplacement.replacesParcelId);
+    }
+    byId.set(options.draftReplacement.record.id, options.draftReplacement.record);
+  }
+
+  const scopedParcels = Array.from(byId.values());
+  const invalidParcels: InvalidOverlapParcelInfo[] = [];
+
+  interface PreparedEntry {
+    parcel: LocalParcelRecord;
+    geom: ClipMultiPolygon;
+    areaM2: number;
+    bounds: { minX: number; maxX: number; minY: number; maxY: number };
+  }
+
+  const entries: PreparedEntry[] = [];
+  let summedNetAreaM2 = 0;
+
+  for (const p of scopedParcels) {
+    const parts = normalizeGeometryToParts(p.revision.geometry);
+    const prepared = toClipMultiPolygon(parts, coordinateSpace);
+    if (!prepared.ok) {
+      invalidParcels.push({
+        parcelId: p.id,
+        alias: p.revision.alias || p.id,
+        reason: prepared.reason,
+      });
+      continue;
+    }
+    summedNetAreaM2 += prepared.areaM2;
+    entries.push({
+      parcel: p,
+      geom: prepared.geom,
+      areaM2: prepared.areaM2,
+      bounds: prepared.bounds,
+    });
+  }
+
+  // 2. Sweep-and-prune spatial index on minX for fast O(n log n + k) pair detection (G17)
+  entries.sort((a, b) => a.bounds.minX - b.bounds.minX);
+
   const findings: ParcelOverlapFinding[] = [];
-  const entries = parcels
-    .map((p) => {
-      const rings = getExteriorRings(p).map((ring) => ({
-        ring,
-        bounds: ringBounds(ring),
-        centroid: ringCentroid(ring),
-      }));
-      return rings.length > 0 ? { p, rings } : null;
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== null);
+  const touches: ParcelBoundaryTouchInfo[] = [];
+  const pairwiseClipGeoms: { i: number; j: number; geom: ClipMultiPolygon }[] = [];
 
   for (let i = 0; i < entries.length; i++) {
+    const A = entries[i];
     for (let j = i + 1; j < entries.length; j++) {
-      const A = entries[i];
       const B = entries[j];
-      let found: ParcelOverlapFinding | null = null;
+      // Sweep-line break: no subsequent entry can overlap A in X
+      if (B.bounds.minX > A.bounds.maxX + 1e-9) break;
+      // Y-axis bbox reject
+      if (B.bounds.maxY < A.bounds.minY - 1e-9 || B.bounds.minY > A.bounds.maxY + 1e-9) {
+        continue;
+      }
+      if (ignoreParentChildLineage && isParentChildLineage(A.parcel, B.parcel)) {
+        continue;
+      }
 
-      for (const rA of A.rings) {
-        if (found) break;
-        for (const rB of B.rings) {
-          // Fast bbox reject
-          if (
-            rA.bounds.maxLon < rB.bounds.minLon ||
-            rB.bounds.maxLon < rA.bounds.minLon ||
-            rA.bounds.maxLat < rB.bounds.minLat ||
-            rB.bounds.maxLat < rA.bounds.minLat
-          ) {
-            continue;
-          }
+      let clipped: ClipMultiPolygon = [];
+      try {
+        clipped = polygonClipping.intersection(A.geom, B.geom);
+      } catch (err) {
+        invalidParcels.push({
+          parcelId: A.parcel.id,
+          alias: A.parcel.revision.alias,
+          reason: `Intersection failed against ${B.parcel.revision.alias}: ${
+            err instanceof Error ? err.message : 'topology error'
+          }`,
+        });
+        continue;
+      }
 
-          // Check proper edge intersections
-          let crosses = false;
-          for (let ei = 0; ei < rA.ring.length - 1 && !crosses; ei++) {
-            for (let ej = 0; ej < rB.ring.length - 1; ej++) {
-              if (
-                segmentsProperlyIntersect(
-                  rA.ring[ei],
-                  rA.ring[ei + 1],
-                  rB.ring[ej],
-                  rB.ring[ej + 1]
-                )
-              ) {
-                crosses = true;
-                break;
-              }
-            }
-          }
+      const sharedAreaM2 = clipGeomAreaM2(clipped, coordinateSpace);
 
-          if (crosses) {
-            found = {
-              parcelAId: A.p.id,
-              parcelAAlias: A.p.revision.alias,
-              parcelBId: B.p.id,
-              parcelBAlias: B.p.revision.alias,
-              kind: 'edge-crossing',
-              detail: `Boundary edges of "${A.p.revision.alias}" and "${B.p.revision.alias}" cross and encroach on each other.`,
-            };
-            break;
-          }
+      if (sharedAreaM2 <= OVERLAP_AREA_EPSILON_M2) {
+        // Distinguish shared edge vs shared corner vs strictly disjoint (e.g., parcel inside a hole!)
+        const touch = classifyZeroAreaTouch(A.geom, B.geom);
+        if (touch) {
+          touches.push({
+            parcelAId: A.parcel.id,
+            parcelBId: B.parcel.id,
+            classification: touch,
+            sharedAreaM2: 0,
+          });
+        }
+        continue;
+      }
 
-          // Check interior vertex containment OR identical/nested centroid overlap
-          const aVertsInsideB = rA.ring
-            .slice(0, -1)
-            .filter((pt) => pointInRing(pt, rB.ring)).length;
-          const bVertsInsideA = rB.ring
-            .slice(0, -1)
-            .filter((pt) => pointInRing(pt, rA.ring)).length;
-          const aCenterInB = pointInRing(rA.centroid, rB.ring);
-          const bCenterInA = pointInRing(rB.centroid, rA.ring);
+      pairwiseClipGeoms.push({ i, j, geom: clipped });
+      const ratioA = Math.min(1, sharedAreaM2 / A.areaM2);
+      const ratioB = Math.min(1, sharedAreaM2 / B.areaM2);
+      const pctOfA = Number((ratioA * 100).toFixed(2));
+      const pctOfB = Number((ratioB * 100).toFixed(2));
 
-          if (aVertsInsideB > 0 || bVertsInsideA > 0 || aCenterInB || bCenterInA) {
-            const innerName =
-              aVertsInsideB > 0 || aCenterInB ? A.p.revision.alias : B.p.revision.alias;
-            const outerName =
-              aVertsInsideB > 0 || aCenterInB ? B.p.revision.alias : A.p.revision.alias;
-            found = {
-              parcelAId: A.p.id,
-              parcelAAlias: A.p.revision.alias,
-              parcelBId: B.p.id,
-              parcelBAlias: B.p.revision.alias,
-              kind: 'containment',
-              detail: `"${innerName}" overlaps inside "${outerName}". Adjust corners to prevent plot overlap.`,
-            };
-            break;
+      let classification: ExactOverlapClassification;
+      let containedParcelId: string | null = null;
+      let detail: string;
+
+      if (ratioA >= CONTAINMENT_RATIO_THRESHOLD && ratioB >= CONTAINMENT_RATIO_THRESHOLD) {
+        classification = 'duplicate_footprint';
+        detail = `"${A.parcel.revision.alias}" and "${B.parcel.revision.alias}" have an identical footprint (${sharedAreaM2.toFixed(1)} m² shared).`;
+      } else if (ratioA >= CONTAINMENT_RATIO_THRESHOLD) {
+        classification = 'containment';
+        containedParcelId = A.parcel.id;
+        detail = `"${A.parcel.revision.alias}" lies completely inside "${B.parcel.revision.alias}" (${sharedAreaM2.toFixed(1)} m², ${pctOfB}% of "${B.parcel.revision.alias}").`;
+      } else if (ratioB >= CONTAINMENT_RATIO_THRESHOLD) {
+        classification = 'containment';
+        containedParcelId = B.parcel.id;
+        detail = `"${B.parcel.revision.alias}" lies completely inside "${A.parcel.revision.alias}" (${sharedAreaM2.toFixed(1)} m², ${pctOfA}% of "${A.parcel.revision.alias}").`;
+      } else {
+        classification = 'partial_overlap';
+        detail = `"${A.parcel.revision.alias}" and "${B.parcel.revision.alias}" share ${sharedAreaM2.toFixed(1)} m² (${pctOfA}% of A, ${pctOfB}% of B).`;
+      }
+
+      const sortedIds = [A.parcel.id, B.parcel.id].sort();
+      findings.push({
+        id: `ovl:${sortedIds[0]}:${sortedIds[1]}`,
+        parcelAId: A.parcel.id,
+        parcelAAlias: A.parcel.revision.alias,
+        parcelBId: B.parcel.id,
+        parcelBAlias: B.parcel.revision.alias,
+        kind: classification === 'partial_overlap' ? 'edge-crossing' : 'containment',
+        classification,
+        containedParcelId,
+        sharedAreaM2,
+        pctOfA,
+        pctOfB,
+        intersectionParts: clipped as unknown as Position[][][],
+        detail,
+      });
+    }
+  }
+
+  // 3. Exact union coverage & multiply/triple-covered footprint math (G05, G06)
+  let uniqueCoveredAreaM2 = summedNetAreaM2;
+  let multiplyCoveredAreaM2 = 0;
+  let tripleCoveredAreaM2 = 0;
+
+  if (computeCoverageTotals && pairwiseClipGeoms.length > 0) {
+    // Only need polygon union on connected components with overlaps — disjoint parcels add directly!
+    const overlappingIndices = new Set<number>();
+    for (const pair of pairwiseClipGeoms) {
+      overlappingIndices.add(pair.i);
+      overlappingIndices.add(pair.j);
+    }
+
+    let disjointAreaM2 = 0;
+    const overlapEntryGeoms: ClipMultiPolygon[] = [];
+    for (let idx = 0; idx < entries.length; idx++) {
+      if (overlappingIndices.has(idx)) {
+        overlapEntryGeoms.push(entries[idx].geom);
+      } else {
+        disjointAreaM2 += entries[idx].areaM2;
+      }
+    }
+
+    const overlapUnion = balancedUnion(overlapEntryGeoms);
+    uniqueCoveredAreaM2 = disjointAreaM2 + clipGeomAreaM2(overlapUnion, coordinateSpace);
+
+    const multiplyUnion = balancedUnion(pairwiseClipGeoms.map((p) => p.geom));
+    multiplyCoveredAreaM2 = clipGeomAreaM2(multiplyUnion, coordinateSpace);
+
+    // Exact triple-covered footprint (area covered by >= 3 parcels)
+    if (pairwiseClipGeoms.length >= 2) {
+      const triplePieces: ClipMultiPolygon[] = [];
+      for (let a = 0; a < pairwiseClipGeoms.length; a++) {
+        const pA = pairwiseClipGeoms[a];
+        for (let b = a + 1; b < pairwiseClipGeoms.length; b++) {
+          const pB = pairwiseClipGeoms[b];
+          // Two pairwise intersections only yield >=3 distinct parcels if their parcel sets contain >= 3 unique indices
+          const distinct = new Set([pA.i, pA.j, pB.i, pB.j]);
+          if (distinct.size < 3) continue;
+          const tri = polygonClipping.intersection(pA.geom, pB.geom);
+          if (clipGeomAreaM2(tri, coordinateSpace) > OVERLAP_AREA_EPSILON_M2) {
+            triplePieces.push(tri);
           }
         }
       }
-
-      if (found) findings.push(found);
+      if (triplePieces.length > 0) {
+        const tripleUnion = balancedUnion(triplePieces);
+        tripleCoveredAreaM2 = clipGeomAreaM2(tripleUnion, coordinateSpace);
+      }
     }
   }
-  return findings;
+
+  const excessOvercountedAreaM2 = Math.max(0, summedNetAreaM2 - uniqueCoveredAreaM2);
+
+  // Deterministic finding signature so geometry changes always invalidate stale dismissals (G14)
+  const findingSignature = [
+    ...findings
+      .map(
+        (f) =>
+          `${f.id}:${f.classification}:${Math.round(f.sharedAreaM2 * 100)}`
+      )
+      .sort(),
+    ...invalidParcels.map((inv) => `inv:${inv.parcelId}`).sort(),
+  ].join('|');
+
+  return {
+    coordinateSpace,
+    distinctParcelCount: scopedParcels.length,
+    checkedParcelCount: entries.length,
+    excludedCount,
+    invalidParcels,
+    checkComplete: invalidParcels.length === 0,
+    findings,
+    touches,
+    summedNetAreaM2,
+    uniqueCoveredAreaM2,
+    multiplyCoveredAreaM2,
+    tripleCoveredAreaM2,
+    excessOvercountedAreaM2,
+    findingSignature,
+  };
+}
+
+export function detectPortfolioOverlaps(
+  parcels: LocalParcelRecord[],
+  options?: OverlapAnalysisOptions
+): ParcelOverlapFinding[] {
+  return analyzePortfolioOverlaps(parcels, options).findings;
 }
 
 // ============================================================================

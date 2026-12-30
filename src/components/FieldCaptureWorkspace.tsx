@@ -33,6 +33,7 @@ import {
   wgs84ToUtm,
 } from '../engine/advancedSurvey';
 import { arc1960UtmToWgs84, detectPortfolioOverlaps } from '../engine/geodesyTools';
+import { sharedGeolocationController } from '../engine/locationService';
 import { putOfflineBlob } from '../engine/offlineBlobDb';
 import {
   clearDraftCheckpoint,
@@ -364,7 +365,8 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
   const lastWalkPtRef = useRef<Position | null>(null);
   const serialReaderRef = useRef<ReadableStreamDefaultReader<string> | null>(null);
   const simTimerRef = useRef<number | null>(null);
-  const geoWatchRef = useRef<number | null>(null);
+  const geoUnsubRef = useRef<(() => void) | null>(null);
+  const geoSubIdRef = useRef(`field-capture-${Math.random().toString(36).slice(2, 9)}`);
   const sampleIdRef = useRef(1);
   const startTimeRef = useRef(0);
 
@@ -380,9 +382,9 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
       window.clearInterval(simTimerRef.current);
       simTimerRef.current = null;
     }
-    if (geoWatchRef.current !== null && 'geolocation' in navigator) {
-      navigator.geolocation.clearWatch(geoWatchRef.current);
-      geoWatchRef.current = null;
+    if (geoUnsubRef.current) {
+      geoUnsubRef.current();
+      geoUnsubRef.current = null;
     }
     if (serialReaderRef.current) {
       serialReaderRef.current.cancel().catch(() => {});
@@ -477,25 +479,21 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
     }
 
     if (gnssSource === 'device') {
-      if (!('geolocation' in navigator)) {
-        setGnssError('Browser Geolocation API is unavailable. Use Manual Entry or Training Simulator.');
-        setGnssRunning(false);
-        return;
-      }
-      geoWatchRef.current = navigator.geolocation.watchPosition(
-        (pos) => {
+      geoUnsubRef.current = sharedGeolocationController.subscribeWatch({
+        id: geoSubIdRef.current,
+        onFix: (fix) => {
           const now = performance.now();
-          const pt: Position = [pos.coords.longitude, pos.coords.latitude];
+          const pt: Position = [fix.lng, fix.lat];
           const sample: GnssSample = {
             id: sampleIdRef.current++,
             lon: pt[0],
             lat: pt[1],
-            reportedRadiusM: pos.coords.accuracy || 15,
-            timestampMs: pos.timestamp,
+            reportedRadiusM: fix.accuracyM,
+            timestampMs: fix.timestampMs,
             elapsedMs: now - startTimeRef.current,
           };
           setGnssSamples((prev) => [...prev.slice(-14), sample]);
-          if (walkTrackActive && (pos.coords.accuracy || 99) <= gnssGateM) {
+          if (walkTrackActive && fix.accuracyM <= gnssGateM) {
             const last = lastWalkPtRef.current;
             if (!last || computeGeodesicLeg(last, pt).distanceM >= walkMinDistM) {
               lastWalkPtRef.current = pt;
@@ -503,16 +501,13 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
             }
           }
         },
-        (err) => {
+        onError: (failure) => {
           setGnssError(
-            err.code === err.PERMISSION_DENIED
-              ? 'Location permission denied. Non-GPS modes (Draw, Manual/UTM, Traverse) remain fully usable.'
-              : `Location unavailable (${err.message}).`
+            `${failure.title}: ${failure.detail} Non-GPS modes (Draw, Manual/UTM, Traverse) remain usable.`
           );
           stopGnssSession();
         },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
-      );
+      });
     } else {
       // Synthetic 1 Hz stationary receiver harness for training & GPS04 verification
       let tick = 0;

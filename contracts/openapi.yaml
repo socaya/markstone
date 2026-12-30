@@ -233,6 +233,236 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Revision'
+  /api/v1/surveys:
+    get:
+      operationId: listSurveys
+      summary: List workspace surveys from durable PostgreSQL store
+      parameters:
+      - name: workspaceId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Survey records
+    post:
+      operationId: createOrUpdateSurvey
+      summary: Create or update survey with server-side workspace, project, status, and frozen-revision checks (R05/R06)
+      responses:
+        '201':
+          description: Persisted to PostgreSQL
+        '400':
+          description: Validation error (missing active project, archived client, invalid enum, or frozen revision)
+        '409':
+          description: Frozen revision immutability conflict
+        '503':
+          description: Configured PostgreSQL write failed
+  /api/v1/surveys/{surveyId}:
+    get:
+      operationId: getSurveyById
+      summary: Read survey and optional explicit revision (rejects conflicting rev vs revision query params — R04)
+      parameters:
+      - name: surveyId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: rev
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: revision
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Survey record
+        '400':
+          description: Conflicting rev and revision query parameters
+        '404':
+          description: Survey or explicit revision not found
+  /api/v1/evidence:
+    post:
+      operationId: uploadEvidenceBlob
+      summary: Upload real evidence binary (<= 5 MB, MIME allowlist, SHA-256 verified — R09)
+      responses:
+        '201':
+          description: Evidence stored with verified SHA-256
+        '400':
+          description: Invalid MIME type, size limit exceeded, or SHA-256 mismatch
+  /api/v1/evidence/{blobId}:
+    get:
+      operationId: downloadEvidenceBlob
+      summary: Download stored evidence binary with X-Content-SHA256 header
+      parameters:
+      - name: blobId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Binary evidence bytes
+        '404':
+          description: Evidence blob not found
+  /api/v1/deliverables:
+    post:
+      operationId: storeDeliverableArtifact
+      summary: Persist generated deliverable bytes and metadata with SHA-256 checksum (R10)
+      responses:
+        '201':
+          description: Deliverable artifact persisted
+  /api/v1/deliverables/{deliverableId}/download:
+    get:
+      operationId: downloadDeliverableArtifact
+      summary: Download real deliverable bytes with X-Content-SHA256 header
+      parameters:
+      - name: deliverableId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Binary deliverable artifact
+        '404':
+          description: Deliverable artifact not found
+  /api/v1/developer/apps:
+    get:
+      operationId: listDeveloperApps
+      summary: List workspace developer applications
+      responses:
+        '200':
+          description: Developer applications
+    post:
+      operationId: createDeveloperApp
+      summary: Register a workspace developer application
+      responses:
+        '201':
+          description: Application created
+  /api/v1/developer/usage:
+    get:
+      operationId: getDeveloperUsage
+      summary: Read workspace API usage and quota counters
+      responses:
+        '200':
+          description: Usage summary
+  /api/v1/catalogue:
+    get:
+      operationId: getAuthoritativeCatalogue
+      summary: Fetch authoritative commercial packages and active versioned prices (Section 6)
+      responses:
+        '200':
+          description: Authoritative package and price catalogue
+  /api/v1/operator/price-versions:
+    get:
+      operationId: listPriceVersions
+      summary: List all Draft/Approved/Scheduled/Active/Retired price versions
+      responses:
+        '200':
+          description: Price versions
+    post:
+      operationId: createPriceVersionDraft
+      summary: Create a new Draft price version with integer minor units and overlap protection
+      responses:
+        '201':
+          description: Draft created
+  /api/v1/billing/webhook:
+    post:
+      operationId: receiveSandboxBillingWebhook
+      summary: Idempotent sandbox subscription billing webhook (isolated from client survey invoices)
+      responses:
+        '200':
+          description: Processed or duplicate replay acknowledged safely
+  /api/v2/assignments:
+    get:
+      operationId: listV2Assignments
+      summary: List field assignments for Android/iOS/Web by stable assigneeMemberId (R01/R12)
+      parameters:
+      - name: workspaceId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: memberId
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Assigned survey list
+  /api/v2/assignments/{assignmentId}/pack:
+    get:
+      operationId: downloadV2AssignmentPack
+      summary: Download offline assignment bundle conforming to survey-assignment-v2.schema.json
+      parameters:
+      - name: assignmentId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Offline assignment pack
+        '404':
+          description: Assignment not found
+  /api/v2/sync/operations:
+    post:
+      operationId: pushV2SyncOperations
+      summary: Submit idempotent mobile/web operations and receive per-operation acknowledgements (R08/R12)
+      responses:
+        '200':
+          description: Per-operation acknowledgement results
+  /api/v2/sync/changes:
+    get:
+      operationId: pullV2SyncChanges
+      summary: Pull updated surveys, assignments, and revisions since cursor/timestamp
+      responses:
+        '200':
+          description: Incremental workspace changes
+  /api/v2/evidence:
+    post:
+      operationId: uploadV2Evidence
+      summary: Upload SHA-256 verified field evidence from Android/iOS/Web
+      responses:
+        '201':
+          description: Evidence stored
+  /api/v2/surveys/{surveyId}/review:
+    post:
+      operationId: submitV2SurveyReview
+      summary: Approve or request changes on a submitted survey revision (creates successor editable revision on changes_requested)
+      parameters:
+      - name: surveyId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Updated survey and revision lineage
+  /api/v2/deliverables/{deliverableId}/publish:
+    post:
+      operationId: publishV2Deliverable
+      summary: Publish an approved deliverable revision to the client portal with explicit share grant
+      parameters:
+      - name: deliverableId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Deliverable published
 components:
   securitySchemes:
     bearer:

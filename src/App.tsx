@@ -37,6 +37,7 @@ import {
 import { AuthAccountModal } from './components/AuthAccountModal';
 import { ClientDetailWorkspace } from './components/ClientDetailWorkspace';
 import { CogoToolsWorkspace } from './components/CogoToolsWorkspace';
+import { DeveloperWorkspace } from './components/DeveloperWorkspace';
 import { ImportPreviewModal } from './components/ImportPreviewModal';
 import { LandRegisterWorkspace } from './components/LandRegisterWorkspace';
 import { MapLayersWorkspace } from './components/MapLayersWorkspace';
@@ -69,7 +70,13 @@ import {
   StatusIndicator,
 } from './components/ui/DesignSystem';
 import { SYNTHETIC_PARCELS } from './data/fixtures';
-import { pullWorkspaceSnapshot, pushWorkspaceSnapshot } from './engine/cloudSyncClient';
+import type { PersistedVertexLockMeta } from './engine/boundaryEditor';
+import {
+  applyOperationAcknowledgements,
+  computeEntityVersionMap,
+  pullWorkspaceSnapshot,
+  pushWorkspaceSnapshot,
+} from './engine/cloudSyncClient';
 import { detectPortfolioOverlaps } from './engine/geodesyTools';
 import {
   stageLocalFileImport,
@@ -88,7 +95,9 @@ import {
   buildContextualBreadcrumbs,
   getActiveSidebarDestination,
   getSidebarDestinations,
+  isNavV2Enabled,
   parseCanonicalHash,
+  setNavV2Enabled,
   translateLegacyRouteToCanonical,
   validateScopedLocation,
   type AccessContext,
@@ -98,9 +107,11 @@ import {
   type NavRoute,
 } from './engine/navigationRouter';
 import {
+  hasDeveloperWorkspaceAccess,
   hasPermission,
   isPlatformOperator,
   loadPlatformState,
+  resolveActiveMember,
   ROLE_LABELS,
   savePlatformState,
   type PlatformState,
@@ -114,6 +125,7 @@ import {
   createSurveyRecord,
   enqueueSyncOperation,
   migratePlatformStateIdempotent,
+  resolveAssignedSurveyIds,
 } from './engine/surveyWorkflow';
 import { optionalAuthFetch, subscribeAuth } from './lib/firebase';
 import type {
@@ -252,6 +264,7 @@ export function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [navV2Enabled, setNavV2EnabledState] = useState<boolean>(() => isNavV2Enabled());
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [pendingNavAction, setPendingNavAction] = useState<{
     label: string;
@@ -513,20 +526,32 @@ export function App() {
     [platformState.syncConflicts, activeWorkspace.id]
   );
 
-  // Fieldworker / assigned survey scope
-  const assignedSurveyIds = useMemo(() => {
-    if (currentRole === 'field_surveyor') {
-      const strictIds = new Set<string>();
-      for (const s of wsSurveys) {
-        const assignee = s.assigneeName.toLowerCase();
-        if (assignee.includes('samuel') || assignee.includes('field')) {
-          strictIds.add(s.id);
-        }
-      }
-      return strictIds;
-    }
-    return new Set(wsSurveys.map((s) => s.id));
-  }, [wsSurveys, currentRole]);
+  // Active member & strict ID-based fieldworker assignment scope (R01)
+  const activeMember = useMemo(
+    () =>
+      resolveActiveMember({
+        members: platformState.members,
+        workspaceId: activeWorkspace.id,
+        role: currentRole,
+        activeMemberId: platformState.activeMemberId,
+      }),
+    [platformState.members, activeWorkspace.id, currentRole, platformState.activeMemberId]
+  );
+
+  const assignedSurveyIds = useMemo(
+    () =>
+      resolveAssignedSurveyIds({
+        surveys: wsSurveys,
+        role: currentRole,
+        activeMemberId: activeMember?.id ?? null,
+      }),
+    [wsSurveys, currentRole, activeMember?.id]
+  );
+
+  const canAccessDeveloper = useMemo(
+    () => hasDeveloperWorkspaceAccess(currentRole, activeMember),
+    [currentRole, activeMember]
+  );
 
   const accessCtx = useMemo<AccessContext>(
     () => ({
@@ -535,11 +560,20 @@ export function App() {
       tier: activeWorkspace.tier,
       modules: platformState.modules,
       hasAssignedSurveys: assignedSurveyIds.size > 0,
+      canAccessDeveloper,
     }),
-    [activeWorkspace.experience, currentRole, activeWorkspace.tier, platformState.modules, assignedSurveyIds]
+    [
+      activeWorkspace.experience,
+      currentRole,
+      activeWorkspace.tier,
+      platformState.modules,
+      assignedSurveyIds,
+      canAccessDeveloper,
+    ]
   );
 
-  const actorDisplayName = authUser?.displayName || authUser?.email || ROLE_LABELS[currentRole];
+  const actorDisplayName =
+    authUser?.displayName || authUser?.email || activeMember?.fullName || ROLE_LABELS[currentRole];
 
   const appendAudit = useCallback(
     (action: string, targetType: string, targetId: string, summary: string) => {
@@ -722,7 +756,7 @@ export function App() {
     ]
   );
 
-  // Cloud Sync Push / Pull with workspace-switch sequence guard (N16)
+  // Cloud Sync Push / Pull with workspace-switch sequence guard (N16) & per-operation acks (R08)
   const handlePushCloudSync = useCallback(
     async (forceOverwriteParcelIds?: string[]): Promise<string> => {
       const seq = workspaceSwitchSeqRef.current;
@@ -744,15 +778,23 @@ export function App() {
             ...outcome.conflicts.filter((c) => !existingIds.has(c.id)),
             ...prev.syncConflicts,
           ];
+          const currentVersions = computeEntityVersionMap({
+            workspaceId: wsSnapshot.id,
+            parcels,
+            platform: prev,
+          });
+          const nextQueue = applyOperationAcknowledgements({
+            queue: prev.syncQueue ?? [],
+            workspaceId: wsSnapshot.id,
+            sentOperations: outcome.sentOperations,
+            operationResults: outcome.operationResults,
+            currentVersions,
+          });
           return {
             ...prev,
             lastCloudSyncUtc: outcome.syncedAtUtc,
             syncConflicts: mergedConflicts,
-            syncQueue: (prev.syncQueue ?? []).map((q) =>
-              q.workspaceId === wsSnapshot.id && q.status === 'pending'
-                ? { ...q, status: outcome.persisted ? 'synced' : 'pending' }
-                : q
-            ),
+            syncQueue: nextQueue,
           };
         });
         appendAudit('sync.push', 'workspace', wsSnapshot.id, outcome.message);
@@ -902,6 +944,48 @@ export function App() {
       overlapCheck.length > 0
         ? { tone: 'warning', text: `Saved "${alias}", but detected boundary overlap: ${overlapCheck[0].detail}` }
         : { tone: 'success', text: `Saved remote satellite plot "${alias}" (${formatArea(revision.metrics.netM2, areaUnit)}).` }
+    );
+  };
+
+  const handleSaveEditedParcel = (
+    parcelId: string,
+    revision: ParcelRevision,
+    vertexMeta: PersistedVertexLockMeta[]
+  ) => {
+    const existing = parcels.find((p) => p.id === parcelId);
+    if (!existing) return;
+    const updatedRecord: LocalParcelRecord = {
+      ...existing,
+      revision,
+      history: [revision, ...(existing.history ?? [existing.revision])],
+      metadata: {
+        ...(existing.metadata ?? {}),
+        vertexMeta,
+      },
+    };
+    const nextPortfolio = workspaceParcels.map((p) => (p.id === parcelId ? updatedRecord : p));
+    const overlapCheck = detectPortfolioOverlaps(nextPortfolio).filter(
+      (f) => f.parcelAId === parcelId || f.parcelBId === parcelId
+    );
+    setParcels((prev) => prev.map((p) => (p.id === parcelId ? updatedRecord : p)));
+    setSelectedRevisionId('');
+    const lockedCount = vertexMeta.filter((m) => m.locked).length;
+    appendAudit(
+      'parcel.boundary_edited',
+      'parcel',
+      parcelId,
+      `Saved edited boundary revision ${revision.revisionId.slice(0, 10)} (${lockedCount} locked point${lockedCount === 1 ? '' : 's'}).`
+    );
+    setNotice(
+      overlapCheck.length > 0
+        ? {
+            tone: 'warning',
+            text: `Saved boundary revision for "${revision.alias}" (${formatArea(revision.metrics.netM2, areaUnit)}), overlap detected: ${overlapCheck[0].detail}`,
+          }
+        : {
+            tone: 'success',
+            text: `Saved boundary revision for "${revision.alias}" (${formatArea(revision.metrics.netM2, areaUnit)}).`,
+          }
     );
   };
 
@@ -1124,6 +1208,65 @@ export function App() {
     );
   }
 
+  if (location.surface === 'developer') {
+    if (!canAccessDeveloper) {
+      return (
+        <div className="min-h-screen bg-ms-canvas text-ms-ink p-6 flex items-center justify-center">
+          <div className="max-w-md w-full bg-ms-surface border border-ms-border p-5 space-y-3">
+            <h1 className="text-[16px] font-semibold text-ms-ink">Developer Workspace Restricted</h1>
+            <p className="text-[12.5px] text-ms-secondary">
+              Your current role ({ROLE_LABELS[currentRole]}) does not have independent Developer Workspace access for {activeWorkspace.name}.
+            </p>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() =>
+                navigateCanonical({
+                  surface: 'workspace',
+                  workspaceId: activeWorkspace.id,
+                  destination: 'dashboard',
+                })
+              }
+            >
+              Return to workspace
+            </Button>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <DeveloperWorkspace
+        workspace={activeWorkspace}
+        role={currentRole}
+        activeSection={location.developerSection ?? 'overview'}
+        parcels={workspaceParcels}
+        selectedParcelId={selectedParcel?.id ?? ''}
+        areaUnit={areaUnit}
+        canManageApiKeys={hasPermission(currentRole, 'api_keys.manage')}
+        onSelectSection={(sec) =>
+          navigateCanonical({
+            surface: 'developer',
+            workspaceId: activeWorkspace.id,
+            destination: 'dashboard',
+            developerSection: sec,
+          })
+        }
+        onReturnToWorkspace={() =>
+          navigateCanonical({
+            surface: 'workspace',
+            workspaceId: activeWorkspace.id,
+            destination: 'settings',
+            settingsSection: 'developer',
+          })
+        }
+        onImportRevisions={handleImportRevisions}
+        onApiActivity={() => setApiCallCount((c) => c + 1)}
+        onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
+        onAudit={appendAudit}
+      />
+    );
+  }
+
   if (location.surface === 'platform-operator') {
     return (
       <div className="min-h-screen bg-ms-canvas text-ms-ink p-3 md:p-5">
@@ -1198,8 +1341,20 @@ export function App() {
   const canEditSurvey = hasPermission(currentRole, 'survey.edit');
   const canManageProjects = hasPermission(currentRole, 'projects.manage');
 
-  // Role-appropriate primary CTA for sidebar
+  // Role-appropriate primary CTA for sidebar (R02: QA reviewer sees Review Queue without survey.edit!)
   const sidebarPrimaryCta = (() => {
+    if (currentRole === 'qa_reviewer' && hasPermission(currentRole, 'survey.approve')) {
+      return {
+        label: 'Review Queue',
+        onClick: () =>
+          navigateCanonical({
+            surface: 'workspace',
+            workspaceId: activeWorkspace.id,
+            destination: 'projects',
+            view: 'review',
+          }),
+      };
+    }
     if (!canEditSurvey) return null;
     if (activeWorkspace.experience === 'personal') {
       return { label: 'New Survey', onClick: () => handleStartNewSurvey() };
@@ -1221,18 +1376,6 @@ export function App() {
         };
       }
       return null;
-    }
-    if (currentRole === 'qa_reviewer') {
-      return {
-        label: 'Review Queue',
-        onClick: () =>
-          navigateCanonical({
-            surface: 'workspace',
-            workspaceId: activeWorkspace.id,
-            destination: 'projects',
-            view: 'review',
-          }),
-      };
     }
     if (canManageProjects) {
       return {
@@ -1367,42 +1510,102 @@ export function App() {
           </div>
         )}
 
-        {/* Clean Top-Level Navigation (Personal: 6 items, Professional: 7 items) */}
-        <nav className="flex-1 overflow-y-auto py-2 px-2 space-y-0.5">
-          {sidebarPrimary.map((item) => {
-            const Icon = sidebarIconFor(item.id);
-            const active = activeSidebarDest === item.id;
-            return (
-              <div
-                key={item.id}
-                className={item.gapAfter ? 'mb-2.5 pb-2.5 border-b border-white/10' : ''}
-              >
+        {/* Navigation V2 vs Classic Rollback Shell (R11) */}
+        {navV2Enabled ? (
+          <nav className="flex-1 overflow-y-auto py-2 px-2 space-y-0.5">
+            {sidebarPrimary.map((item) => {
+              const Icon = sidebarIconFor(item.id);
+              const active = activeSidebarDest === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className={item.gapAfter ? 'mb-2.5 pb-2.5 border-b border-white/10' : ''}
+                >
+                  <button
+                    type="button"
+                    title={sidebarCollapsed ? item.label : undefined}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() =>
+                      navigateCanonical({
+                        surface: 'workspace',
+                        workspaceId: activeWorkspace.id,
+                        destination: item.id,
+                      })
+                    }
+                    className={`w-full flex items-center ${
+                      sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
+                    } py-2 text-[12.5px] font-medium transition-colors ${
+                      active
+                        ? 'bg-ms-brand text-white'
+                        : 'text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                </div>
+              );
+            })}
+          </nav>
+        ) : (
+          <nav
+            aria-label="Classic Legacy Navigation"
+            className="flex-1 overflow-y-auto py-2 px-2 space-y-1"
+          >
+            {!sidebarCollapsed && (
+              <div className="px-2 py-1.5 mb-1.5 bg-amber-500/15 border border-amber-400/30 text-[11px] text-amber-200 space-y-1.5">
+                <div className="font-semibold">Classic Navigation (Rollback)</div>
                 <button
                   type="button"
-                  title={sidebarCollapsed ? item.label : undefined}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() =>
-                    navigateCanonical({
-                      surface: 'workspace',
-                      workspaceId: activeWorkspace.id,
-                      destination: item.id,
-                    })
-                  }
-                  className={`w-full flex items-center ${
-                    sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
-                  } py-2 text-[12.5px] font-medium transition-colors ${
-                    active
-                      ? 'bg-ms-brand text-white'
-                      : 'text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white'
-                  }`}
+                  onClick={() => {
+                    setNavV2Enabled(true);
+                    setNavV2EnabledState(true);
+                    setNotice({
+                      tone: 'success',
+                      text: 'Restored Navigation V2 live without modifying saved records.',
+                    });
+                  }}
+                  className="underline text-white hover:text-amber-100"
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                  Restore Navigation V2
                 </button>
               </div>
-            );
-          })}
-        </nav>
+            )}
+            {(
+              [
+                { route: 'dashboard' as NavRoute, label: 'Dashboard', icon: LayoutDashboard },
+                { route: 'plots' as NavRoute, label: 'Plots & Map', icon: MapIcon },
+                { route: 'capture' as NavRoute, label: 'Field Capture', icon: Compass },
+                { route: 'cogo' as NavRoute, label: 'COGO & Traverse', icon: Calculator },
+                { route: 'control-points' as NavRoute, label: 'Control Points', icon: Compass },
+                ...(activeWorkspace.experience === 'professional' && hasPermission(currentRole, 'clients.read')
+                  ? [{ route: 'clients' as NavRoute, label: 'Clients', icon: Users }]
+                  : []),
+                ...(activeWorkspace.experience === 'professional' && hasPermission(currentRole, 'projects.read')
+                  ? [{ route: 'projects' as NavRoute, label: 'Projects', icon: Briefcase }]
+                  : []),
+                { route: 'properties' as NavRoute, label: 'Land & Properties', icon: Building },
+                { route: 'review' as NavRoute, label: 'Reports & Print', icon: FileOutput },
+                { route: 'sync-audit' as NavRoute, label: 'Offline & Sync', icon: RotateCcw },
+              ]
+            ).map((legacy) => {
+              const Icon = legacy.icon;
+              return (
+                <button
+                  key={legacy.route}
+                  type="button"
+                  onClick={() => navigateLegacyRoute(legacy.route)}
+                  className={`w-full flex items-center ${
+                    sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
+                  } py-1.5 text-[12px] font-medium text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  {!sidebarCollapsed && <span className="truncate">{legacy.label}</span>}
+                </button>
+              );
+            })}
+          </nav>
+        )}
 
         {/* Footer: Settings Pinned */}
         <div className="p-2 border-t border-white/10 space-y-1 shrink-0">
@@ -1894,8 +2097,12 @@ export function App() {
                               areaUnit={areaUnit}
                               lengthUnit={lengthUnit}
                               startRemotePlotNonce={remotePlotNonce}
+                              hasExplicitTarget={Boolean(location.parcelId)}
+                              workspaceId={activeWorkspace.id}
+                              accountKey={authUser?.uid ?? 'local'}
                               onSelectParcel={handleSelectParcel}
                               onCreateDrawnParcel={canEditSurvey ? handleCreateDrawnParcel : undefined}
+                              onSaveEditedParcel={canEditSurvey ? handleSaveEditedParcel : undefined}
                             />
                           ) : (
                             <ParcelVectorCanvas
@@ -2048,6 +2255,8 @@ export function App() {
                   selectedProjectId={location.projectId}
                   activeTab={location.tab}
                   activeView={location.view}
+                  initialClientId={location.clientId}
+                  members={platformState.members.filter((m) => m.workspaceId === activeWorkspace.id)}
                   onNavigate={navigateCanonical}
                   onAddProject={(proj: SurveyProjectRecord) => {
                     setPlatformState((prev) => ({ ...prev, projects: [proj, ...prev.projects] }));
@@ -2504,6 +2713,11 @@ export function App() {
                   onApiActivity={() => setApiCallCount((c) => c + 1)}
                   onAudit={appendAudit}
                   onOperationsChange={() => setDataRevisionKey((k) => k + 1)}
+                  navV2Enabled={navV2Enabled}
+                  onToggleNavV2={(next) => {
+                    setNavV2Enabled(next);
+                    setNavV2EnabledState(next);
+                  }}
                 />
               )}
             </>

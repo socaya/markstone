@@ -53,6 +53,7 @@ export const workspaceMembers = pgTable('workspace_members', {
   licenseNumber: text('license_number').notNull().default(''),
   department: text('department').notNull().default('Field Survey'),
   status: text('status').notNull().default('active'),
+  developerAccess: boolean('developer_access').notNull().default(false),
   invitedBy: text('invited_by').notNull().default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
@@ -83,6 +84,7 @@ export const surveyPoints = pgTable('survey_points', {
   parcelId: text('parcel_id').notNull().default(''),
   surveyId: text('survey_id'),
   surveyRevisionId: text('survey_revision_id'),
+  sharedReference: boolean('shared_reference').notNull().default(false),
   code: text('code').notNull(),
   name: text('name').notNull(),
   pointType: text('point_type').notNull().default('boundary_beacon'),
@@ -355,6 +357,8 @@ export const surveys = pgTable('surveys', {
   title: text('title').notNull(),
   type: text('type').notNull().default('boundary'),
   status: text('status').notNull().default('draft'),
+  assigneeMemberId: text('assignee_member_id'),
+  assignmentId: text('assignment_id'),
   assigneeName: text('assignee_name').notNull().default(''),
   assigneeEmail: text('assignee_email').notNull().default(''),
   crs: text('crs').notNull().default('EPSG:4326'),
@@ -385,5 +389,114 @@ export const deliverables = pgTable('deliverables', {
   generatedBy: text('generated_by').notNull().default(''),
   generatedAt: text('generated_at').notNull(),
   checksumSha256: text('checksum_sha256').notNull().default(''),
+  byteLength: integer('byte_length').notNull().default(0),
+  generatorVersion: text('generator_version').notNull().default(''),
+  blobRef: text('blob_ref').notNull().default(''),
+  fileName: text('file_name').notNull().default(''),
+  mimeType: text('mime_type').notNull().default(''),
+});
+
+export const evidenceBlobs = pgTable('evidence_blobs', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .references(() => workspaces.id, { onDelete: 'cascade' })
+    .notNull(),
+  documentId: text('document_id').notNull(),
+  surveyId: text('survey_id'),
+  surveyRevisionId: text('survey_revision_id'),
+  fileName: text('file_name').notNull(),
+  mimeType: text('mime_type').notNull(),
+  byteLength: integer('byte_length').notNull().default(0),
+  sha256: text('sha256').notNull(),
+  contentBase64: text('content_base64').notNull(),
+  uploadedBy: text('uploaded_by').notNull().default(''),
+  uploadedAt: text('uploaded_at').notNull(),
+});
+
+export const deliverableArtifacts = pgTable('deliverable_artifacts', {
+  deliverableId: text('deliverable_id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .references(() => workspaces.id, { onDelete: 'cascade' })
+    .notNull(),
+  fileName: text('file_name').notNull(),
+  mimeType: text('mime_type').notNull(),
+  byteLength: integer('byte_length').notNull().default(0),
+  sha256: text('sha256').notNull(),
+  contentBase64: text('content_base64').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+export const syncOperationLogs = pgTable('sync_operation_logs', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .references(() => workspaces.id, { onDelete: 'cascade' })
+    .notNull(),
+  operationId: text('operation_id').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  entityType: text('entity_type').notNull(),
+  entityId: text('entity_id').notNull(),
+  capturedVersion: text('captured_version'),
+  status: text('status').notNull(),
+  serverVersion: text('server_version'),
+  errorMessage: text('error_message'),
+  processedAt: text('processed_at').notNull(),
+});
+
+export const developerApps = pgTable('developer_apps', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .references(() => workspaces.id, { onDelete: 'cascade' })
+    .notNull(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  environment: text('environment').notNull().default('sandbox'),
+  scopesJson: jsonb('scopes_json').notNull().default([]),
+  status: text('status').notNull().default('active'),
+  createdBy: text('created_by').notNull().default(''),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const cataloguePackages = pgTable('catalogue_packages', {
+  id: text('id').primaryKey(),
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  workspaceExperience: text('workspace_experience').notNull().default('professional'),
+  tier: text('tier').notNull().default('professional'),
+  tagline: text('tagline').notNull().default(''),
+  seatLimit: integer('seat_limit').notNull().default(1),
+  apiMonthlyQuota: integer('api_monthly_quota').notNull().default(1000),
+  entitledModulesJson: jsonb('entitled_modules_json').notNull().default([]),
+  highlightsJson: jsonb('highlights_json').notNull().default([]),
+  active: boolean('active').notNull().default(true),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const priceVersions = pgTable('price_versions', {
+  id: text('id').primaryKey(),
+  packageCode: text('package_code').notNull(),
+  versionNumber: integer('version_number').notNull().default(1),
+  currency: text('currency').notNull().default('USD'),
+  minorUnitExponent: integer('minor_unit_exponent').notNull().default(2),
+  monthlyMinorUnits: integer('monthly_minor_units').notNull().default(0),
+  annualTotalMinorUnits: integer('annual_total_minor_units').notNull().default(0),
+  status: text('status').notNull().default('draft'),
+  effectiveFromUtc: text('effective_from_utc').notNull(),
+  effectiveToUtc: text('effective_to_utc'),
+  taxDisplayMode: text('tax_display_mode').notNull().default('exclusive'),
+  approvedBy: text('approved_by'),
+  approvedAtUtc: text('approved_at_utc'),
+  notes: text('notes').notNull().default(''),
+  createdAt: text('created_at').notNull(),
+});
+
+export const subscriptionEvents = pgTable('subscription_events', {
+  id: text('id').primaryKey(),
+  eventId: text('event_id').notNull().unique(),
+  workspaceId: text('workspace_id').notNull(),
+  provider: text('provider').notNull().default('sandbox'),
+  eventType: text('event_type').notNull(),
+  payloadJson: jsonb('payload_json').notNull().default({}),
+  processedAt: text('processed_at').notNull(),
 });
 

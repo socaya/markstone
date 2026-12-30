@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   ArrowLeft,
   ChevronDown,
   ClipboardCheck,
+  Download,
   FolderKanban,
   Link2,
   MapPin,
@@ -13,6 +14,7 @@ import {
   ShieldOff,
   Unlink,
 } from 'lucide-react';
+import { resolveAndDownloadDeliverable } from '../engine/deliverableGenerator';
 import {
   PROJECT_OVERFLOW_TABS,
   PROJECT_PRIMARY_TABS,
@@ -41,6 +43,7 @@ import type {
   SurveyRecord,
   SurveyType,
   WorkspaceDocumentRecord,
+  WorkspaceMemberRecord,
   WorkspaceRole,
   WorkspaceTenant,
 } from '../types/parcel';
@@ -70,6 +73,8 @@ interface ProjectDetailWorkspaceProps {
   selectedProjectId?: string;
   activeTab?: string;
   activeView?: string;
+  initialClientId?: string;
+  members?: WorkspaceMemberRecord[];
   onNavigate: (loc: CanonicalLocation) => void;
   onAddProject: (project: SurveyProjectRecord) => void;
   onUpdateProject: (project: SurveyProjectRecord) => void;
@@ -116,6 +121,8 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
   selectedProjectId,
   activeTab = 'overview',
   activeView,
+  initialClientId,
+  members = [],
   onNavigate,
   onAddProject,
   onUpdateProject,
@@ -142,22 +149,34 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
   const [moreOpen, setMoreOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Create Project form (with explicit client search or inline client creation — N05)
-  const [showNewProject, setShowNewProject] = useState(false);
+  // Create Project form (with explicit client search or inline client creation — N05 & R03)
+  const [showNewProject, setShowNewProject] = useState(Boolean(activeView === 'new' || initialClientId));
   const [projTitle, setProjTitle] = useState('');
-  const [projClientId, setProjClientId] = useState('');
+  const [projClientId, setProjClientId] = useState(initialClientId ?? '');
   const [inlineClientMode, setInlineClientMode] = useState(false);
   const [inlineClientName, setInlineClientName] = useState('');
   const [inlineClientEmail, setInlineClientEmail] = useState('');
   const [projDue, setProjDue] = useState('2027-03-15');
   const [projLead, setProjLead] = useState(actorName);
 
-  // Create Survey inside Project
+  // Sync URL ?view=new&client=... query changes (R03)
+  useEffect(() => {
+    if (activeView === 'new' || initialClientId) {
+      setShowNewProject(true);
+    }
+    if (initialClientId) {
+      setProjClientId(initialClientId);
+      setInlineClientMode(false);
+    }
+  }, [activeView, initialClientId]);
+
+  // Create Survey inside Project (R01 stable member assignee)
   const [showNewSurvey, setShowNewSurvey] = useState(false);
   const [survTitle, setSurvTitle] = useState('');
   const [survType, setSurvType] = useState<SurveyType>('boundary');
   const [survParcelId, setSurvParcelId] = useState('');
   const [survAssignee, setSurvAssignee] = useState(actorName);
+  const [survAssigneeMemberId, setSurvAssigneeMemberId] = useState<string>(members[0]?.id ?? '');
 
   // Link parcel form inside Land & Parcels
   const [linkParcelId, setLinkParcelId] = useState('');
@@ -955,6 +974,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
 
   const handleCreateSurveyInProject = (e: React.FormEvent) => {
     e.preventDefault();
+    const chosenMember = members.find((m) => m.id === survAssigneeMemberId) ?? null;
     const res = createSurveyRecord({
       workspace,
       title: survTitle.trim() || `${selectedProject.code} Field Survey`,
@@ -963,7 +983,10 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
       projects,
       parcelId: survParcelId || null,
       parcels,
-      assigneeName: survAssignee.trim() || actorName,
+      assigneeName: chosenMember?.fullName || survAssignee.trim() || actorName,
+      assigneeMemberId: chosenMember?.id ?? null,
+      assigneeEmail: chosenMember?.email ?? undefined,
+      assignmentId: chosenMember ? `asgn-${Date.now().toString(36)}` : null,
       actorName,
     });
     if (!res.ok) {
@@ -1382,14 +1405,36 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                 </label>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                <label className="space-y-1 text-[12px]">
-                  <span className="text-ms-secondary">Assignee</span>
-                  <input
-                    value={survAssignee}
-                    onChange={(e) => setSurvAssignee(e.target.value)}
-                    className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
-                  />
-                </label>
+                {members.length > 0 ? (
+                  <label className="space-y-1 text-[12px]">
+                    <span className="text-ms-secondary">Assigned Member</span>
+                    <select
+                      value={survAssigneeMemberId}
+                      onChange={(e) => {
+                        setSurvAssigneeMemberId(e.target.value);
+                        const m = members.find((x) => x.id === e.target.value);
+                        if (m) setSurvAssignee(m.fullName);
+                      }}
+                      className="w-full h-8 px-2 text-[12.5px] text-ms-ink"
+                    >
+                      <option value="">Unassigned / self ({actorName})</option>
+                      {members.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.fullName} ({m.role.replace(/_/g, ' ')})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <label className="space-y-1 text-[12px]">
+                    <span className="text-ms-secondary">Assignee</span>
+                    <input
+                      value={survAssignee}
+                      onChange={(e) => setSurvAssignee(e.target.value)}
+                      className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+                    />
+                  </label>
+                )}
               </div>
               <div className="flex justify-end gap-2">
                 <Button size="sm" variant="outline" type="button" onClick={() => setShowNewSurvey(false)}>
@@ -1566,6 +1611,8 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                         </div>
                         <div className="text-[11px] text-ms-muted font-mono">
                           ID: {d.id} · Rev: {d.surveyRevisionId} · v{d.fileVersion} · {d.format}
+                          {d.byteLength ? ` · ${d.byteLength.toLocaleString()} B` : ''}
+                          {d.checksumSha256 ? ` · SHA-256 ${d.checksumSha256.slice(0, 10)}…` : ''}
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -1573,6 +1620,31 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                           status={d.status === 'withdrawn' ? 'archived' : 'active'}
                           label={d.status}
                         />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            const surv = surveys.find((s) => s.id === d.surveyId) ?? null;
+                            const fallbackParcel = surv?.parcelId
+                              ? parcels.find((p) => p.id === surv.parcelId) ?? null
+                              : null;
+                            const res = await resolveAndDownloadDeliverable({
+                              deliverable: d,
+                              survey: surv,
+                              workspace,
+                              fallbackParcel,
+                              areaUnit,
+                            });
+                            setFeedback(
+                              res.ok
+                                ? `Downloaded ${res.fileName} (${res.byteLength.toLocaleString()} bytes).`
+                                : res.error
+                            );
+                          }}
+                        >
+                          <Download className="w-3 h-3" />
+                          Download
+                        </Button>
                         {canManageSharing && d.status !== 'withdrawn' && (
                           <Button
                             size="sm"

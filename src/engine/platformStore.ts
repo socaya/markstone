@@ -66,6 +66,10 @@ export const ROLE_PERMISSIONS: Record<WorkspaceRole, PermissionKey[]> = {
     'sharing.manage',
     'billing.manage',
     'api_keys.manage',
+    'developer.read',
+    'developer.apps.manage',
+    'developer.sandbox.use',
+    'webhooks.manage',
     'audit.read',
   ],
   org_owner: [
@@ -83,6 +87,10 @@ export const ROLE_PERMISSIONS: Record<WorkspaceRole, PermissionKey[]> = {
     'sharing.manage',
     'billing.manage',
     'api_keys.manage',
+    'developer.read',
+    'developer.apps.manage',
+    'developer.sandbox.use',
+    'webhooks.manage',
     'audit.read',
   ],
   licensed_surveyor: [
@@ -112,6 +120,46 @@ export function isTierEntitled(activeTier: SaasTierId, requiredTier: SaasTierId)
 
 export function isPlatformOperator(role: WorkspaceRole): boolean {
   return role === 'platform_superadmin';
+}
+
+export function hasDeveloperWorkspaceAccess(
+  role: WorkspaceRole,
+  member?: WorkspaceMemberRecord | null
+): boolean {
+  if (role === 'client_viewer') return false;
+  if (member && typeof member.developerAccess === 'boolean') {
+    return member.developerAccess;
+  }
+  return (
+    hasPermission(role, 'developer.read') ||
+    hasPermission(role, 'api_keys.manage') ||
+    hasPermission(role, 'developer.apps.manage')
+  );
+}
+
+export function resolveActiveMember(params: {
+  members: WorkspaceMemberRecord[];
+  workspaceId: string;
+  role: WorkspaceRole;
+  activeMemberId?: string | null;
+}): WorkspaceMemberRecord | null {
+  const wsMembers = params.members.filter(
+    (m) => m.workspaceId === params.workspaceId && m.status === 'active'
+  );
+  if (params.activeMemberId) {
+    const exact = wsMembers.find(
+      (m) =>
+        m.id === params.activeMemberId &&
+        (params.role === 'platform_superadmin' || m.role === params.role)
+    );
+    if (exact) return exact;
+  }
+  const byRole = wsMembers.find((m) => m.role === params.role);
+  if (byRole) return byRole;
+  if (params.role === 'platform_superadmin') {
+    return wsMembers[0] ?? null;
+  }
+  return null;
 }
 
 export function isModuleEntitled(
@@ -145,6 +193,7 @@ export type PlatformPersistedState = PlatformState;
 export interface PlatformState {
   activeWorkspaceId: string;
   activeRole: WorkspaceRole;
+  activeMemberId?: string | null;
   workspaces: WorkspaceTenant[];
   modules: ModuleRegistryItem[];
   members: WorkspaceMemberRecord[];
@@ -521,6 +570,7 @@ export const DEFAULT_MEMBERS: WorkspaceMemberRecord[] = [
     licenseNumber: 'SRB-UG-2024-0418',
     department: 'Principal Partner',
     status: 'active',
+    developerAccess: true,
     invitedBy: 'System',
     createdAtUtc: '2026-01-10T08:00:00Z',
   },
@@ -533,6 +583,7 @@ export const DEFAULT_MEMBERS: WorkspaceMemberRecord[] = [
     licenseNumber: 'SRB-UG-2023-0291',
     department: 'Cadastral Surveys',
     status: 'active',
+    developerAccess: false,
     invitedBy: 'Eng. E. Kato',
     createdAtUtc: '2026-02-04T09:15:00Z',
   },
@@ -545,6 +596,7 @@ export const DEFAULT_MEMBERS: WorkspaceMemberRecord[] = [
     licenseNumber: 'SRB-UG-2022-0174',
     department: 'Geodetic QA & GIS',
     status: 'active',
+    developerAccess: false,
     invitedBy: 'Eng. E. Kato',
     createdAtUtc: '2026-03-12T11:30:00Z',
   },
@@ -557,8 +609,22 @@ export const DEFAULT_MEMBERS: WorkspaceMemberRecord[] = [
     licenseNumber: 'TECH-UG-0988',
     department: 'RTK Field Party A',
     status: 'active',
+    developerAccess: false,
     invitedBy: 'Eng. E. Kato',
     createdAtUtc: '2026-05-01T07:45:00Z',
+  },
+  {
+    id: 'mem-per-01',
+    workspaceId: 'ws-personal',
+    email: 'owner@personal-land.example',
+    fullName: 'Personal Owner',
+    role: 'org_owner',
+    licenseNumber: '',
+    department: 'Personal',
+    status: 'active',
+    developerAccess: true,
+    invitedBy: 'System',
+    createdAtUtc: '2026-05-15T08:00:00Z',
   },
   {
     id: 'mem-kig-01',
@@ -1305,6 +1371,8 @@ export const DEFAULT_SURVEYS: SurveyRecord[] = [
     title: 'Wakiso Block 118 Boundary & Subdivision Survey',
     type: 'subdivision',
     status: 'approved',
+    assigneeMemberId: 'mem-mer-04',
+    assignmentId: 'asg-wakiso-01',
     assigneeName: 'D. Okello',
     assigneeEmail: 'd.okello@meridian-geomatics.example',
     crs: 'EPSG:4326 / UTM 36N',
@@ -1352,6 +1420,8 @@ export const DEFAULT_SURVEYS: SurveyRecord[] = [
     title: 'East Garden Boundary Opening (Field Party A)',
     type: 'boundary',
     status: 'in_progress',
+    assigneeMemberId: 'mem-mer-04',
+    assignmentId: 'asg-east-01',
     assigneeName: 'D. Okello',
     assigneeEmail: 'd.okello@meridian-geomatics.example',
     crs: 'EPSG:4326 / UTM 36N',
@@ -1393,6 +1463,8 @@ export const DEFAULT_SURVEYS: SurveyRecord[] = [
     title: 'East Garden Independent Check Traverse',
     type: 'traverse',
     status: 'submitted',
+    assigneeMemberId: 'mem-mer-02',
+    assignmentId: 'asg-east-02',
     assigneeName: 'R. Mukasa',
     assigneeEmail: 'r.mukasa@meridian-geomatics.example',
     crs: 'EPSG:4326 / UTM 36N',
