@@ -824,11 +824,16 @@ export function validateAndAnalyzeRevision(input: unknown): SurveyAnalysis {
 
 export function canonicalizeRing(openCorners: Position[], wantCCW: boolean): LinearRing {
   if (openCorners.length < 3) return [...openCorners];
-  const closed: LinearRing = [...openCorners, [openCorners[0][0], openCorners[0][1]]];
+  const base =
+    openCorners.length > 3 && pointsEqual(openCorners[0], openCorners[openCorners.length - 1])
+      ? openCorners.slice(0, -1)
+      : openCorners;
+  if (base.length < 3) return [...openCorners];
+  const closed: LinearRing = [...base, [base[0][0], base[0][1]]];
   const geo = computeRingGeodesic(closed);
   const isCCW = geo.signedAreaM2 >= 0;
   if (isCCW === wantCCW) return closed;
-  const rev = openCorners.slice().reverse();
+  const rev = base.slice().reverse();
   return [...rev, [rev[0][0], rev[0][1]]];
 }
 

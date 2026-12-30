@@ -48,12 +48,37 @@ export interface ParcelRevision {
 
 export type ParcelOrigin = 'synthetic-fixture' | 'local-import' | 'local-draft';
 
+export type UgandaLandBoardStage =
+  | 'instruction_issued'
+  | 'alc_demarcation'
+  | 'control_tied'
+  | 'jrj_submitted'
+  | 'dlb_approved'
+  | 'nlis_registered';
+
 export interface PropertyMetadata {
   reference?: string;
   location?: string;
   tenure?: 'Customary' | 'Freehold' | 'Mailo' | 'Leasehold' | 'Other' | '';
   notes?: string;
   archived?: boolean;
+  // Uganda MLHUD / NLIS & District Land Board cadastral metadata
+  district?: string;
+  county?: string;
+  subCounty?: string;
+  parish?: string;
+  blockNo?: string;
+  plotNo?: string;
+  frvLrvFolio?: string;
+  instructionToSurveyNo?: string;
+  jobRecordJacketNo?: string;
+  landBoardMinuteRef?: string;
+  surveyorRegNo?: string;
+  primaryMarkstoneId?: string;
+  primaryMarkstoneCode?: string;
+  landBoardStage?: UgandaLandBoardStage;
+  alcWitnessed?: boolean;
+  nlisSearchVerified?: boolean;
   vertexMeta?: Array<{
     vertexId: string;
     partIndex: number;
@@ -715,6 +740,7 @@ export interface WorkspaceMemberRecord {
 }
 
 export type SurveyPointType =
+  | 'primary_markstone'
   | 'control_benchmark'
   | 'boundary_beacon'
   | 'traverse_station'
@@ -728,6 +754,12 @@ export type MonumentType =
   | 'wooden_peg'
   | 'virtual';
 
+export type GeodeticControlOrder =
+  | 'primary_order_1'
+  | 'secondary_order_2'
+  | 'tertiary_cadastral'
+  | 'plot_corner';
+
 export interface SurveyPointRecord {
   id: string;
   workspaceId: string;
@@ -735,6 +767,10 @@ export interface SurveyPointRecord {
   surveyId?: string | null;
   surveyRevisionId?: string | null;
   sharedReference?: boolean;
+  isOfficialPrimary?: boolean;
+  controlOrder?: GeodeticControlOrder;
+  authority?: string;
+  datum?: 'Arc1960_UTM36N' | 'Arc1960_UTM36S' | 'WGS84_UTM36N' | 'WGS84_DD';
   code: string;
   name: string;
   pointType: SurveyPointType;

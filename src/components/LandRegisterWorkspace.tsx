@@ -3,8 +3,11 @@ import {
   ArrowLeft,
   CheckCircle2,
   Compass,
+  Copy,
+  Edit3,
   Map as MapIcon,
   Search,
+  Share2,
   Table,
 } from 'lucide-react';
 import {
@@ -33,6 +36,7 @@ import type {
 } from '../types/parcel';
 import { ParcelVectorCanvas } from './ParcelVectorCanvas';
 import { PropertiesWorkspace } from './PropertiesWorkspace';
+import { ContextMenuButton, useMarkstoneContextMenu, type ContextMenuItem } from './ui/ContextMenu';
 import { Button, EmptyState, NoticeBanner, StatusIndicator } from './ui/DesignSystem';
 
 interface LandRegisterWorkspaceProps {
@@ -109,6 +113,79 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
     revisionId: string;
   } | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const { openAtEvent: openParcelContextMenu, menuElement: parcelContextMenu } =
+    useMarkstoneContextMenu();
+
+  const buildParcelContextItems = (p: LocalParcelRecord): ContextMenuItem[] => [
+    {
+      id: 'open-map',
+      label: 'Center & Edit Boundary on Map',
+      icon: <Edit3 className="w-3.5 h-3.5" />,
+      onSelect: () =>
+        onNavigate({
+          surface: 'workspace',
+          workspaceId: wsId,
+          destination: 'map',
+          parcelId: p.id,
+        }),
+    },
+    ...(canCapture
+      ? [
+          {
+            id: 'survey-parcel',
+            label: 'Start Survey for This Parcel',
+            icon: <Compass className="w-3.5 h-3.5" />,
+            onSelect: () => onStartSurveyForParcel(p.id),
+          },
+        ]
+      : []),
+    {
+      id: 'open-dossier',
+      label: 'Open Land Record Overview',
+      icon: <MapIcon className="w-3.5 h-3.5" />,
+      onSelect: () =>
+        onNavigate({
+          surface: 'workspace',
+          workspaceId: wsId,
+          destination: 'land',
+          parcelId: p.id,
+          tab: 'overview',
+        }),
+    },
+    {
+      id: 'copy-summary',
+      label: 'Copy Cadastral Summary',
+      icon: <Copy className="w-3.5 h-3.5" />,
+      dividerBefore: true,
+      onSelect: () => {
+        const ref = [
+          p.revision.alias,
+          p.metadata?.district,
+          p.metadata?.blockNo ? `Block ${p.metadata.blockNo}` : '',
+          p.metadata?.plotNo ? `Plot ${p.metadata.plotNo}` : '',
+          formatArea(p.revision.metrics.netM2, areaUnit),
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(ref).catch(() => {});
+        }
+        setFeedback(`Copied summary for "${p.revision.alias}".`);
+      },
+    },
+    {
+      id: 'share-link',
+      label: 'Copy Direct Parcel Link',
+      icon: <Share2 className="w-3.5 h-3.5" />,
+      onSelect: () => {
+        const url = `${window.location.origin}${window.location.pathname}#/w/${encodeURIComponent(wsId)}/land/${encodeURIComponent(p.id)}`;
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(url).catch(() => {});
+        }
+        setFeedback(`Copied link to "${p.revision.alias}".`);
+      },
+    },
+  ];
 
   const selectedParcel = useMemo(
     () => (selectedParcelId ? parcels.find((p) => p.id === selectedParcelId) ?? null : null),
@@ -196,6 +273,10 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                   Survey this parcel
                 </Button>
               )}
+              <ContextMenuButton
+                ariaLabel={`Actions for ${selectedParcel.revision.alias}`}
+                items={buildParcelContextItems(selectedParcel)}
+              />
             </div>
           </div>
 
@@ -758,8 +839,13 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                 <tbody className="divide-y divide-ms-surface-secondary">
                   {filteredParcels.map((p) => {
                     const survCount = surveys.filter((s) => s.parcelId === p.id).length;
+                    const ctxItems = buildParcelContextItems(p);
                     return (
-                      <tr key={p.id} className="hover:bg-ms-surface-hover">
+                      <tr
+                        key={p.id}
+                        onContextMenu={(e) => openParcelContextMenu(e, ctxItems)}
+                        className="hover:bg-ms-surface-hover"
+                      >
                         <td className="py-2.5 px-3">
                           <button
                             type="button"
@@ -777,7 +863,15 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                             {p.revision.alias}
                           </button>
                           <div className="text-[11px] text-ms-muted">
-                            {p.metadata?.location || p.sourceLabel}
+                            {[
+                              p.metadata?.district,
+                              p.metadata?.blockNo ? `Blk ${p.metadata.blockNo}` : '',
+                              p.metadata?.plotNo ? `Plt ${p.metadata.plotNo}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') ||
+                              p.metadata?.location ||
+                              p.sourceLabel}
                           </div>
                         </td>
                         <td className="py-2.5 px-3 font-mono tabular-nums text-ms-ink">
@@ -789,31 +883,37 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                         <td className="py-2.5 px-3 font-mono tabular-nums text-ms-secondary">
                           {survCount}
                         </td>
-                        <td className="py-2.5 px-3 text-right space-x-1.5">
-                          {canCapture && (
+                        <td className="py-2.5 px-3 text-right">
+                          <div className="inline-flex items-center gap-1.5 justify-end">
+                            {canCapture && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => onStartSurveyForParcel(p.id)}
+                              >
+                                Survey
+                              </Button>
+                            )}
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => onStartSurveyForParcel(p.id)}
+                              onClick={() =>
+                                onNavigate({
+                                  surface: 'workspace',
+                                  workspaceId: wsId,
+                                  destination: 'land',
+                                  parcelId: p.id,
+                                  tab: 'overview',
+                                })
+                              }
                             >
-                              Survey this parcel
+                              Open
                             </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              onNavigate({
-                                surface: 'workspace',
-                                workspaceId: wsId,
-                                destination: 'land',
-                                parcelId: p.id,
-                                tab: 'overview',
-                              })
-                            }
-                          >
-                            Open
-                          </Button>
+                            <ContextMenuButton
+                              ariaLabel={`Actions for ${p.revision.alias}`}
+                              items={ctxItems}
+                            />
+                          </div>
                         </td>
                       </tr>
                     );
@@ -824,6 +924,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
           )}
         </div>
       )}
+      {parcelContextMenu}
     </div>
   );
 };

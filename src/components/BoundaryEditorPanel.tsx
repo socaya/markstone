@@ -3,11 +3,18 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   Check,
+  Copy,
+  Crosshair,
+  Edit3,
+  Hand,
   Lock,
+  Magnet,
   Move,
   Plus,
   Redo2,
   Save,
+  Scissors,
+  ShieldCheck,
   Trash2,
   Undo2,
   Unlock,
@@ -24,26 +31,37 @@ import {
   parseUtmPairInput,
   redoBoundaryEdit,
   setVerticesLocked,
+  trimSessionOverlapAgainstPortfolio,
   undoBoundaryEdit,
   type BoundaryEdgeRef,
   type BoundaryEditSession,
   type BoundaryEditorTool,
 } from '../engine/boundaryEditor';
+import { wgs84ToArc1960Utm } from '../engine/geodesyTools';
+import { checkCandidateRingOverlaps } from '../engine/plotStandards';
 import {
   computeGeodesicLeg,
   formatArea,
   formatBearing,
   formatLength,
 } from '../engine/surveyEngine';
-import type { AreaUnit, LengthUnit, LocalParcelRecord } from '../types/parcel';
+import type { AreaUnit, LengthUnit, LocalParcelRecord, MapLayerRecord } from '../types/parcel';
+import { ContextMenuButton } from './ui/ContextMenu';
 import { InfoHint } from './ui/DesignSystem';
 
 interface BoundaryEditorPanelProps {
   session: BoundaryEditSession;
   portfolioParcels: LocalParcelRecord[];
+  mapLayers?: MapLayerRecord[];
   workspaceId?: string;
   areaUnit: AreaUnit;
   lengthUnit: LengthUnit;
+  mapLockedForEdit?: boolean;
+  onToggleMapLock?: () => void;
+  snapToNeighbors?: boolean;
+  onToggleSnapToNeighbors?: (v: boolean) => void;
+  preventOverlap?: boolean;
+  onTogglePreventOverlap?: (v: boolean) => void;
   onChangeSession: (next: BoundaryEditSession) => void;
   onSaveRevision: () => void;
   onCancel: () => void;
@@ -53,9 +71,16 @@ interface BoundaryEditorPanelProps {
 export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
   session,
   portfolioParcels,
+  mapLayers = [],
   workspaceId,
   areaUnit,
   lengthUnit,
+  mapLockedForEdit = true,
+  onToggleMapLock,
+  snapToNeighbors = true,
+  onToggleSnapToNeighbors,
+  preventOverlap = true,
+  onTogglePreventOverlap,
   onChangeSession,
   onSaveRevision,
   onCancel,
@@ -86,6 +111,18 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
   const activePart = session.present.parts[0];
   const activeRing = activePart?.rings[0];
   const vertices = activeRing?.vertices ?? [];
+
+  const candidateOverlap = useMemo(() => {
+    const openCoords = vertices.map((v): [number, number] => [v.lon, v.lat]);
+    return checkCandidateRingOverlaps(openCoords, portfolioParcels, {
+      excludeParcelId: session.parcelId,
+      mapLayers,
+    });
+  }, [vertices, portfolioParcels, session.parcelId, mapLayers]);
+
+  const hasBlockingOverlap =
+    candidateOverlap.hasOverlap || metrics.overlaps.findings.length > 0;
+  const saveBlockedByOverlap = Boolean(preventOverlap && hasBlockingOverlap);
 
   const allSelectedLocked = useMemo(() => {
     if (session.selectedVertexIds.length === 0) return false;
@@ -267,6 +304,16 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
     onChangeSession(res.session);
   };
 
+  const handleAutoTrimOverlap = () => {
+    const res = trimSessionOverlapAgainstPortfolio(session, portfolioParcels, mapLayers);
+    if (!res.ok) {
+      setLocalError(res.error);
+      return;
+    }
+    setLocalError(null);
+    onChangeSession(res.session);
+  };
+
   const activeError = localError || session.lastError || (!metrics.valid ? metrics.validationError : null);
 
   return (
@@ -351,6 +398,58 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
               <Redo2 className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {onToggleMapLock && (
+            <button
+              type="button"
+              onClick={onToggleMapLock}
+              title={
+                mapLockedForEdit
+                  ? 'Map dragging is locked for precise vertex editing — click to temporarily pan the map'
+                  : 'Pan mode active — click to lock map dragging while editing corners'
+              }
+              className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium cursor-pointer ml-1 ${
+                mapLockedForEdit
+                  ? 'bg-ms-ink text-white'
+                  : 'bg-ms-warning text-white'
+              }`}
+            >
+              {mapLockedForEdit ? <Lock className="w-3 h-3" /> : <Hand className="w-3 h-3" />}
+              {mapLockedForEdit ? 'Map Locked (Edit)' : 'Pan Map'}
+            </button>
+          )}
+
+          {onToggleSnapToNeighbors && (
+            <button
+              type="button"
+              onClick={() => onToggleSnapToNeighbors(!snapToNeighbors)}
+              title="Snap dragged corners to nearby plot boundaries within 2 m"
+              className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium cursor-pointer ${
+                snapToNeighbors
+                  ? 'bg-ms-brand-subtle text-ms-brand border border-ms-brand/30'
+                  : 'bg-ms-surface text-ms-secondary hover:text-ms-ink'
+              }`}
+            >
+              <Magnet className="w-3 h-3" />
+              Snap {snapToNeighbors ? 'On' : 'Off'}
+            </button>
+          )}
+
+          {onTogglePreventOverlap && (
+            <button
+              type="button"
+              onClick={() => onTogglePreventOverlap(!preventOverlap)}
+              title="Block saving while overlapping neighboring plots or road reserves"
+              className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium cursor-pointer ${
+                preventOverlap
+                  ? 'bg-ms-brand-subtle text-ms-brand border border-ms-brand/30'
+                  : 'bg-ms-surface text-ms-secondary hover:text-ms-ink'
+              }`}
+            >
+              <ShieldCheck className="w-3 h-3" />
+              No Overlap {preventOverlap ? 'On' : 'Off'}
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -375,7 +474,12 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
           </button>
           <button
             type="button"
-            disabled={!metrics.valid || !session.dirty}
+            disabled={!metrics.valid || !session.dirty || saveBlockedByOverlap}
+            title={
+              saveBlockedByOverlap
+                ? 'Trim overlap or disable No Overlap before saving'
+                : 'Save boundary revision'
+            }
             onClick={onSaveRevision}
             className="inline-flex items-center gap-1 px-3 h-7 text-[11.5px] font-medium bg-ms-brand text-white hover:bg-ms-brand-hover disabled:opacity-40 cursor-pointer"
           >
@@ -405,25 +509,47 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
         </div>
       )}
 
-      {metrics.overlaps.findings.length > 0 && (
+      {hasBlockingOverlap && (
         <div className="px-3 py-1.5 bg-ms-warning-subtle text-ms-ink text-[11.5px] flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5">
+          <div className="inline-flex items-center gap-1.5 flex-wrap">
             <AlertTriangle className="w-3.5 h-3.5 text-ms-warning shrink-0" />
             <span>
               <strong>
-                {metrics.overlaps.findings.length} overlap
-                {metrics.overlaps.findings.length === 1 ? '' : 's'}
-              </strong>{' '}
-              ({metrics.overlaps.multiplyCoveredAreaM2.toFixed(1)} m² shared)
+                Overlap detected (
+                {Math.max(
+                  candidateOverlap.totalOverlapM2,
+                  metrics.overlaps.multiplyCoveredAreaM2
+                ).toFixed(1)}{' '}
+                m²
+                {candidateOverlap.overlappingNames.length > 0
+                  ? ` with ${candidateOverlap.overlappingNames.slice(0, 2).join(', ')}`
+                  : ''}
+                )
+              </strong>
+              {saveBlockedByOverlap
+                ? ' — trim overlap or turn off No Overlap to save.'
+                : ''}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowOverlapDetails((v) => !v)}
-            className="text-[11px] font-medium text-ms-brand hover:underline cursor-pointer"
-          >
-            {showOverlapDetails ? 'Hide details' : 'Inspect overlaps'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleAutoTrimOverlap}
+              className="inline-flex items-center gap-1 px-2.5 h-6 bg-ms-brand text-white text-[11px] font-medium hover:bg-ms-brand-hover cursor-pointer"
+            >
+              <Scissors className="w-3 h-3" />
+              Auto-Trim Overlap
+            </button>
+            {metrics.overlaps.findings.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowOverlapDetails((v) => !v)}
+                className="text-[11px] font-medium text-ms-brand hover:underline cursor-pointer"
+              >
+                {showOverlapDetails ? 'Hide details' : 'Inspect overlaps'}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -637,14 +763,81 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                             </button>
                           </span>
                         ) : (
-                          <button
-                            type="button"
-                            disabled={v.locked}
-                            onClick={() => startInlineEdit(v)}
-                            className="px-1.5 py-0.5 bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 cursor-pointer"
-                          >
-                            Edit
-                          </button>
+                          <span className="inline-flex items-center gap-1 justify-end">
+                            <button
+                              type="button"
+                              disabled={v.locked}
+                              onClick={() => startInlineEdit(v)}
+                              className="px-1.5 py-0.5 bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                            <ContextMenuButton
+                              ariaLabel={`Actions for corner P${idx + 1}`}
+                              size="sm"
+                              items={[
+                                {
+                                  id: 'center',
+                                  label: `Center Map on P${idx + 1}`,
+                                  icon: <Crosshair className="w-3.5 h-3.5" />,
+                                  disabled: !onSelectVertexFocus,
+                                  onSelect: () => {
+                                    toggleSelectVertex(v.vertexId, false);
+                                    onSelectVertexFocus?.(v.lon, v.lat);
+                                  },
+                                },
+                                {
+                                  id: 'edit-coords',
+                                  label: 'Edit Coordinates',
+                                  icon: <Edit3 className="w-3.5 h-3.5" />,
+                                  disabled: v.locked,
+                                  onSelect: () => startInlineEdit(v),
+                                },
+                                {
+                                  id: 'toggle-lock',
+                                  label: v.locked ? 'Unlock Monument' : 'Lock Monument',
+                                  icon: v.locked ? (
+                                    <Unlock className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Lock className="w-3.5 h-3.5" />
+                                  ),
+                                  onSelect: () =>
+                                    onChangeSession(
+                                      setVerticesLocked(session, [v.vertexId], !v.locked)
+                                    ),
+                                },
+                                {
+                                  id: 'copy-coords',
+                                  label: 'Copy WGS84 & Arc 1960',
+                                  icon: <Copy className="w-3.5 h-3.5" />,
+                                  dividerBefore: true,
+                                  onSelect: () => {
+                                    const arc = wgs84ToArc1960Utm(v.lon, v.lat);
+                                    const txt = `P${idx + 1}: ${v.lat.toFixed(6)}, ${v.lon.toFixed(6)} | Arc1960 ${arc.zone}${arc.hemisphere} ${arc.easting.toFixed(2)}E ${arc.northing.toFixed(2)}N`;
+                                    if (navigator.clipboard?.writeText) {
+                                      navigator.clipboard.writeText(txt).catch(() => {});
+                                    }
+                                  },
+                                },
+                                {
+                                  id: 'delete',
+                                  label: `Delete Corner P${idx + 1}`,
+                                  icon: <Trash2 className="w-3.5 h-3.5" />,
+                                  danger: true,
+                                  disabled: v.locked || vertices.length <= 3,
+                                  onSelect: () => {
+                                    const res = deleteBoundaryVertices(session, [v.vertexId]);
+                                    if (!res.ok) {
+                                      setLocalError(res.error);
+                                      return;
+                                    }
+                                    setLocalError(null);
+                                    onChangeSession(res.session);
+                                  },
+                                },
+                              ]}
+                            />
+                          </span>
                         )}
                       </td>
                     </tr>

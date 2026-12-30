@@ -1,13 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import {
   Camera,
+  CheckCircle2,
   Compass,
+  Copy,
   Download,
+  Edit3,
   Eye,
   Import,
+  Landmark,
   MapPin,
   Plus,
   Trash2,
+  Triangle,
   X,
 } from 'lucide-react';
 import { wgs84ToUtm } from '../engine/advancedSurvey';
@@ -15,12 +20,18 @@ import { solveCogoInverse, wgs84ToArc1960Utm } from '../engine/geodesyTools';
 import { getOfflineBlob, putOfflineBlob } from '../engine/offlineBlobDb';
 import { appendAuditEvent, ROLE_LABELS, type PlatformState } from '../engine/platformStore';
 import { normalizeGeometryToParts } from '../engine/surveyEngine';
+import {
+  UGANDA_PRIMARY_MARKSTONE_CATALOG,
+  isPrimaryMarkstonePoint,
+} from '../engine/ugandaSurveyStandards';
 import type {
+  GeodeticControlOrder,
   LocalParcelRecord,
   MonumentType,
   SurveyPointRecord,
   SurveyPointType,
 } from '../types/parcel';
+import { ContextMenuButton, useMarkstoneContextMenu, type ContextMenuItem } from './ui/ContextMenu';
 import {
   Badge,
   Button,
@@ -39,10 +50,18 @@ interface Props {
 }
 
 const POINT_TYPE_LABELS: Record<SurveyPointType, string> = {
+  primary_markstone: 'Primary Markstone (Official Control)',
   control_benchmark: 'Control Benchmark',
   boundary_beacon: 'Boundary Beacon',
   traverse_station: 'Traverse Station',
   stakeout_target: 'Stakeout Target',
+};
+
+const CONTROL_ORDER_LABELS: Record<GeodeticControlOrder, string> = {
+  primary_order_1: 'Primary (1st Order Trig / National)',
+  secondary_order_2: 'Secondary (2nd Order Control)',
+  tertiary_cadastral: 'Tertiary (3rd Order Cadastral)',
+  plot_corner: 'Plot Corner / Local Control',
 };
 
 const MONUMENT_LABELS: Record<MonumentType, string> = {
@@ -66,9 +85,15 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
     [platform.surveyPoints, wsId]
   );
 
+  const primaryCount = useMemo(
+    () => points.filter((p) => isPrimaryMarkstonePoint(p)).length,
+    [points]
+  );
+
   const [filterType, setFilterType] = useState<'all' | SurveyPointType>('all');
   const [search, setSearch] = useState('');
   const [showCreate, setShowCreate] = useState(false);
+  const [editingPointId, setEditingPointId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [photoPreviewTitle, setPhotoPreviewTitle] = useState('');
@@ -81,14 +106,20 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
   // Form fields
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [pointType, setPointType] = useState<SurveyPointType>('boundary_beacon');
+  const [pointType, setPointType] = useState<SurveyPointType>('primary_markstone');
   const [monumentType, setMonumentType] = useState<MonumentType>('concrete_markstone');
+  const [controlOrder, setControlOrder] = useState<GeodeticControlOrder>('primary_order_1');
+  const [authority, setAuthority] = useState('MLHUD Surveys & Mapping (Uganda)');
+  const [datum, setDatum] = useState<NonNullable<SurveyPointRecord['datum']>>('Arc1960_UTM36N');
   const [parcelId, setParcelId] = useState(selectedParcelId);
   const [lon, setLon] = useState('32.582000');
   const [lat, setLat] = useState('0.314500');
   const [elevationM, setElevationM] = useState('1200.0');
-  const [accuracyM] = useState('0.020');
+  const [accuracyM, setAccuracyM] = useState('0.015');
   const [notes, setNotes] = useState('');
+
+  const { openAtEvent: openRowContextMenu, menuElement: rowContextMenu } =
+    useMarkstoneContextMenu();
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -98,6 +129,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
       return (
         p.code.toLowerCase().includes(q) ||
         p.name.toLowerCase().includes(q) ||
+        (p.authority ?? '').toLowerCase().includes(q) ||
         p.notes.toLowerCase().includes(q)
       );
     });
@@ -114,24 +146,109 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
     };
   }, [points, stakeoutTargetId, baseLon, baseLat]);
 
-  const handleAddPoint = (e: React.FormEvent) => {
+  const resetForm = () => {
+    setEditingPointId(null);
+    setCode('');
+    setName('');
+    setPointType('primary_markstone');
+    setMonumentType('concrete_markstone');
+    setControlOrder('primary_order_1');
+    setAuthority('MLHUD Surveys & Mapping (Uganda)');
+    setDatum('Arc1960_UTM36N');
+    setParcelId('');
+    setLon('32.582000');
+    setLat('0.314500');
+    setElevationM('1200.0');
+    setAccuracyM('0.015');
+    setNotes('');
+  };
+
+  const startEditPoint = (pt: SurveyPointRecord) => {
+    setEditingPointId(pt.id);
+    setCode(pt.code);
+    setName(pt.name);
+    setPointType(pt.pointType);
+    setMonumentType(pt.monumentType);
+    setControlOrder(pt.controlOrder ?? 'primary_order_1');
+    setAuthority(pt.authority ?? 'MLHUD Surveys & Mapping (Uganda)');
+    setDatum(pt.datum ?? 'Arc1960_UTM36N');
+    setParcelId(pt.parcelId);
+    setLon(pt.lon.toFixed(6));
+    setLat(pt.lat.toFixed(6));
+    setElevationM(pt.elevationM != null ? String(pt.elevationM) : '');
+    setAccuracyM(pt.accuracyM != null ? String(pt.accuracyM) : '0.020');
+    setNotes(pt.notes);
+    setShowCreate(true);
+  };
+
+  const handleSavePoint = (e: React.FormEvent) => {
     e.preventDefault();
     const nLon = Number(lon);
     const nLat = Number(lat);
     if (!code.trim() || !Number.isFinite(nLon) || !Number.isFinite(nLat)) return;
+    const isPrimary = pointType === 'primary_markstone';
+
+    if (editingPointId) {
+      const updated = platform.surveyPoints.map((x) =>
+        x.id === editingPointId
+          ? {
+              ...x,
+              parcelId: isPrimary ? '' : parcelId || '',
+              code: code.trim().toUpperCase(),
+              name: name.trim() || code.trim().toUpperCase(),
+              pointType,
+              monumentType,
+              isOfficialPrimary: isPrimary,
+              controlOrder: isPrimary || pointType === 'control_benchmark' ? controlOrder : undefined,
+              authority:
+                isPrimary || pointType === 'control_benchmark'
+                  ? authority.trim() || undefined
+                  : undefined,
+              datum: isPrimary || pointType === 'control_benchmark' ? datum : undefined,
+              lon: nLon,
+              lat: nLat,
+              elevationM: elevationM.trim() ? Number(elevationM) : null,
+              accuracyM: accuracyM.trim() ? Number(accuracyM) : null,
+              notes: notes.trim(),
+            }
+          : x
+      );
+      const next = appendAuditEvent(
+        { ...platform, surveyPoints: updated },
+        {
+          actorName: ROLE_LABELS[platform.activeRole],
+          actorRole: platform.activeRole,
+          action: 'point.updated',
+          targetType: 'survey_point',
+          targetId: editingPointId,
+          summary: `Updated ${POINT_TYPE_LABELS[pointType]} ${code.trim().toUpperCase()}.`,
+        }
+      );
+      onUpdatePlatform(next);
+      setFeedback(`Updated survey station ${code.trim().toUpperCase()}.`);
+      resetForm();
+      setShowCreate(false);
+      return;
+    }
+
     const pt: SurveyPointRecord = {
       id: `pt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       workspaceId: wsId,
-      parcelId: parcelId || '',
+      parcelId: isPrimary ? '' : parcelId || '',
       code: code.trim().toUpperCase(),
       name: name.trim() || code.trim().toUpperCase(),
       pointType,
       monumentType,
+      isOfficialPrimary: isPrimary,
+      controlOrder: isPrimary || pointType === 'control_benchmark' ? controlOrder : undefined,
+      authority:
+        isPrimary || pointType === 'control_benchmark' ? authority.trim() || undefined : undefined,
+      datum: isPrimary || pointType === 'control_benchmark' ? datum : undefined,
       lon: nLon,
       lat: nLat,
       elevationM: elevationM.trim() ? Number(elevationM) : null,
       accuracyM: accuracyM.trim() ? Number(accuracyM) : null,
-      status: 'observed',
+      status: isPrimary ? 'verified' : 'observed',
       notes: notes.trim(),
       observedAtUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
     };
@@ -140,18 +257,64 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
       {
         actorName: ROLE_LABELS[platform.activeRole],
         actorRole: platform.activeRole,
-        action: 'point.created',
+        action: isPrimary ? 'primary_markstone.registered' : 'point.created',
         targetType: 'survey_point',
         targetId: pt.id,
         summary: `Registered ${POINT_TYPE_LABELS[pt.pointType]} ${pt.code} (${MONUMENT_LABELS[pt.monumentType]}).`,
       }
     );
     onUpdatePlatform(next);
-    setCode('');
-    setName('');
-    setNotes('');
+    resetForm();
     setShowCreate(false);
-    setFeedback(`Saved survey point ${pt.code}.`);
+    setFeedback(`Saved ${isPrimary ? 'Primary Markstone' : 'survey point'} ${pt.code}.`);
+  };
+
+  const handleLoadUgandaPrimaryCatalog = () => {
+    const existingCodes = new Set(points.map((p) => p.code.toUpperCase()));
+    const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const created: SurveyPointRecord[] = [];
+    for (const st of UGANDA_PRIMARY_MARKSTONE_CATALOG) {
+      if (existingCodes.has(st.code.toUpperCase())) continue;
+      created.push({
+        id: `pt-pm-${st.code.toLowerCase()}-${Date.now()}`,
+        workspaceId: wsId,
+        parcelId: '',
+        code: st.code,
+        name: st.name,
+        pointType: 'primary_markstone',
+        monumentType: 'concrete_markstone',
+        isOfficialPrimary: true,
+        controlOrder: st.controlOrder,
+        authority: st.authority,
+        datum: st.datum,
+        lon: st.lon,
+        lat: st.lat,
+        elevationM: st.elevationM,
+        accuracyM: 0.015,
+        status: 'verified',
+        notes: `${st.district} (${st.notes})`,
+        observedAtUtc: nowIso,
+      });
+    }
+    if (created.length === 0) {
+      setFeedback('All Uganda Primary Markstone reference stations are already in this workspace.');
+      return;
+    }
+    const next = appendAuditEvent(
+      { ...platform, surveyPoints: [...created, ...platform.surveyPoints] },
+      {
+        actorName: ROLE_LABELS[platform.activeRole],
+        actorRole: platform.activeRole,
+        action: 'primary_markstone.catalog_imported',
+        targetType: 'workspace',
+        targetId: wsId,
+        summary: `Imported ${created.length} Uganda Primary Markstone reference stations (synthetic/indicative).`,
+      }
+    );
+    onUpdatePlatform(next);
+    setFeedback(
+      `Imported ${created.length} Uganda Primary Markstone reference stations (synthetic/indicative — verify official MLHUD Entebbe coordinates for legal filings).`
+    );
   };
 
   const handleImportParcelCorners = () => {
@@ -161,10 +324,11 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
     if (!parts.length) return;
     const ring = parts[0][0].slice(0, -1);
     const existingCodes = new Set(points.map((p) => p.code));
-    const prefix = parcel.revision.alias
-      .replace(/[^A-Za-z0-9]/g, '')
-      .slice(0, 4)
-      .toUpperCase() || 'PT';
+    const prefix =
+      parcel.revision.alias
+        .replace(/[^A-Za-z0-9]/g, '')
+        .slice(0, 4)
+        .toUpperCase() || 'PT';
     const created: SurveyPointRecord[] = [];
     ring.forEach(([pLon, pLat], idx) => {
       const c = `MK-${prefix}-C${idx + 1}`;
@@ -247,8 +411,123 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
     }
   };
 
+  const copyPointCoords = (pt: SurveyPointRecord) => {
+    const u = wgs84ToUtm(pt.lon, pt.lat);
+    const arc = wgs84ToArc1960Utm(pt.lon, pt.lat);
+    const text = `${pt.code} (${pt.name}) | WGS84: ${pt.lat.toFixed(6)}, ${pt.lon.toFixed(6)} | UTM ${u.zone}${u.hemisphere}: ${u.easting.toFixed(2)}E, ${u.northing.toFixed(2)}N | Arc1960 ${arc.zone}${arc.hemisphere}: ${arc.easting.toFixed(2)}E, ${arc.northing.toFixed(2)}N`;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setFeedback(`Copied coordinates for ${pt.code}.`);
+  };
+
+  const exportSinglePointGeoJson = (pt: SurveyPointRecord) => {
+    const fc = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          id: pt.id,
+          properties: {
+            code: pt.code,
+            name: pt.name,
+            pointType: pt.pointType,
+            monumentType: pt.monumentType,
+            isOfficialPrimary: Boolean(pt.isOfficialPrimary),
+            controlOrder: pt.controlOrder ?? null,
+            authority: pt.authority ?? null,
+            datum: pt.datum ?? null,
+            elevationM: pt.elevationM,
+            status: pt.status,
+          },
+          geometry: {
+            type: 'Point',
+            coordinates: pt.elevationM != null ? [pt.lon, pt.lat, pt.elevationM] : [pt.lon, pt.lat],
+          },
+        },
+      ],
+    };
+    const blob = new Blob([JSON.stringify(fc, null, 2)], { type: 'application/geo+json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${pt.code.toLowerCase()}.geojson`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const updatePointStatus = (pt: SurveyPointRecord, status: SurveyPointRecord['status']) => {
+    const nextPts = platform.surveyPoints.map((x) => (x.id === pt.id ? { ...x, status } : x));
+    onUpdatePlatform({ ...platform, surveyPoints: nextPts });
+    setFeedback(`Marked ${pt.code} as ${status}.`);
+  };
+
+  const deletePoint = (pt: SurveyPointRecord) => {
+    onUpdatePlatform({
+      ...platform,
+      surveyPoints: platform.surveyPoints.filter((x) => x.id !== pt.id),
+    });
+    setFeedback(`Deleted survey point ${pt.code}.`);
+  };
+
+  const buildPointContextItems = (pt: SurveyPointRecord): ContextMenuItem[] => [
+    {
+      id: 'edit',
+      label: 'Edit Station / Coordinates',
+      icon: <Edit3 className="w-3.5 h-3.5" />,
+      onSelect: () => startEditPoint(pt),
+    },
+    {
+      id: 'stakeout',
+      label: 'Set as Stakeout Target',
+      icon: <Compass className="w-3.5 h-3.5" />,
+      onSelect: () => {
+        setStakeoutTargetId(pt.id);
+        setFeedback(`Stakeout calculator targeted ${pt.code}.`);
+      },
+    },
+    {
+      id: 'use-as-base',
+      label: 'Use as Setup / Base Station',
+      icon: <Triangle className="w-3.5 h-3.5" />,
+      onSelect: () => {
+        setBaseLon(pt.lon.toFixed(6));
+        setBaseLat(pt.lat.toFixed(6));
+        setFeedback(`Set ${pt.code} as stakeout setup base station.`);
+      },
+    },
+    {
+      id: 'copy-coords',
+      label: 'Copy WGS84 & Arc 1960 Coords',
+      icon: <Copy className="w-3.5 h-3.5" />,
+      dividerBefore: true,
+      onSelect: () => copyPointCoords(pt),
+    },
+    {
+      id: 'export-geojson',
+      label: 'Export Station GeoJSON',
+      icon: <Download className="w-3.5 h-3.5" />,
+      onSelect: () => exportSinglePointGeoJson(pt),
+    },
+    {
+      id: 'mark-verified',
+      label: pt.status === 'verified' ? 'Mark Observed' : 'Mark Verified',
+      icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+      dividerBefore: true,
+      onSelect: () => updatePointStatus(pt, pt.status === 'verified' ? 'observed' : 'verified'),
+    },
+    {
+      id: 'delete',
+      label: 'Delete Station',
+      icon: <Trash2 className="w-3.5 h-3.5" />,
+      danger: true,
+      onSelect: () => deletePoint(pt),
+    },
+  ];
+
   const exportCsv = () => {
-    const header = 'Code,Name,Type,Monument,Longitude,Latitude,UTM_Easting,UTM_Northing,UTM_Zone,Arc1960_E,Arc1960_N,Elev_M,Acc_M,Status\n';
+    const header =
+      'Code,Name,Type,ControlOrder,Authority,Datum,Monument,Longitude,Latitude,UTM_Easting,UTM_Northing,UTM_Zone,Arc1960_E,Arc1960_N,Elev_M,Acc_M,Status\n';
     const rows = filtered
       .map((p) => {
         const u = wgs84ToUtm(p.lon, p.lat);
@@ -257,6 +536,9 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
           p.code,
           `"${p.name.replace(/"/g, '""')}"`,
           p.pointType,
+          p.controlOrder ?? '',
+          `"${(p.authority ?? '').replace(/"/g, '""')}"`,
+          `"${(p.datum ?? '').replace(/"/g, '""')}"`,
           p.monumentType,
           p.lon.toFixed(7),
           p.lat.toFixed(7),
@@ -290,6 +572,10 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
           code: p.code,
           name: p.name,
           pointType: p.pointType,
+          isOfficialPrimary: Boolean(p.isOfficialPrimary),
+          controlOrder: p.controlOrder ?? null,
+          authority: p.authority ?? null,
+          datum: p.datum ?? null,
           monumentType: p.monumentType,
           elevationM: p.elevationM,
           accuracyM: p.accuracyM,
@@ -310,16 +596,23 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
     URL.revokeObjectURL(url);
   };
 
+  const isControlForm =
+    pointType === 'primary_markstone' || pointType === 'control_benchmark';
+
   return (
     <div className="space-y-2.5">
       <PageHeader
-        title="Survey Points, Beacons & Control Benchmarks"
-        description="Manage geodetic control stations, concrete markstones, iron pins, corner photo evidence, and field stakeout vectors."
+        title="Primary Markstones, Beacons & Control Stations"
+        description="Manage official Primary Markstone reference points, Arc 1960 / WGS84 control benchmarks, concrete markstones, corner photo evidence, and field stakeout vectors."
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
+            <Button variant="secondary" size="sm" onClick={handleLoadUgandaPrimaryCatalog}>
+              <Landmark className="w-3.5 h-3.5" />
+              Uganda Primary Ref Set
+            </Button>
             <Button variant="secondary" size="sm" onClick={handleImportParcelCorners}>
               <Import className="w-3.5 h-3.5" />
-              Import Selected Parcel Corners
+              Import Parcel Corners
             </Button>
             <Button variant="secondary" size="sm" onClick={exportCsv}>
               <Download className="w-3.5 h-3.5" />
@@ -329,9 +622,21 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
               <Download className="w-3.5 h-3.5" />
               GeoJSON
             </Button>
-            <Button variant="primary" size="sm" onClick={() => setShowCreate((v) => !v)}>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                if (showCreate) {
+                  resetForm();
+                  setShowCreate(false);
+                } else {
+                  resetForm();
+                  setShowCreate(true);
+                }
+              }}
+            >
               <Plus className="w-3.5 h-3.5" />
-              {showCreate ? 'Close' : 'New Point / Beacon'}
+              {showCreate ? 'Close' : 'New Primary Markstone / Point'}
             </Button>
           </div>
         }
@@ -341,7 +646,11 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
         <NoticeBanner tone="success">
           <div className="flex items-center justify-between gap-2">
             <span>{feedback}</span>
-            <button type="button" className="text-[11px] font-semibold underline" onClick={() => setFeedback(null)}>
+            <button
+              type="button"
+              className="text-[11px] font-semibold underline"
+              onClick={() => setFeedback(null)}
+            >
               Dismiss
             </button>
           </div>
@@ -349,15 +658,21 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
       )}
 
       {showCreate && (
-        <SectionCard title="Register Survey Point or Monument">
-          <form onSubmit={handleAddPoint} className="grid grid-cols-2 md:grid-cols-4 gap-2">
+        <SectionCard
+          title={
+            editingPointId
+              ? `Edit Survey Station (${code})`
+              : 'Register Primary Markstone or Survey Point'
+          }
+        >
+          <form onSubmit={handleSavePoint} className="grid grid-cols-2 md:grid-cols-4 gap-2">
             <label className="block space-y-1">
-              <span className="text-[11px] text-ms-secondary">Beacon / Control Code *</span>
+              <span className="text-[11px] text-ms-secondary">Station / Beacon Code *</span>
               <input
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="e.g. BM-WKS-09"
+                placeholder="e.g. PM-KMP-02"
                 className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
               />
             </label>
@@ -366,7 +681,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="North-East Concrete Pillar"
+                placeholder="Kololo Primary Trig Pillar"
                 className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
               />
             </label>
@@ -398,6 +713,60 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                 ))}
               </select>
             </label>
+
+            {isControlForm && (
+              <>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-ms-secondary">Geodetic Control Order</span>
+                  <select
+                    value={controlOrder}
+                    onChange={(e) => setControlOrder(e.target.value as GeodeticControlOrder)}
+                    className="w-full h-8 px-2 text-[12px] text-ms-ink"
+                  >
+                    {Object.entries(CONTROL_ORDER_LABELS).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-ms-secondary">Establishing Authority</span>
+                  <input
+                    value={authority}
+                    onChange={(e) => setAuthority(e.target.value)}
+                    placeholder="MLHUD Surveys & Mapping (Uganda)"
+                    className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-ms-secondary">Reference Datum</span>
+                  <select
+                    value={datum}
+                    onChange={(e) =>
+                      setDatum(e.target.value as NonNullable<SurveyPointRecord['datum']>)
+                    }
+                    className="w-full h-8 px-2 text-[12px] text-ms-ink"
+                  >
+                    <option value="Arc1960_UTM36N">Arc 1960 / UTM 36N</option>
+                    <option value="Arc1960_UTM36S">Arc 1960 / UTM 36S</option>
+                    <option value="WGS84_UTM36N">WGS84 / UTM 36N</option>
+                    <option value="WGS84_DD">WGS84 Decimal Degrees</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-ms-secondary">Horizontal Accuracy (m)</span>
+                  <input
+                    type="number"
+                    step="any"
+                    value={accuracyM}
+                    onChange={(e) => setAccuracyM(e.target.value)}
+                    className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
+                  />
+                </label>
+              </>
+            )}
+
             <label className="block space-y-1">
               <span className="text-[11px] text-ms-secondary">Longitude (WGS84)</span>
               <input
@@ -431,11 +800,12 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
             <label className="block space-y-1">
               <span className="text-[11px] text-ms-secondary">Linked Parcel</span>
               <select
-                value={parcelId}
+                value={pointType === 'primary_markstone' ? '' : parcelId}
+                disabled={pointType === 'primary_markstone'}
                 onChange={(e) => setParcelId(e.target.value)}
-                className="w-full h-8 px-2 text-[12px] text-ms-ink"
+                className="w-full h-8 px-2 text-[12px] text-ms-ink disabled:opacity-60"
               >
-                <option value="">Independent Control Station</option>
+                <option value="">Independent Official Reference Station</option>
                 {parcels.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.revision.alias}
@@ -444,17 +814,17 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
               </select>
             </label>
             <label className="block space-y-1 md:col-span-3">
-              <span className="text-[11px] text-ms-secondary">Monument Notes</span>
+              <span className="text-[11px] text-ms-secondary">Monument &amp; Witness Notes</span>
               <input
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Witness marks, depth, surrounding landmarks…"
+                placeholder="Witness marks, pillar height, MLHUD trig sheet reference…"
                 className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
               />
             </label>
-            <div className="flex items-end">
+            <div className="flex items-end gap-1.5">
               <Button type="submit" variant="primary" size="sm" className="w-full">
-                Save Point
+                {editingPointId ? 'Update Station' : 'Save Station'}
               </Button>
             </div>
           </form>
@@ -463,12 +833,12 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
 
       {/* Stakeout Vector Calculator */}
       <SectionCard
-        title="Field Stakeout Vector Calculator"
-        description="Compute true WGS84 azimuth, back-bearing, and horizontal ground distance from your rover/base setup to any target beacon."
+        title="Primary Reference Tie & Field Stakeout Vector Calculator"
+        description="Compute true WGS84 azimuth, back-bearing, ΔE/ΔN, and horizontal ground distance from any Primary Markstone or rover setup to a target beacon."
       >
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
           <label className="block space-y-1">
-            <span className="text-[11px] text-ms-secondary">Setup / Rover Lon</span>
+            <span className="text-[11px] text-ms-secondary">Setup / Primary Lon</span>
             <input
               value={baseLon}
               onChange={(e) => setBaseLon(e.target.value)}
@@ -476,7 +846,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-[11px] text-ms-secondary">Setup / Rover Lat</span>
+            <span className="text-[11px] text-ms-secondary">Setup / Primary Lat</span>
             <input
               value={baseLat}
               onChange={(e) => setBaseLat(e.target.value)}
@@ -484,7 +854,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-[11px] text-ms-secondary">Target Beacon / Point</span>
+            <span className="text-[11px] text-ms-secondary">Target Beacon / Station</span>
             <select
               value={stakeoutTargetId}
               onChange={(e) => setStakeoutTargetId(e.target.value)}
@@ -493,6 +863,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
               <option value="">Select target point…</option>
               {points.map((p) => (
                 <option key={p.id} value={p.id}>
+                  {isPrimaryMarkstonePoint(p) ? '▲ ' : '◆ '}
                   {p.code} — {p.name}
                 </option>
               ))}
@@ -514,7 +885,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                 </span>
               </div>
             ) : (
-              <span className="text-[11px] text-ms-muted">Pick a target beacon for live stakeout</span>
+              <span className="text-[11px] text-ms-muted">Pick a target beacon for live tie</span>
             )}
           </div>
         </div>
@@ -522,14 +893,34 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
 
       {/* Filter & Registry Table */}
       <SectionCard
-        title={`Workspace Point Registry (${filtered.length})`}
+        title={`Survey Station & Primary Markstone Registry (${filtered.length} · ${primaryCount} Primary)`}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
+            <div className="inline-flex bg-ms-surface-secondary p-0.5 text-[11px]">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'primary_markstone', label: `Primary (${primaryCount})` },
+                  { id: 'boundary_beacon', label: 'Beacons' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterType(tab.id)}
+                  className={`px-2 py-0.5 font-medium cursor-pointer ${
+                    filterType === tab.id ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter code or name…"
-              className="h-7 px-2.5 text-[12px] text-ms-ink w-40"
+              placeholder="Filter code, name, authority…"
+              className="h-7 px-2.5 text-[12px] text-ms-ink w-44"
             />
             <select
               value={filterType}
@@ -550,35 +941,56 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
         {filtered.length === 0 ? (
           <EmptyState
             icon={<MapPin className="w-6 h-6" />}
-            title="No survey points registered"
-            description="Import corners from an active parcel or register a geodetic control benchmark."
+            title="No survey stations matching filter"
+            description="Import Uganda Primary Markstone reference stations, import corners from an active parcel, or register a new station."
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-[12px]">
               <thead>
                 <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary">
-                  <th className="py-2 px-3">Code & Name</th>
-                  <th className="py-2 px-3">Type / Monument</th>
+                  <th className="py-2 px-3">Code &amp; Name</th>
+                  <th className="py-2 px-3">Category / Authority</th>
                   <th className="py-2 px-3">WGS84 (Lon, Lat)</th>
-                  <th className="py-2 px-3">UTM (E, N)</th>
+                  <th className="py-2 px-3">Arc 1960 / UTM (E, N)</th>
                   <th className="py-2 px-3">Status</th>
-                  <th className="py-2 px-3 text-right">Evidence & Actions</th>
+                  <th className="py-2 px-3 text-right">Evidence &amp; Menu</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {filtered.map((pt) => {
                   const u = wgs84ToUtm(pt.lon, pt.lat);
+                  const arc = wgs84ToArc1960Utm(pt.lon, pt.lat);
+                  const isPrimary = isPrimaryMarkstonePoint(pt);
+                  const ctxItems = buildPointContextItems(pt);
                   return (
-                    <tr key={pt.id} className="hover:bg-ms-surface-hover">
+                    <tr
+                      key={pt.id}
+                      onContextMenu={(e) => openRowContextMenu(e, ctxItems)}
+                      className="hover:bg-ms-surface-hover"
+                    >
                       <td className="py-2 px-3">
-                        <div className="font-mono font-bold text-ms-brand">{pt.code}</div>
+                        <div className="flex items-center gap-1.5">
+                          {isPrimary && (
+                            <span
+                              className="px-1 py-0.2 bg-[#1e3a8a] text-white text-[9.5px] font-bold"
+                              title="Primary Markstone Official Reference"
+                            >
+                              ▲
+                            </span>
+                          )}
+                          <span className="font-mono font-bold text-ms-brand">{pt.code}</span>
+                        </div>
                         <div className="text-[11px] text-ms-ink">{pt.name}</div>
                       </td>
                       <td className="py-2 px-3">
-                        <Badge tone="neutral">{POINT_TYPE_LABELS[pt.pointType]}</Badge>
-                        <div className="text-[11px] text-ms-muted mt-0.5">
-                          {MONUMENT_LABELS[pt.monumentType]}
+                        <Badge tone={isPrimary ? 'brand' : 'neutral'}>
+                          {isPrimary ? 'Primary Markstone' : POINT_TYPE_LABELS[pt.pointType]}
+                        </Badge>
+                        <div className="text-[10.5px] text-ms-muted mt-0.5">
+                          {pt.authority
+                            ? `${pt.authority}${pt.controlOrder ? ` · ${pt.controlOrder.replace(/_/g, ' ')}` : ''}`
+                            : MONUMENT_LABELS[pt.monumentType]}
                         </div>
                       </td>
                       <td className="py-2 px-3 font-mono text-[11px] text-ms-ink">
@@ -588,20 +1000,21 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                         )}
                       </td>
                       <td className="py-2 px-3 font-mono text-[11px] text-ms-secondary">
-                        E {u.easting.toFixed(2)} · N {u.northing.toFixed(2)}
-                        <div className="text-[10px] text-ms-muted">Zone {u.zone}{u.hemisphere}</div>
+                        <div>
+                          Arc {arc.zone}
+                          {arc.hemisphere}: {arc.easting.toFixed(1)}E · {arc.northing.toFixed(1)}N
+                        </div>
+                        <div className="text-[10px] text-ms-muted">
+                          WGS {u.zone}
+                          {u.hemisphere}: {u.easting.toFixed(1)}E · {u.northing.toFixed(1)}N
+                        </div>
                       </td>
                       <td className="py-2 px-3">
                         <select
                           value={pt.status}
-                          onChange={(e) => {
-                            const nextPts = platform.surveyPoints.map((x) =>
-                              x.id === pt.id
-                                ? { ...x, status: e.target.value as SurveyPointRecord['status'] }
-                                : x
-                            );
-                            onUpdatePlatform({ ...platform, surveyPoints: nextPts });
-                          }}
+                          onChange={(e) =>
+                            updatePointStatus(pt, e.target.value as SurveyPointRecord['status'])
+                          }
                           className="h-7 px-2 text-[11px] text-ms-ink"
                         >
                           <option value="observed">Observed</option>
@@ -617,7 +1030,10 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                               <Eye className="w-3.5 h-3.5 text-ms-brand" />
                             </Button>
                           )}
-                          <label className="inline-flex items-center justify-center h-7 px-2 bg-ms-surface-secondary hover:bg-ms-surface-hover cursor-pointer text-[11px] text-ms-secondary">
+                          <label
+                            title="Attach monument photo"
+                            className="inline-flex items-center justify-center h-7 px-2 bg-ms-surface-secondary hover:bg-ms-surface-hover cursor-pointer text-[11px] text-ms-secondary"
+                          >
                             <Camera className="w-3.5 h-3.5" />
                             <input
                               type="file"
@@ -630,26 +1046,10 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                               }}
                             />
                           </label>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setStakeoutTargetId(pt.id)}
-                            title="Target for stakeout"
-                          >
-                            <Compass className="w-3.5 h-3.5 text-ms-brand" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              onUpdatePlatform({
-                                ...platform,
-                                surveyPoints: platform.surveyPoints.filter((x) => x.id !== pt.id),
-                              })
-                            }
-                          >
-                            <Trash2 className="w-3.5 h-3.5 text-ms-error" />
-                          </Button>
+                          <ContextMenuButton
+                            ariaLabel={`Actions for ${pt.code}`}
+                            items={ctxItems}
+                          />
                         </div>
                       </td>
                     </tr>
@@ -660,6 +1060,8 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
           </div>
         )}
       </SectionCard>
+
+      {rowContextMenu}
 
       {photoPreviewUrl && (
         <div
@@ -680,7 +1082,11 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <img src={photoPreviewUrl} alt={photoPreviewTitle} className="w-full max-h-[65vh] object-contain bg-ms-canvas" />
+            <img
+              src={photoPreviewUrl}
+              alt={photoPreviewTitle}
+              className="w-full max-h-[65vh] object-contain bg-ms-canvas"
+            />
             <div className="flex justify-end">
               <StatusIndicator status="active" label="Stored offline in IndexedDB" />
             </div>

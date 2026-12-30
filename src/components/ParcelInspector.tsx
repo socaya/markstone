@@ -11,8 +11,11 @@ import {
   Fence,
   Focus,
   History,
+  Landmark,
   Printer,
+  Share2,
   ShieldAlert,
+  Trash2,
 } from 'lucide-react';
 import {
   exportRevisionToCsv,
@@ -34,9 +37,13 @@ import type {
   LengthUnit,
   LocalParcelRecord,
   ParcelRevision,
+  PropertyMetadata,
   PropertyRecord,
   SurveyAnalysis,
+  SurveyPointRecord,
 } from '../types/parcel';
+import { UgandaLandBoardPanel } from './UgandaLandBoardPanel';
+import { ContextMenuButton, type ContextMenuItem } from './ui/ContextMenu';
 
 interface ParcelInspectorProps {
   parcel: LocalParcelRecord;
@@ -49,6 +56,9 @@ interface ParcelInspectorProps {
   selectedEdgeId: string | null;
   focusPartIndex: number | null;
   linkedProperty?: PropertyRecord | null;
+  surveyPoints?: SurveyPointRecord[];
+  hasOverlap?: boolean;
+  overlapAreaM2?: number;
   onAreaUnitChange: (unit: AreaUnit) => void;
   onLengthUnitChange: (unit: LengthUnit) => void;
   onSelectEdge: (edgeId: string | null) => void;
@@ -57,6 +67,10 @@ interface ParcelInspectorProps {
   onToggleCompareRevision: (revisionId: string | null) => void;
   onEditInField: (parcel: LocalParcelRecord) => void;
   onOpenPrintPlan: (parcel: LocalParcelRecord) => void;
+  onUpdateParcelMetadata?: (parcelId: string, nextMeta: PropertyMetadata) => void;
+  onShareParcel?: (parcel: LocalParcelRecord) => void;
+  onDeleteParcel?: (parcelId: string) => void;
+  onOpenPrimaryMarkstones?: () => void;
   onOpenProperty?: (propertyId: string) => void;
   onShapefileExported?: () => void;
   onDxfExported?: () => void;
@@ -81,6 +95,9 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
   selectedEdgeId,
   focusPartIndex,
   linkedProperty = null,
+  surveyPoints = [],
+  hasOverlap = false,
+  overlapAreaM2 = 0,
   onAreaUnitChange,
   onLengthUnitChange,
   onSelectEdge,
@@ -89,11 +106,16 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
   onToggleCompareRevision,
   onEditInField,
   onOpenPrintPlan,
+  onUpdateParcelMetadata,
+  onShareParcel,
+  onDeleteParcel,
+  onOpenPrimaryMarkstones,
   onOpenProperty,
   onShapefileExported,
   onDxfExported,
 }) => {
   const [showParts, setShowParts] = useState(true);
+  const [showUgandaBoard, setShowUgandaBoard] = useState(false);
   const [showFence, setShowFence] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [coordDisplay, setCoordDisplay] = useState<'dd' | 'dms' | 'utm' | 'arc1960'>(
@@ -223,6 +245,85 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
               <Printer className="w-3.5 h-3.5" />
               Plan
             </button>
+            <ContextMenuButton
+              ariaLabel={`Actions for ${activeRevision.alias}`}
+              items={
+                [
+                  {
+                    id: 'edit-field',
+                    label: 'Edit Boundary in Field Studio',
+                    icon: <Edit3 className="w-3.5 h-3.5" />,
+                    onSelect: () => onEditInField(parcel),
+                  },
+                  {
+                    id: 'uganda-land-board',
+                    label: 'Primary Markstone & Land Board',
+                    icon: <Landmark className="w-3.5 h-3.5" />,
+                    onSelect: () => setShowUgandaBoard(true),
+                  },
+                  {
+                    id: 'print-plan',
+                    label: 'Print Deed Plan (A4/A3)',
+                    icon: <Printer className="w-3.5 h-3.5" />,
+                    disabled: !analysis.valid,
+                    onSelect: () => onOpenPrintPlan(parcel),
+                  },
+                  ...(onShareParcel
+                    ? [
+                        {
+                          id: 'share-plot',
+                          label: 'Share Plot / Client Access',
+                          icon: <Share2 className="w-3.5 h-3.5" />,
+                          dividerBefore: true,
+                          onSelect: () => onShareParcel(parcel),
+                        },
+                      ]
+                    : []),
+                  {
+                    id: 'copy-coords',
+                    label: 'Copy Corner & Bearing Table',
+                    icon: <Copy className="w-3.5 h-3.5" />,
+                    dividerBefore: !onShareParcel,
+                    onSelect: () => void handleCopyCoords(),
+                  },
+                  {
+                    id: 'export-geojson',
+                    label: 'Export GeoJSON',
+                    icon: <Download className="w-3.5 h-3.5" />,
+                    disabled: !analysis.valid,
+                    onSelect: () =>
+                      triggerDownload(
+                        exportRevisionToGeoJson(activeRevision),
+                        `${slug}.geojson`,
+                        'application/geo+json'
+                      ),
+                  },
+                  {
+                    id: 'export-dxf',
+                    label: 'Export AutoCAD DXF (UTM)',
+                    icon: <Download className="w-3.5 h-3.5" />,
+                    disabled: !analysis.valid,
+                    onSelect: () => {
+                      const dxf = exportParcelsToDxf([{ ...parcel, revision: activeRevision }]);
+                      triggerDownload(dxf.dxfText, `${slug}-utm.dxf`, 'application/dxf');
+                      onDxfExported?.();
+                    },
+                  },
+                  ...(onDeleteParcel
+                    ? [
+                        {
+                          id: 'delete-parcel',
+                          label: 'Archive / Delete Plot',
+                          icon: <Trash2 className="w-3.5 h-3.5" />,
+                          danger: true,
+                          dividerBefore: true,
+                          onSelect: () => onDeleteParcel(parcel.id),
+                        },
+                      ]
+                    : []),
+                ] as ContextMenuItem[]
+              }
+            />
           </div>
         </div>
 
@@ -533,6 +634,39 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
               CSV
             </button>
           </div>
+        </div>
+
+        {/* Uganda Survey Database, Primary Markstone Tie & District Land Board Alignment */}
+        <div className="px-3.5 py-2.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setShowUgandaBoard((v) => !v)}
+            className="w-full flex items-center justify-between font-semibold text-ms-ink"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Landmark className="w-3.5 h-3.5 text-ms-brand" />
+              Primary Markstone &amp; Uganda Land Board
+            </span>
+            {showUgandaBoard ? (
+              <ChevronDown className="w-4 h-4 text-ms-muted" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-ms-muted" />
+            )}
+          </button>
+
+          {showUgandaBoard && (
+            <div className="mt-2">
+              <UgandaLandBoardPanel
+                parcel={{ ...parcel, revision: activeRevision }}
+                analysis={analysis}
+                surveyPoints={surveyPoints}
+                hasOverlap={hasOverlap}
+                overlapAreaM2={overlapAreaM2}
+                onSaveMetadata={onUpdateParcelMetadata}
+                onOpenPrimaryMarkstones={onOpenPrimaryMarkstones}
+              />
+            </div>
+          )}
         </div>
 
         {/* Provenance & Revision History */}

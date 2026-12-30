@@ -9,16 +9,20 @@ import {
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Copy,
   Crosshair,
   Edit3,
   Expand,
+  Hand,
   Layers,
   LayoutGrid,
   Loader2,
   LocateFixed,
   Lock,
+  Magnet,
   MapPin,
   Maximize2,
   Minimize2,
@@ -28,11 +32,16 @@ import {
   Plus,
   Radio,
   RefreshCw,
+  RotateCw,
+  Route,
   Ruler,
   Scan,
+  Scissors,
   Shield,
+  ShieldCheck,
   Square,
   Trash2,
+  Triangle,
   Undo2,
   X,
 } from 'lucide-react';
@@ -85,7 +94,20 @@ import {
   type LocationStartupPreference,
 } from '../engine/locationService';
 import {
-  buildRevisionFromParts,
+  UGANDA_PLOT_PRESETS,
+  UGANDA_ROAD_WIDTHS,
+  buildRoadCorridorFromCenterline,
+  checkCandidateRingOverlaps,
+  generateStandardPlotRing,
+  snapPointToNeighborBoundaries,
+  trimOverlapAgainstPortfolio,
+} from '../engine/plotStandards';
+import {
+  computePrimaryMarkstoneTie,
+  isPrimaryMarkstonePoint,
+} from '../engine/ugandaSurveyStandards';
+import {
+  METRES_PER_FOOT,
   computeGeodesicLeg,
   computeRingGeodesic,
   formatArea,
@@ -93,6 +115,7 @@ import {
   formatLength,
   normalizeGeometryToParts,
 } from '../engine/surveyEngine';
+import { ContextMenuButton, type ContextMenuItem } from './ui/ContextMenu';
 import type {
   AreaUnit,
   CornerEdgeRow,
@@ -115,6 +138,7 @@ import { InfoHint } from './ui/DesignSystem';
 type GoogleMapType = 'satellite' | 'hybrid' | 'terrain' | 'roadmap';
 type CrsReadoutMode = 'utm' | 'arc1960' | 'dd' | 'dms';
 type MapLoadState = 'loading' | 'ready' | 'fallback';
+type RemotePlotToolMode = 'trace' | 'standard' | 'road';
 
 export interface RemotePlotMetadata {
   alias?: string;
@@ -156,6 +180,7 @@ interface SatelliteGisMapProps {
   onSelectParcel?: (parcelId: string) => void;
   onClickAddCorner?: (pt: Position) => void;
   onCreateDrawnParcel?: (ring: Position[], meta?: RemotePlotMetadata) => void;
+  onSaveRoadLayer?: (layer: MapLayerRecord) => void;
   onSaveEditedParcel?: (
     parcelId: string,
     revision: ParcelRevision,
@@ -208,6 +233,10 @@ interface OverlayRendererProps {
   rulerPoints: Position[];
   drawMode: boolean;
   drawPoints: Position[];
+  roadPoints: Position[];
+  roadCorridorRing: Position[];
+  mapLockedForEdit: boolean;
+  primaryTie?: { from: Position; to: Position; code: string } | null;
   liveGps: LiveLocationFix | null;
   mapType: GoogleMapType;
   fitTrigger: number;
@@ -235,6 +264,10 @@ const MapGeometryOverlays: React.FC<OverlayRendererProps> = ({
   rulerPoints,
   drawMode,
   drawPoints,
+  roadPoints,
+  roadCorridorRing,
+  mapLockedForEdit,
+  primaryTie,
   liveGps,
   mapType,
   fitTrigger,
@@ -559,6 +592,67 @@ const MapGeometryOverlays: React.FC<OverlayRendererProps> = ({
       }
     }
 
+    // Active Marked Road Reserve Draft (Polygon corridor + centerline)
+    if (roadCorridorRing.length >= 4) {
+      created.push(
+        new mapsLib.Polygon({
+          paths: [roadCorridorRing.slice(0, -1).map(([lng, lat]) => ({ lat, lng }))],
+          map,
+          strokeColor: '#334155',
+          strokeOpacity: 0.95,
+          strokeWeight: 2,
+          fillColor: '#475569',
+          fillOpacity: 0.45,
+          clickable: false,
+          zIndex: 20,
+        })
+      );
+    }
+    if (roadPoints.length >= 2) {
+      created.push(
+        new mapsLib.Polyline({
+          path: roadPoints.map(([lng, lat]) => ({ lat, lng })),
+          map,
+          strokeColor: '#f59e0b',
+          strokeOpacity: 1,
+          strokeWeight: 2.5,
+          clickable: false,
+          zIndex: 22,
+        })
+      );
+    }
+
+    // Primary Markstone Reference Tie Line (geodesic tie from official control station to parcel P1)
+    if (primaryTie && !subdivisionLots) {
+      created.push(
+        new mapsLib.Polyline({
+          path: [
+            { lat: primaryTie.from[1], lng: primaryTie.from[0] },
+            { lat: primaryTie.to[1], lng: primaryTie.to[0] },
+          ],
+          map,
+          geodesic: true,
+          strokeColor: '#312e81',
+          strokeOpacity: 0.9,
+          strokeWeight: 2,
+          icons: [
+            {
+              icon: {
+                path: 'M 0,-1 0,1',
+                strokeOpacity: 1,
+                strokeColor: '#4f46e5',
+                scale: 2.5,
+              },
+              offset: '0',
+              repeat: '12px',
+            },
+          ],
+          clickable: false,
+          zIndex: 18,
+        })
+      );
+    }
+
     // Geodesic satellite ruler line
     if (rulerPoints.length === 2) {
       created.push(
@@ -612,6 +706,8 @@ const MapGeometryOverlays: React.FC<OverlayRendererProps> = ({
     fillOpacity,
     rulerPoints,
     drawPoints,
+    roadPoints,
+    roadCorridorRing,
     liveGps,
   ]);
 
@@ -621,26 +717,33 @@ const MapGeometryOverlays: React.FC<OverlayRendererProps> = ({
     map.setMapTypeId(mapType);
   }, [map, mapType]);
 
-  // Set precision crosshair cursor & disable double-click zoom while remote plotting points
+  // Lock map dragging while editing boundaries or plotting points so dragging vertices never pans the basemap
   useEffect(() => {
     if (!map) return;
     map.setOptions({
-      draggableCursor: drawMode ? 'crosshair' : null,
-      disableDoubleClickZoom: drawMode,
+      draggable: !mapLockedForEdit,
+      scrollwheel: true,
+      draggableCursor: drawMode ? 'crosshair' : mapLockedForEdit ? 'default' : null,
+      disableDoubleClickZoom: mapLockedForEdit || drawMode,
     });
     return () => {
-      map.setOptions({ draggableCursor: null, disableDoubleClickZoom: false });
+      map.setOptions({
+        draggable: true,
+        draggableCursor: null,
+        disableDoubleClickZoom: false,
+      });
     };
-  }, [map, drawMode]);
+  }, [map, drawMode, mapLockedForEdit]);
 
-  // Fit bounds ONLY when explicit target or explicit Fit button trigger changes (never steal camera from device_init — L01/L07)
+  // Auto-zoom & center selected plot cleanly within screen (with comfortable padding & zoom <= 20 cap)
   const lastFitParcelRef = useRef<string | null>(null);
   useEffect(() => {
     if (!map || !coreLib) return;
     const isExplicitFitClick = fitTrigger > 0;
     const parcelChanged = lastFitParcelRef.current !== null && lastFitParcelRef.current !== selectedParcelId;
+    const isInitialMount = lastFitParcelRef.current === null;
     lastFitParcelRef.current = selectedParcelId;
-    if (!isExplicitFitClick && !parcelChanged && !allowInitialParcelFit) {
+    if (!isExplicitFitClick && !parcelChanged && !(isInitialMount && allowInitialParcelFit)) {
       return;
     }
     const currentParcels = parcelsRef.current;
@@ -658,7 +761,14 @@ const MapGeometryOverlays: React.FC<OverlayRendererProps> = ({
       }
     }
     if (hasPoints) {
-      map.fitBounds(bounds, 48);
+      map.fitBounds(bounds, { top: 64, right: 64, bottom: 64, left: 64 });
+      const idleClamp = map.addListener('idle', () => {
+        idleClamp.remove();
+        const z = map.getZoom();
+        if (typeof z === 'number' && z > 20) {
+          map.setZoom(20);
+        }
+      });
     }
   }, [map, coreLib, selectedParcelId, fitTrigger, allowInitialParcelFit]);
 
@@ -719,10 +829,12 @@ const MapReadyMarkers: React.FC<{
   drawMode: boolean;
   drawPoints: Position[];
   draftEdges: DraftEdgeSummary[];
+  roadPoints: Position[];
   editSession: BoundaryEditSession | null;
   lengthUnit: LengthUnit;
   onMoveDrawPoint?: (index: number, pos: Position) => void;
   onInsertDrawPoint?: (insertAtIndex: number, pos: Position) => void;
+  onMoveRoadPoint?: (index: number, pos: Position) => void;
   onEditVertexDragEnd?: (vertexId: string, lon: number, lat: number) => void;
   onEditVertexSelect?: (vertexId: string) => void;
   onEditEdgeInsert?: (edge: BoundaryEdgeRef, pos: Position) => void;
@@ -742,10 +854,12 @@ const MapReadyMarkers: React.FC<{
   drawMode,
   drawPoints,
   draftEdges,
+  roadPoints,
   editSession,
   lengthUnit,
   onMoveDrawPoint,
   onInsertDrawPoint,
+  onMoveRoadPoint,
   onEditVertexDragEnd,
   onEditVertexSelect,
   onEditEdgeInsert,
@@ -876,19 +990,33 @@ const MapReadyMarkers: React.FC<{
           );
         })}
 
-      {/* Nearby / Linked Survey Control Points & Beacons */}
+      {/* Nearby / Linked Survey Control Points, Primary Markstones & Beacons */}
       {showControlPoints &&
-        nearbyPoints.slice(0, 50).map((pt) => (
-          <AdvancedMarker
-            key={pt.id}
-            position={{ lat: pt.lat, lng: pt.lon }}
-            title={`${pt.code} (${pt.pointType}) — ${pt.monumentType}`}
-          >
-            <div className="px-1.5 py-0.5 bg-ms-brand text-white text-[9.5px] font-mono font-semibold shadow-sm">
-              ◆ {pt.code}
-            </div>
-          </AdvancedMarker>
-        ))}
+        nearbyPoints.slice(0, 60).map((pt) => {
+          const isPrimary = isPrimaryMarkstonePoint(pt);
+          return (
+            <AdvancedMarker
+              key={pt.id}
+              position={{ lat: pt.lat, lng: pt.lon }}
+              title={
+                isPrimary
+                  ? `Primary Markstone ${pt.code} (${pt.controlOrder ?? 'Control'}) — ${pt.name}${pt.authority ? ` · ${pt.authority}` : ''}`
+                  : `${pt.code} (${pt.pointType}) — ${pt.monumentType}`
+              }
+            >
+              {isPrimary ? (
+                <div className="px-2 py-0.5 bg-[#1e3a8a] text-white ring-2 ring-white text-[10px] font-mono font-bold shadow-md whitespace-nowrap flex items-center gap-1">
+                  <span>▲</span>
+                  <span>{pt.code}</span>
+                </div>
+              ) : (
+                <div className="px-1.5 py-0.5 bg-ms-brand text-white text-[9.5px] font-mono font-semibold shadow-sm whitespace-nowrap">
+                  ◆ {pt.code}
+                </div>
+              )}
+            </AdvancedMarker>
+          );
+        })}
 
       {/* Remote Plotting: Live Edge Length Labels + Click-to-Insert Midpoint Vertex */}
       {drawMode &&
@@ -930,6 +1058,26 @@ const MapReadyMarkers: React.FC<{
           </div>
         </AdvancedMarker>
       ))}
+
+      {/* Satellite Road Marking: Draggable Road Centerline Pins (R1..Rn) */}
+      {drawMode &&
+        roadPoints.map((pt, idx) => (
+          <AdvancedMarker
+            key={`road-pt-${idx}`}
+            position={{ lat: pt[1], lng: pt[0] }}
+            draggable
+            title={`Road centerline R${idx + 1} (${pt[1].toFixed(6)}, ${pt[0].toFixed(6)}) — drag to adjust road alignment`}
+            onDragEnd={(ev) => {
+              const ll = ev.latLng;
+              if (!ll || !onMoveRoadPoint) return;
+              onMoveRoadPoint(idx, [ll.lng(), ll.lat()]);
+            }}
+          >
+            <div className="px-1.5 h-5 bg-slate-800 text-amber-300 ring-2 ring-white flex items-center justify-center text-[10px] font-bold shadow-md cursor-grab active:cursor-grabbing whitespace-nowrap">
+              R{idx + 1}
+            </div>
+          </AdvancedMarker>
+        ))}
 
       {/* Live Browser Location Marker — distinct from parcel pins, clickable for coordinate readout (L02/L03) */}
       {liveGps && (
@@ -989,6 +1137,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
   onSelectParcel,
   onClickAddCorner,
   onCreateDrawnParcel,
+  onSaveRoadLayer,
   onSaveEditedParcel,
 }) => {
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
@@ -1000,6 +1149,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
   const [showControlPoints, setShowControlPoints] = useState(true);
   const [showLegend, setShowLegend] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [ribbonCollapsed, setRibbonCollapsed] = useState(false);
   const [crsMode, setCrsMode] = useState<CrsReadoutMode>('utm');
   const [mapZoom, setMapZoom] = useState(() => loadSavedMapView()?.zoom ?? 17);
 
@@ -1013,7 +1163,21 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
   const [rulerMode, setRulerMode] = useState(false);
   const [rulerPoints, setRulerPoints] = useState<Position[]>([]);
   const [drawMode, setDrawMode] = useState(false);
+  const [plotToolMode, setPlotToolMode] = useState<RemotePlotToolMode>('trace');
   const [drawPoints, setDrawPoints] = useState<Position[]>([]);
+  const [stdPresetId, setStdPresetId] = useState<string>(UGANDA_PLOT_PRESETS[0].id);
+  const [stdWidthFt, setStdWidthFt] = useState<number>(50);
+  const [stdLengthFt, setStdLengthFt] = useState<number>(100);
+  const [stdBearingDeg, setStdBearingDeg] = useState<number>(0);
+  const [stdCenter, setStdCenter] = useState<Position | null>(null);
+  const [roadPoints, setRoadPoints] = useState<Position[]>([]);
+  const [roadWidthM, setRoadWidthM] = useState<number>(9);
+  const [roadName, setRoadName] = useState<string>('Access Road');
+  const [roadNotice, setRoadNotice] = useState<string | null>(null);
+  const [mapInteractionMode, setMapInteractionMode] = useState<'pan' | 'edit'>('pan');
+  const [snapToNeighbors, setSnapToNeighbors] = useState<boolean>(true);
+  const [preventOverlap, setPreventOverlap] = useState<boolean>(true);
+  const [snapHint, setSnapHint] = useState<string | null>(null);
   const [remotePlotAlias, setRemotePlotAlias] = useState('');
   const [remotePlotRef, setRemotePlotRef] = useState('');
   const [remotePlotLocation, setRemotePlotLocation] = useState('');
@@ -1029,6 +1193,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     zoom?: number;
   } | null>(null);
   const [layerOverrides, setLayerOverrides] = useState<Record<string, boolean>>({});
+  const [showPrimaryTie, setShowPrimaryTie] = useState(true);
   const [copiedCoords, setCopiedCoords] = useState(false);
   const [copiedLiveGps, setCopiedLiveGps] = useState(false);
 
@@ -1426,6 +1591,23 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     setShowManualCoordJump(false);
   };
 
+  const mapLockedForEdit = Boolean((editSession || drawMode) && mapInteractionMode === 'edit');
+
+  const flashSnapHint = (msg: string) => {
+    setSnapHint(msg);
+    window.setTimeout(() => setSnapHint((curr) => (curr === msg ? null : curr)), 2400);
+  };
+
+  const roadCorridor = useMemo(
+    () =>
+      buildRoadCorridorFromCenterline(
+        roadPoints,
+        roadWidthM,
+        roadName.trim() || 'Marked Road Reserve'
+      ),
+    [roadPoints, roadWidthM, roadName]
+  );
+
   // Boundary Editor lifecycle & handlers (G07–G16)
   const startBoundaryEditing = (
     resumeDraft?: { savedAtUtc: string; baseRevisionId: string; present: EditableVertexSnapshot } | null
@@ -1435,6 +1617,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     setRulerMode(false);
     setEditorSaveError(null);
     setPendingLeaveConfirm(null);
+    setMapInteractionMode('edit');
     const baseSession = createBoundaryEditSession(selectedParcel);
     if (resumeDraft) {
       setEditSession({
@@ -1443,6 +1626,8 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
         dirty: true,
       });
       setRecoveryCandidate(null);
+      cameraIntentRef.current = 'fit_plot';
+      setFitTrigger((n) => n + 1);
       return;
     }
     setEditSession(baseSession);
@@ -1458,6 +1643,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     }
     if (editSession && nextParcelId !== editSession.parcelId) {
       setEditSession(null);
+      setMapInteractionMode('pan');
     }
     onSelectParcel?.(nextParcelId);
   };
@@ -1471,6 +1657,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
       clearEditorRecoveryDraft(accountKey, workspaceId, editSession.parcelId);
     }
     setEditSession(null);
+    setMapInteractionMode('pan');
     setEditorSaveError(null);
   };
 
@@ -1481,6 +1668,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     }
     const nextAction = pendingLeaveConfirm;
     setEditSession(null);
+    setMapInteractionMode('pan');
     setPendingLeaveConfirm(null);
     setEditorSaveError(null);
     if (nextAction.kind === 'switch_parcel') {
@@ -1490,6 +1678,21 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
 
   const handleSaveBoundaryEdit = () => {
     if (!editSession || !selectedParcel || !onSaveEditedParcel) return;
+    if (preventOverlap) {
+      const openCoords: Position[] = (editSession.present.parts[0]?.rings[0]?.vertices ?? []).map(
+        (v) => [v.lon, v.lat]
+      );
+      const ov = checkCandidateRingOverlaps(openCoords, parcels, {
+        excludeParcelId: editSession.parcelId,
+        mapLayers: effectiveLayers,
+      });
+      if (ov.hasOverlap) {
+        setEditorSaveError(
+          `Boundary overlaps ${ov.overlappingNames.slice(0, 2).join(', ')} by ${ov.totalOverlapM2.toFixed(1)} m². Click Auto-Trim Overlap or disable No Overlap to save.`
+        );
+        return;
+      }
+    }
     const result = buildSavedRevisionFromSession({
       session: editSession,
       baseParcel: selectedParcel,
@@ -1502,12 +1705,23 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     onSaveEditedParcel(selectedParcel.id, result.revision, result.vertexMeta);
     clearEditorRecoveryDraft(accountKey, workspaceId, selectedParcel.id);
     setEditSession(null);
+    setMapInteractionMode('pan');
   };
 
   const handleEditVertexDragEnd = (vertexId: string, lon: number, lat: number) => {
+    let targetLon = lon;
+    let targetLat = lat;
+    if (snapToNeighbors && editSession) {
+      const snap = snapPointToNeighborBoundaries([lon, lat], parcels, 2.0, editSession.parcelId);
+      if (snap.snapped) {
+        targetLon = snap.position[0];
+        targetLat = snap.position[1];
+        flashSnapHint(`Snapped to ${snap.snapKind} of ${snap.neighborAlias}`);
+      }
+    }
     setEditSession((prev) => {
       if (!prev) return prev;
-      const res = commitDragGesture(prev, vertexId, lon, lat);
+      const res = commitDragGesture(prev, vertexId, targetLon, targetLat);
       if (res.ok) return res.session;
       setEditorSaveError(res.error);
       return prev;
@@ -1542,14 +1756,22 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     });
   };
 
+  const activePrimaryTie = useMemo(
+    () => (selectedParcel ? computePrimaryMarkstoneTie(selectedParcel, surveyPoints) : null),
+    [selectedParcel, surveyPoints]
+  );
+
   const nearbySurveyPoints = useMemo(() => {
     if (!surveyPoints.length) return [];
-    return surveyPoints.filter(
-      (pt) =>
-        pt.parcelId === selectedParcel?.id ||
-        approxKmBetween(defaultCenter.lat, defaultCenter.lng, pt.lat, pt.lon) <= 15
-    );
-  }, [surveyPoints, selectedParcel?.id, defaultCenter.lat, defaultCenter.lng]);
+    const linkedPrimaryId = selectedParcel?.metadata?.primaryMarkstoneId;
+    return surveyPoints.filter((pt) => {
+      if (pt.parcelId === selectedParcel?.id) return true;
+      if (linkedPrimaryId && pt.id === linkedPrimaryId) return true;
+      if (activePrimaryTie && pt.id === activePrimaryTie.station.id) return true;
+      const distKm = approxKmBetween(defaultCenter.lat, defaultCenter.lng, pt.lat, pt.lon);
+      return isPrimaryMarkstonePoint(pt) ? distKm <= 60 : distKm <= 15;
+    });
+  }, [surveyPoints, selectedParcel?.id, selectedParcel?.metadata?.primaryMarkstoneId, activePrimaryTie, defaultCenter.lat, defaultCenter.lng]);
 
   const isMultiRing = useMemo(() => {
     if (!selectedAnalysis) return false;
@@ -1608,37 +1830,22 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
   useEffect(() => {
     if (startRemotePlotNonce <= 0 || !onCreateDrawnParcel || subdivisionLots) return;
     setDrawMode(true);
+    setMapInteractionMode('edit');
     setRulerMode(false);
     setEditSession(null);
     setMapType((prev) => (prev === 'roadmap' || prev === 'terrain' ? 'hybrid' : prev));
     if (!remotePlotAlias) {
-      setRemotePlotAlias(`Remote Plot ${parcels.length + 1}`);
+      setRemotePlotAlias(`Plot ${parcels.length + 1}`);
     }
   }, [startRemotePlotNonce]);
 
-  const draftOverlaps = useMemo(() => {
-    if (drawPoints.length < 3) return [];
-    try {
-      const built = buildRevisionFromParts({
-        alias: 'New Drawn Parcel',
-        parts: [[drawPoints]],
-        methods: ['map'],
-      });
-      const candidate: LocalParcelRecord = {
-        id: built.revision.parcelId,
-        workspaceId,
-        origin: 'local-draft',
-        sourceLabel: 'Map digitizing draft',
-        revision: built.revision,
-        history: [built.revision],
-      };
-      return analyzePortfolioOverlaps([...parcels, candidate], { workspaceId }).findings.filter(
-        (o) => o.parcelAId === candidate.id || o.parcelBId === candidate.id
-      );
-    } catch {
-      return [];
-    }
-  }, [drawPoints, parcels, workspaceId]);
+  const draftOverlapSummary = useMemo(
+    () =>
+      checkCandidateRingOverlaps(drawPoints, parcels, {
+        mapLayers: effectiveLayers,
+      }),
+    [drawPoints, parcels, effectiveLayers]
+  );
 
   const centroidUtm = useMemo(
     () => wgs84ToUtm(defaultCenter.lng, defaultCenter.lat),
@@ -1679,6 +1886,10 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     if (drawMode) {
       setDrawMode(false);
       setDrawPoints([]);
+      setStdCenter(null);
+      setRoadPoints([]);
+      setRoadNotice(null);
+      setMapInteractionMode('pan');
       return;
     }
     if (editSession?.dirty) {
@@ -1687,13 +1898,68 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     }
     setEditSession(null);
     setDrawMode(true);
+    setMapInteractionMode('edit');
     setRulerMode(false);
     setMapType((prev) => (prev === 'roadmap' || prev === 'terrain' ? 'hybrid' : prev));
-    setRemotePlotAlias((prev) => prev.trim() || `Remote Plot ${parcels.length + 1}`);
+    setRemotePlotAlias((prev) => prev.trim() || `Plot ${parcels.length + 1}`);
+  };
+
+  const placeStandardPlotAt = (
+    center: Position,
+    widthFt = stdWidthFt,
+    lengthFt = stdLengthFt,
+    bearingDeg = stdBearingDeg
+  ) => {
+    const snapped = snapToNeighbors
+      ? snapPointToNeighborBoundaries(center, parcels, 2.0)
+      : { position: center, snapped: false, snapKind: 'none' as const };
+    const origin = snapped.position;
+    if (snapped.snapped && snapped.neighborAlias) {
+      flashSnapHint(`Aligned near ${snapped.neighborAlias}`);
+    }
+    setStdCenter(origin);
+    const ring = generateStandardPlotRing(
+      origin,
+      Math.max(10, widthFt) * METRES_PER_FOOT,
+      Math.max(10, lengthFt) * METRES_PER_FOOT,
+      bearingDeg
+    );
+    setDrawPoints(ring);
+    if (!remotePlotAlias.trim()) {
+      setRemotePlotAlias(`Plot ${parcels.length + 1} (${widthFt}×${lengthFt} ft)`);
+    }
+  };
+
+  const handleApplyStandardPreset = (presetId: string) => {
+    const preset = UGANDA_PLOT_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setStdPresetId(preset.id);
+    setStdWidthFt(preset.widthFt);
+    setStdLengthFt(preset.lengthFt);
+    if (stdCenter) {
+      placeStandardPlotAt(stdCenter, preset.widthFt, preset.lengthFt, stdBearingDeg);
+    }
+  };
+
+  const handleUpdateStandardDimensions = (nextW: number, nextL: number, nextBearing: number) => {
+    setStdWidthFt(nextW);
+    setStdLengthFt(nextL);
+    setStdBearingDeg(nextBearing);
+    if (stdCenter) {
+      placeStandardPlotAt(stdCenter, nextW, nextL, nextBearing);
+    }
   };
 
   const handleMoveDrawPoint = (index: number, pos: Position) => {
-    setDrawPoints((prev) => prev.map((pt, i) => (i === index ? pos : pt)));
+    let target = pos;
+    if (snapToNeighbors) {
+      const snap = snapPointToNeighborBoundaries(pos, parcels, 2.0);
+      if (snap.snapped) {
+        target = snap.position;
+        flashSnapHint(`Snapped P${index + 1} to ${snap.snapKind} of ${snap.neighborAlias}`);
+      }
+    }
+    setDrawPoints((prev) => prev.map((pt, i) => (i === index ? target : pt)));
   };
 
   const handleInsertDrawPoint = (insertAtIndex: number, pos: Position) => {
@@ -1708,23 +1974,90 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     setDrawPoints((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleCommitDrawnParcel = () => {
-    if (drawPoints.length < 3 || !onCreateDrawnParcel) return;
-    onCreateDrawnParcel([...drawPoints, drawPoints[0]], {
-      alias: remotePlotAlias.trim() || `Remote Plot ${parcels.length + 1}`,
+  const handleMoveRoadPoint = (index: number, pos: Position) => {
+    setRoadPoints((prev) => prev.map((pt, i) => (i === index ? pos : pt)));
+  };
+
+  const handleAutoTrimDraftOverlap = (): Position[] | null => {
+    const trimmed = trimOverlapAgainstPortfolio(drawPoints, parcels, {
+      mapLayers: effectiveLayers,
+    });
+    if (!trimmed.ok) {
+      setRoadNotice(trimmed.error);
+      window.setTimeout(() => setRoadNotice(null), 4000);
+      return null;
+    }
+    setDrawPoints(trimmed.trimmedOpenRing);
+    setRoadNotice(
+      `Trimmed ${trimmed.removedAreaM2.toFixed(1)} m² overlap — boundary now sits flush (0.0 m² overlap).`
+    );
+    window.setTimeout(() => setRoadNotice(null), 3500);
+    return trimmed.trimmedOpenRing;
+  };
+
+  const handleSaveMarkedRoad = () => {
+    if (!roadCorridor || !onSaveRoadLayer) return;
+    const cleanName = roadName.trim() || `Marked Road (${roadWidthM}m)`;
+    const layer: MapLayerRecord = {
+      id: `layer-road-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      workspaceId,
+      name: `${cleanName} (${roadWidthM} m)`,
+      layerType: 'geojson',
+      sourceUrl: '',
+      visible: true,
+      opacity: 0.55,
+      color: '#475569',
+      offlineCachedTiles: 0,
+      createdAtUtc: new Date().toISOString(),
+      geojson: roadCorridor.geojson,
+    };
+    onSaveRoadLayer(layer);
+    setRoadPoints([]);
+    setRoadNotice(
+      `Saved road reserve "${layer.name}" (${roadCorridor.lengthM.toFixed(1)} m · ${roadCorridor.areaM2.toFixed(0)} m²). Future plots will check against it.`
+    );
+    window.setTimeout(() => setRoadNotice(null), 4500);
+  };
+
+  const handleCommitDrawnParcel = (overrideOpenRing?: Position[]) => {
+    const activeRing = overrideOpenRing ?? drawPoints;
+    if (activeRing.length < 3 || !onCreateDrawnParcel) return;
+    if (preventOverlap && !overrideOpenRing) {
+      const ov = checkCandidateRingOverlaps(activeRing, parcels, { mapLayers: effectiveLayers });
+      if (ov.hasOverlap) {
+        setRoadNotice(
+          `Blocked save: overlaps ${ov.overlappingNames.slice(0, 2).join(', ')} by ${ov.totalOverlapM2.toFixed(1)} m². Use Auto-Trim & Save or turn off No Overlap.`
+        );
+        return;
+      }
+    }
+    const modeNote =
+      plotToolMode === 'standard'
+        ? `Uganda standard ${stdWidthFt}×${stdLengthFt} ft satellite plot (${stdBearingDeg}° bearing). `
+        : '';
+    onCreateDrawnParcel([...activeRing, activeRing[0]], {
+      alias: remotePlotAlias.trim() || `Plot ${parcels.length + 1}`,
       reference: remotePlotRef.trim() || undefined,
       location: remotePlotLocation.trim() || undefined,
       tenure: remotePlotTenure || undefined,
       notes:
         remotePlotNotes.trim() ||
-        'Remote satellite plot (indicative WGS84 boundary; ground beacon verification required for legal cadastre).',
-      sourceLabel: 'Remote Satellite Plotting',
+        `${modeNote}Remote satellite plot (indicative WGS84 boundary; ground beacon verification required for legal cadastre).`,
+      sourceLabel:
+        plotToolMode === 'standard'
+          ? `Satellite Standard Plot (${stdWidthFt}×${stdLengthFt} ft)`
+          : 'Remote Satellite Plotting',
     });
     setDrawPoints([]);
+    setStdCenter(null);
     setDrawMode(false);
+    setMapInteractionMode('pan');
     setRemotePlotAlias('');
     setRemotePlotRef('');
     setRemotePlotNotes('');
+    setRoadNotice(null);
+    cameraIntentRef.current = 'fit_plot';
+    setFitTrigger((n) => n + 1);
   };
 
   const handleCopyCrs = () => {
@@ -1809,9 +2142,18 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
           <BoundaryEditorPanel
             session={editSession}
             portfolioParcels={parcels}
+            mapLayers={effectiveLayers}
             workspaceId={workspaceId}
             areaUnit={areaUnit}
             lengthUnit={lengthUnit}
+            mapLockedForEdit={mapLockedForEdit}
+            onToggleMapLock={() =>
+              setMapInteractionMode((m) => (m === 'edit' ? 'pan' : 'edit'))
+            }
+            snapToNeighbors={snapToNeighbors}
+            onToggleSnapToNeighbors={setSnapToNeighbors}
+            preventOverlap={preventOverlap}
+            onTogglePreventOverlap={setPreventOverlap}
             onChangeSession={setEditSession}
             onSaveRevision={handleSaveBoundaryEdit}
             onCancel={handleCancelBoundaryEdit}
@@ -1831,8 +2173,25 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
           : 'flex flex-col bg-ms-surface overflow-hidden'
       }
     >
-      {/* Satellite & GIS Controls Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 bg-ms-surface-secondary">
+      {/* Compact GIS Ribbon — grouped, collapsible, overflow-aware */}
+      <div
+        className={`flex flex-wrap items-center gap-1 bg-ms-surface-secondary border-b border-ms-border transition-[padding] ${
+          ribbonCollapsed ? 'px-2 py-0.5' : 'px-2 py-1'
+        }`}
+        role="toolbar"
+        aria-label="Map Explorer GIS Ribbon"
+      >
+        {/* Collapse / expand ribbon — reclaims vertical space for the map */}
+        <button
+          type="button"
+          onClick={() => setRibbonCollapsed((v) => !v)}
+          title={ribbonCollapsed ? 'Expand GIS ribbon' : 'Collapse GIS ribbon (frees map space)'}
+          aria-label={ribbonCollapsed ? 'Expand GIS ribbon' : 'Collapse GIS ribbon'}
+          className="inline-flex items-center justify-center w-6 h-6 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover shrink-0"
+        >
+          {ribbonCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+        </button>
+
         <div
           className="flex items-center gap-0.5 bg-ms-surface p-0.5"
           role="group"
@@ -1850,7 +2209,8 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
               key={m.id}
               type="button"
               onClick={() => setMapType(m.id)}
-              className={`px-2 py-1 text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+              title={`${m.label} basemap`}
+              className={`px-1.5 h-5 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                 mapType === m.id
                   ? 'bg-ms-brand text-white'
                   : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover'
@@ -1861,9 +2221,11 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-1 flex-wrap">
+        {!ribbonCollapsed && <span className="h-5 w-px bg-ms-border mx-0.5" aria-hidden />}
+
+        <div className={`${ribbonCollapsed ? 'hidden' : 'flex'} items-center gap-0.5 flex-wrap`}>
           {!subdivisionLots && (
-            <label className="inline-flex items-center gap-1 px-2 h-7 text-[11px] text-ms-ink bg-ms-surface">
+            <label className="inline-flex items-center gap-1 px-1.5 h-6 text-[11px] text-ms-ink bg-ms-surface">
               <Shield className="w-3.5 h-3.5 text-ms-brand" />
               <span>Setback</span>
               <select
@@ -1884,7 +2246,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             type="button"
             onClick={() => setShowNeighbors((v) => !v)}
             title={showNeighbors ? 'Showing all blocks' : 'Showing selected parcel only'}
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-1.5 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
               showNeighbors
                 ? 'bg-ms-brand text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -1898,7 +2260,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             type="button"
             onClick={() => setShowCornerPins((v) => !v)}
             title="Toggle corner pins"
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-1.5 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
               showCornerPins
                 ? 'bg-ms-ink text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -1911,8 +2273,8 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
           <button
             type="button"
             onClick={() => setShowControlPoints((v) => !v)}
-            title="Toggle survey control beacons"
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            title="Toggle survey control beacons and Primary Markstones"
+            className={`inline-flex items-center gap-1 px-1.5 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
               showControlPoints
                 ? 'bg-ms-brand text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -1922,12 +2284,28 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             Beacons ({nearbySurveyPoints.length})
           </button>
 
+          {activePrimaryTie && !subdivisionLots && (
+            <button
+              type="button"
+              onClick={() => setShowPrimaryTie((v) => !v)}
+              title={`Primary Markstone tie: ${activePrimaryTie.station.code} (${activePrimaryTie.tieDistanceM.toFixed(1)} m @ ${formatBearing(activePrimaryTie.forwardBearingDeg)})`}
+              className={`inline-flex items-center gap-1 px-1.5 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
+                showPrimaryTie
+                  ? 'bg-[#1e3a8a] text-white'
+                  : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
+              }`}
+            >
+              <Triangle className="w-3 h-3" />
+              Tie {activePrimaryTie.station.code}
+            </button>
+          )}
+
           {selectedParcel && onSaveEditedParcel && !subdivisionLots && (
             <button
               type="button"
               onClick={() => (editSession ? handleCancelBoundaryEdit() : startBoundaryEditing())}
               title="Edit plot vertices, locked points, parallel edges, and coordinates"
-              className={`inline-flex items-center gap-1 px-2.5 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1 px-2 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
                 editSession
                   ? 'bg-ms-info text-white'
                   : 'bg-ms-surface text-ms-ink border border-ms-border hover:bg-ms-surface-hover'
@@ -1942,17 +2320,41 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             <button
               type="button"
               onClick={startOrToggleRemotePlot}
-              title="Digitize a new plot from satellite imagery"
-              className={`inline-flex items-center gap-1 px-2.5 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+              title="Digitize a new plot, place a Uganda 50×100 ft standard plot, or mark a road from satellite imagery"
+              className={`inline-flex items-center gap-1 px-2 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
                 drawMode
                   ? 'bg-ms-warning text-white'
                   : 'bg-ms-brand text-white hover:bg-ms-brand-hover'
               }`}
             >
               <PenTool className="w-3.5 h-3.5" />
-              {drawMode ? 'Remote Plotting' : 'Plot from Satellite'}
+              {drawMode ? 'Plotting Active' : 'Plot from Satellite'}
             </button>
           )}
+
+          {(editSession || drawMode) && (
+            <button
+              type="button"
+              onClick={() =>
+                setMapInteractionMode((m) => (m === 'edit' ? 'pan' : 'edit'))
+              }
+              title={
+                mapLockedForEdit
+                  ? 'Map dragging is locked for editing — click to temporarily pan the satellite map'
+                  : 'Pan mode active — click to lock the map while placing or dragging corners'
+              }
+              className={`inline-flex items-center gap-1 px-2 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
+                mapLockedForEdit
+                  ? 'bg-ms-ink text-white'
+                  : 'bg-ms-warning text-white'
+              }`}
+            >
+              {mapLockedForEdit ? <Lock className="w-3.5 h-3.5" /> : <Hand className="w-3.5 h-3.5" />}
+              {mapLockedForEdit ? 'Edit Lock' : 'Pan Map'}
+            </button>
+          )}
+
+          <span className="h-5 w-px bg-ms-border mx-0.5" aria-hidden />
 
           <button
             type="button"
@@ -1962,7 +2364,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
               setDrawMode(false);
             }}
             title="Measure WGS84 distance and bearing"
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-1.5 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
               rulerMode
                 ? 'bg-ms-warning text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -1972,12 +2374,14 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             {rulerMode ? 'Ruler On' : 'Ruler'}
           </button>
 
+          <span className="h-5 w-px bg-ms-border mx-0.5" aria-hidden />
+
           {/* Priority 1: Separate My location (one-shot) vs Follow me (continuous watch) */}
           <button
             type="button"
             onClick={() => void handleLocateMeOnce()}
             title="Locate and center map on your current position once"
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-1.5 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
               locationMode === 'locating'
                 ? 'bg-ms-info text-white'
                 : 'bg-ms-surface text-ms-ink hover:bg-ms-surface-hover'
@@ -1999,7 +2403,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                 ? 'Stop continuous location tracking'
                 : 'Follow your position while moving'
             }
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-1.5 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
               locationMode === 'following'
                 ? 'bg-ms-info text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -2018,11 +2422,13 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             )}
           </button>
 
+          <span className="h-5 w-px bg-ms-border mx-0.5" aria-hidden />
+
           <button
             type="button"
             onClick={() => setShowRtkDrawer((v) => !v)}
             title="External GNSS / RTK NMEA-0183 decoder"
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-1.5 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
               showRtkDrawer || rtkFix
                 ? 'bg-ms-brand text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -2036,7 +2442,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             type="button"
             onClick={() => setShowLegend((v) => !v)}
             title="Legend and GIS overlay layers"
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-1.5 h-6 text-[11px] font-medium whitespace-nowrap shrink-0 ${
               showLegend
                 ? 'bg-ms-ink text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -2046,17 +2452,19 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             Legend{visibleLayerCount > 0 ? ` (${visibleLayerCount})` : ''}
           </button>
 
+          <span className="h-5 w-px bg-ms-border mx-0.5" aria-hidden />
+
           <button
             type="button"
             onClick={() => {
               cameraIntentRef.current = 'fit_plot';
               setFitTrigger((n) => n + 1);
             }}
-            className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
-            title="Fit selected parcel"
+            className="inline-flex items-center justify-center w-6 h-6 bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover shrink-0"
+            title="Fit selected plot in view"
+            aria-label="Fit selected plot in view"
           >
             <Maximize2 className="w-3.5 h-3.5" />
-            Fit
           </button>
 
           {parcels.length > 1 && (
@@ -2067,11 +2475,11 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                 setShowNeighbors(true);
                 setFitAllTrigger((n) => n + 1);
               }}
-              className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
-              title="Fit all blocks"
+              className="inline-flex items-center justify-center w-6 h-6 bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover shrink-0"
+              title="Fit all portfolio blocks"
+              aria-label="Fit all portfolio blocks"
             >
               <Scan className="w-3.5 h-3.5" />
-              Fit All
             </button>
           )}
 
@@ -2079,7 +2487,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             <button
               type="button"
               onClick={() => setZoomAction((z) => ({ seq: z.seq + 1, delta: -1 }))}
-              className="px-1.5 h-7 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
+              className="px-1 h-6 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
               title="Zoom out"
               aria-label="Zoom out"
             >
@@ -2088,7 +2496,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             <button
               type="button"
               onClick={() => setZoomAction((z) => ({ seq: z.seq + 1, delta: 1 }))}
-              className="px-1.5 h-7 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
+              className="px-1 h-6 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
               title="Zoom in"
               aria-label="Zoom in"
             >
@@ -2099,11 +2507,100 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
           <button
             type="button"
             onClick={() => setIsFullscreen((v) => !v)}
-            className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center w-6 h-6 bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover shrink-0"
             title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen map'}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen map'}
           >
             {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Expand className="w-3.5 h-3.5" />}
           </button>
+
+          <ContextMenuButton
+            ariaLabel="Satellite map actions"
+            items={
+              [
+                {
+                  id: 'center-plot',
+                  label: 'Auto-Zoom & Center Plot',
+                  icon: <Maximize2 className="w-3.5 h-3.5" />,
+                  disabled: !selectedParcel,
+                  onSelect: () => {
+                    cameraIntentRef.current = 'fit_plot';
+                    setFitTrigger((n) => n + 1);
+                  },
+                },
+                ...(selectedParcel && onSaveEditedParcel && !subdivisionLots
+                  ? [
+                      {
+                        id: 'edit-boundary',
+                        label: editSession ? 'Finish / Exit Boundary Edit' : 'Edit Boundary (Map Locked)',
+                        icon: <Edit3 className="w-3.5 h-3.5" />,
+                        onSelect: () =>
+                          editSession ? handleCancelBoundaryEdit() : startBoundaryEditing(),
+                      },
+                    ]
+                  : []),
+                ...(onCreateDrawnParcel && !subdivisionLots
+                  ? [
+                      {
+                        id: 'plot-standard-50x100',
+                        label: 'Plot Uganda 50×100 ft Standard',
+                        icon: <PenTool className="w-3.5 h-3.5" />,
+                        onSelect: () => {
+                          setEditSession(null);
+                          setDrawMode(true);
+                          setPlotToolMode('standard');
+                          setMapInteractionMode('edit');
+                          setRulerMode(false);
+                          setMapType((prev) =>
+                            prev === 'roadmap' || prev === 'terrain' ? 'hybrid' : prev
+                          );
+                        },
+                      },
+                      {
+                        id: 'mark-road',
+                        label: 'Mark Road from Satellite',
+                        icon: <Route className="w-3.5 h-3.5" />,
+                        onSelect: () => {
+                          setEditSession(null);
+                          setDrawMode(true);
+                          setPlotToolMode('road');
+                          setMapInteractionMode('edit');
+                          setRulerMode(false);
+                          setMapType((prev) =>
+                            prev === 'roadmap' || prev === 'terrain' ? 'hybrid' : prev
+                          );
+                        },
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'toggle-primary-tie',
+                  label: showPrimaryTie ? 'Hide Primary Markstone Tie' : 'Show Primary Markstone Tie',
+                  icon: <Triangle className="w-3.5 h-3.5" />,
+                  dividerBefore: true,
+                  disabled: !activePrimaryTie,
+                  onSelect: () => setShowPrimaryTie((v) => !v),
+                },
+                {
+                  id: 'copy-coords',
+                  label: 'Copy Map Coordinates',
+                  icon: <Copy className="w-3.5 h-3.5" />,
+                  onSelect: handleCopyCrs,
+                },
+                {
+                  id: 'fit-all',
+                  label: 'Fit All Portfolio Plots',
+                  icon: <Scan className="w-3.5 h-3.5" />,
+                  disabled: parcels.length <= 1,
+                  onSelect: () => {
+                    cameraIntentRef.current = 'fit_all';
+                    setShowNeighbors(true);
+                    setFitAllTrigger((n) => n + 1);
+                  },
+                },
+              ] as ContextMenuItem[]
+            }
+          />
 
           <InfoHint
             label="Satellite map & positioning"
@@ -2538,18 +3035,84 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
         onError={() => setMapLoadState('fallback')}
       >
         {(drawMode || showPlaceSearchBar) && (
-          <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border space-y-1.5">
+          <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-              <div className="flex items-center gap-1.5 font-semibold text-ms-ink">
-                <PenTool className="w-3.5 h-3.5 text-ms-brand" />
-                <span>{drawMode ? 'Plot from Satellite' : 'Find Location'}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 font-semibold text-ms-ink">
+                  <PenTool className="w-3.5 h-3.5 text-ms-brand" />
+                  <span>{drawMode ? 'Plot from Satellite' : 'Find Location'}</span>
+                </div>
+
+                {drawMode && (
+                  <div className="inline-flex bg-ms-surface p-0.5 text-[11px]">
+                    {(
+                      [
+                        { id: 'trace', label: 'Trace Plot' },
+                        { id: 'standard', label: 'Uganda 50×100 ft' },
+                        { id: 'road', label: 'Mark Road' },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          setPlotToolMode(tab.id);
+                          setRoadNotice(null);
+                        }}
+                        className={`px-2 py-0.5 font-medium whitespace-nowrap cursor-pointer ${
+                          plotToolMode === tab.id
+                            ? 'bg-ms-brand text-white'
+                            : 'text-ms-secondary hover:text-ms-ink'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {drawMode && plotToolMode !== 'road' && (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setSnapToNeighbors((v) => !v)}
+                      title="Magnetically snap corners to neighboring plot boundaries within 2 m"
+                      className={`inline-flex items-center gap-1 px-2 h-6 text-[11px] font-medium cursor-pointer ${
+                        snapToNeighbors
+                          ? 'bg-ms-brand-subtle text-ms-brand border border-ms-brand/30'
+                          : 'bg-ms-surface text-ms-secondary'
+                      }`}
+                    >
+                      <Magnet className="w-3 h-3" />
+                      Snap {snapToNeighbors ? 'On' : 'Off'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreventOverlap((v) => !v)}
+                      title="Prevent saving plots that overlap neighboring parcels or marked road reserves"
+                      className={`inline-flex items-center gap-1 px-2 h-6 text-[11px] font-medium cursor-pointer ${
+                        preventOverlap
+                          ? 'bg-ms-brand-subtle text-ms-brand border border-ms-brand/30'
+                          : 'bg-ms-surface text-ms-secondary'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3 h-3" />
+                      No Overlap {preventOverlap ? 'On' : 'Off'}
+                    </button>
+                  </div>
+                )}
               </div>
+
               <button
                 type="button"
                 onClick={() => {
                   if (drawMode) {
                     setDrawPoints([]);
+                    setStdCenter(null);
+                    setRoadPoints([]);
+                    setRoadNotice(null);
                     setDrawMode(false);
+                    setMapInteractionMode('pan');
                   }
                   setShowPlaceSearchBar(false);
                 }}
@@ -2601,11 +3164,25 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
             onClick={(ev) => {
               const latLng = ev.detail.latLng;
               if (!latLng) return;
-              const pos: Position = [latLng.lng, latLng.lat];
+              const rawPos: Position = [latLng.lng, latLng.lat];
               if (drawMode) {
-                setDrawPoints((prev) => [...prev, pos]);
+                if (plotToolMode === 'road') {
+                  setRoadPoints((prev) => [...prev, rawPos]);
+                } else if (plotToolMode === 'standard') {
+                  placeStandardPlotAt(rawPos);
+                } else {
+                  let target = rawPos;
+                  if (snapToNeighbors) {
+                    const snap = snapPointToNeighborBoundaries(rawPos, parcels, 2.0);
+                    if (snap.snapped) {
+                      target = snap.position;
+                      flashSnapHint(`Snapped corner to ${snap.snapKind} of ${snap.neighborAlias}`);
+                    }
+                  }
+                  setDrawPoints((prev) => [...prev, target]);
+                }
               } else if (rulerMode) {
-                setRulerPoints((prev) => (prev.length >= 2 ? [pos] : [...prev, pos]));
+                setRulerPoints((prev) => (prev.length >= 2 ? [rawPos] : [...prev, rawPos]));
               } else if (editSession?.tool === 'add_point') {
                 const targetEdge: BoundaryEdgeRef = editSession.selectedEdge ?? {
                   partIndex: 0,
@@ -2617,13 +3194,13 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                 };
                 setEditSession((prev) => {
                   if (!prev) return prev;
-                  const res = insertPointOnBoundaryEdge(prev, targetEdge, pos);
+                  const res = insertPointOnBoundaryEdge(prev, targetEdge, rawPos);
                   if (res.ok) return res.session;
                   setEditorSaveError(res.error);
                   return prev;
                 });
               } else if (onClickAddCorner) {
-                onClickAddCorner(pos);
+                onClickAddCorner(rawPos);
               }
             }}
           >
@@ -2647,11 +3224,28 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
               rulerPoints={rulerPoints}
               drawMode={drawMode}
               drawPoints={drawPoints}
+              roadPoints={roadPoints}
+              roadCorridorRing={roadCorridor?.corridorRing ?? []}
+              mapLockedForEdit={mapLockedForEdit}
+              primaryTie={
+                showPrimaryTie && activePrimaryTie
+                  ? {
+                      from: [activePrimaryTie.station.lon, activePrimaryTie.station.lat],
+                      to: activePrimaryTie.anchorCornerPos,
+                      code: activePrimaryTie.station.code,
+                    }
+                  : null
+              }
               liveGps={liveGps}
               mapType={mapType}
               fitTrigger={fitTrigger}
               fitAllTrigger={fitAllTrigger}
-              allowInitialParcelFit={hasExplicitTarget}
+              allowInitialParcelFit={Boolean(
+                selectedParcel &&
+                  (hasExplicitTarget ||
+                    permissionState !== 'granted' ||
+                    startupPref !== 'my-location')
+              )}
               zoomAction={zoomAction}
               panTarget={panTarget}
               onSelectParcel={handleSelectParcelSafe}
@@ -2672,10 +3266,12 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
               drawMode={drawMode}
               drawPoints={drawPoints}
               draftEdges={draftEdges}
+              roadPoints={roadPoints}
               editSession={editSession}
               lengthUnit={lengthUnit}
               onMoveDrawPoint={handleMoveDrawPoint}
               onInsertDrawPoint={handleInsertDrawPoint}
+              onMoveRoadPoint={handleMoveRoadPoint}
               onEditVertexDragEnd={handleEditVertexDragEnd}
               onEditVertexSelect={handleEditVertexSelect}
               onEditEdgeInsert={handleEditEdgeInsert}
@@ -2772,6 +3368,12 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                     <span className="w-3 h-3 bg-[#6b7280] inline-block shrink-0" />
                     <span>Portfolio Parcels</span>
                   </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 bg-[#1e3a8a] text-white text-[8px] flex items-center justify-center shrink-0">
+                      ▲
+                    </span>
+                    <span>Primary Markstone &amp; Geodesic Tie</span>
+                  </div>
                   {overlaps.length > 0 && (
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
@@ -2822,62 +3424,161 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                 </div>
               )}
 
-              {/* Compact On-Map HUD during Remote Plotting */}
+              {/* Snap feedback toast */}
+              {snapHint && (
+                <div className="absolute bottom-14 left-3 bg-ms-ink text-white px-2.5 py-1 text-[11px] font-medium shadow-sm flex items-center gap-1.5">
+                  <Magnet className="w-3 h-3 text-amber-300" />
+                  <span>{snapHint}</span>
+                </div>
+              )}
+
+              {/* Compact On-Map HUD during Remote Plotting / Standard Plot / Mark Road */}
               {drawMode && (
-                <div className="absolute top-3 left-3 bg-ms-surface/95 px-3 py-2 text-xs space-y-1 max-w-sm shadow-sm">
-                  <div className="font-semibold text-ms-ink flex items-center gap-1.5">
-                    <PenTool className="w-3.5 h-3.5 text-ms-warning" />
-                    <span>
-                      {drawPoints.length} Point{drawPoints.length === 1 ? '' : 's'} ·{' '}
-                      {draftEdges.length} Edge{draftEdges.length === 1 ? '' : 's'}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-ms-secondary">
-                    {draftStats ? (
-                      <span className="tabular-nums text-ms-ink font-medium">
-                        {formatArea(draftStats.areaM2, areaUnit)} ·{' '}
-                        {formatLength(draftStats.perimeterM, lengthUnit)}
-                      </span>
-                    ) : (
-                      'Click corners on the satellite view. Drag pins to refine.'
-                    )}
-                  </div>
-                  {draftOverlaps.length > 0 && (
-                    <div className="flex items-center gap-1.5 px-2 py-1 bg-ms-error-subtle text-ms-error text-[10.5px]">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{draftOverlaps[0].detail}</span>
-                    </div>
+                <div className="absolute top-3 left-3 bg-ms-surface/95 px-3 py-2 text-xs space-y-1.5 max-w-sm shadow-sm">
+                  {plotToolMode === 'road' ? (
+                    <>
+                      <div className="font-semibold text-ms-ink flex items-center gap-1.5">
+                        <Route className="w-3.5 h-3.5 text-ms-brand" />
+                        <span>
+                          Mark Road ({roadPoints.length} pt{roadPoints.length === 1 ? '' : 's'} ·{' '}
+                          {roadWidthM} m wide)
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-ms-secondary">
+                        {roadCorridor ? (
+                          <span className="tabular-nums text-ms-ink font-medium">
+                            Length {formatLength(roadCorridor.lengthM, lengthUnit)} · Reserve{' '}
+                            {formatArea(roadCorridor.areaM2, areaUnit)}
+                          </span>
+                        ) : (
+                          'Click 2+ points along the visible road centerline on satellite imagery.'
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
+                        {onSaveRoadLayer && (
+                          <button
+                            type="button"
+                            disabled={!roadCorridor}
+                            onClick={handleSaveMarkedRoad}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-ms-brand text-white text-[11px] font-medium disabled:opacity-40"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Save Road
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={roadPoints.length === 0}
+                          onClick={() => setRoadPoints((prev) => prev.slice(0, -1))}
+                          className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-ink text-[11px] disabled:opacity-40"
+                        >
+                          <Undo2 className="w-3 h-3" />
+                          Undo
+                        </button>
+                        {roadPoints.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setRoadPoints([])}
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-secondary hover:text-ms-error text-[11px]"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="font-semibold text-ms-ink flex items-center gap-1.5">
+                        <PenTool className="w-3.5 h-3.5 text-ms-warning" />
+                        <span>
+                          {plotToolMode === 'standard'
+                            ? `Standard ${stdWidthFt}×${stdLengthFt} ft (${stdBearingDeg}°)`
+                            : `${drawPoints.length} Point${drawPoints.length === 1 ? '' : 's'} · ${draftEdges.length} Edge${draftEdges.length === 1 ? '' : 's'}`}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-ms-secondary">
+                        {draftStats ? (
+                          <span className="tabular-nums text-ms-ink font-medium">
+                            {formatArea(draftStats.areaM2, areaUnit)} ·{' '}
+                            {formatLength(draftStats.perimeterM, lengthUnit)}
+                          </span>
+                        ) : plotToolMode === 'standard' ? (
+                          'Click on satellite imagery to place a standard Uganda plot.'
+                        ) : (
+                          'Click corners on satellite view (map locked). Drag pins to refine.'
+                        )}
+                      </div>
+                      {draftOverlapSummary.hasOverlap && (
+                        <div className="flex flex-col gap-1 px-2 py-1.5 bg-ms-error-subtle text-ms-error text-[10.5px]">
+                          <div className="flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              Overlaps {draftOverlapSummary.overlappingNames.slice(0, 2).join(', ')}{' '}
+                              ({draftOverlapSummary.totalOverlapM2.toFixed(1)} m²)
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleAutoTrimDraftOverlap()}
+                            className="self-start inline-flex items-center gap-1 px-2 py-0.5 bg-ms-brand text-white text-[10.5px] font-medium"
+                          >
+                            <Scissors className="w-3 h-3" />
+                            Auto-Trim Overlap
+                          </button>
+                        </div>
+                      )}
+                      <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
+                        <button
+                          type="button"
+                          disabled={
+                            drawPoints.length < 3 ||
+                            (preventOverlap && draftOverlapSummary.hasOverlap)
+                          }
+                          onClick={() => handleCommitDrawnParcel()}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-ms-brand text-white text-[11px] font-medium disabled:opacity-40"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Save Plot
+                        </button>
+                        {draftOverlapSummary.hasOverlap && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const trimmed = handleAutoTrimDraftOverlap();
+                              if (trimmed) handleCommitDrawnParcel(trimmed);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-ms-ink text-white text-[11px] font-medium"
+                          >
+                            <Scissors className="w-3 h-3" />
+                            Trim &amp; Save
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={drawPoints.length === 0}
+                          onClick={() => setDrawPoints((prev) => prev.slice(0, -1))}
+                          className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-ink text-[11px] disabled:opacity-40"
+                        >
+                          <Undo2 className="w-3 h-3" />
+                          Undo
+                        </button>
+                        {drawPoints.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDrawPoints([]);
+                              setStdCenter(null);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-secondary hover:text-ms-error text-[11px]"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </>
                   )}
-                  <div className="flex items-center gap-1.5 pt-0.5">
-                    <button
-                      type="button"
-                      disabled={drawPoints.length < 3}
-                      onClick={handleCommitDrawnParcel}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-ms-brand text-white text-[11px] font-medium disabled:opacity-40"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      Save Plot
-                    </button>
-                    <button
-                      type="button"
-                      disabled={drawPoints.length === 0}
-                      onClick={() => setDrawPoints((prev) => prev.slice(0, -1))}
-                      className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-ink text-[11px] disabled:opacity-40"
-                    >
-                      <Undo2 className="w-3 h-3" />
-                      Undo
-                    </button>
-                    {drawPoints.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setDrawPoints([])}
-                        className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-secondary hover:text-ms-error text-[11px]"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        Clear
-                      </button>
-                    )}
-                  </div>
                 </div>
               )}
 
@@ -2966,9 +3667,18 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
         <BoundaryEditorPanel
           session={editSession}
           portfolioParcels={parcels}
+          mapLayers={effectiveLayers}
           workspaceId={workspaceId}
           areaUnit={areaUnit}
           lengthUnit={lengthUnit}
+          mapLockedForEdit={mapLockedForEdit}
+          onToggleMapLock={() =>
+            setMapInteractionMode((m) => (m === 'edit' ? 'pan' : 'edit'))
+          }
+          snapToNeighbors={snapToNeighbors}
+          onToggleSnapToNeighbors={setSnapToNeighbors}
+          preventOverlap={preventOverlap}
+          onTogglePreventOverlap={setPreventOverlap}
           onChangeSession={setEditSession}
           onSaveRevision={handleSaveBoundaryEdit}
           onCancel={handleCancelBoundaryEdit}
@@ -2979,171 +3689,449 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
         />
       )}
 
-      {/* Remote Plotting Studio Drawer */}
+      {/* Remote Plotting / Uganda Standard Plot / Satellite Road Marking Drawer */}
       {drawMode && (
-        <div className="bg-ms-surface-secondary p-3.5 grid grid-cols-1 xl:grid-cols-12 gap-3 text-[11.5px]">
-          <div className="xl:col-span-7 bg-ms-surface p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-semibold text-ms-ink">
-                Points &amp; Geodesic Edges ({drawPoints.length} points · {draftEdges.length} edges)
-              </div>
-              {draftStats && (
-                <div className="text-right tabular-nums">
-                  <div className="font-semibold text-ms-brand">
-                    {formatArea(draftStats.areaM2, areaUnit)}
+        <div className="bg-ms-surface-secondary p-3.5 space-y-2.5 text-[11.5px]">
+          {roadNotice && (
+            <div className="px-3 py-2 bg-ms-surface border border-ms-border text-ms-ink flex items-center justify-between gap-2">
+              <span>{roadNotice}</span>
+              <button
+                type="button"
+                onClick={() => setRoadNotice(null)}
+                className="text-ms-muted hover:text-ms-ink"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {plotToolMode === 'road' ? (
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+              <div className="xl:col-span-7 bg-ms-surface p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-ms-ink flex items-center gap-1.5">
+                    <Route className="w-3.5 h-3.5 text-ms-brand" />
+                    <span>
+                      Road Centerline Points ({roadPoints.length} pt
+                      {roadPoints.length === 1 ? '' : 's'})
+                    </span>
                   </div>
-                  <div className="text-[10.5px] text-ms-secondary">
-                    Perimeter {formatLength(draftStats.perimeterM, lengthUnit)}
+                  {roadCorridor && (
+                    <div className="text-right tabular-nums">
+                      <div className="font-semibold text-ms-brand">
+                        {formatLength(roadCorridor.lengthM, lengthUnit)} · {roadWidthM} m wide
+                      </div>
+                      <div className="text-[10.5px] text-ms-secondary">
+                        Road reserve {formatArea(roadCorridor.areaM2, areaUnit)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {roadPoints.length === 0 ? (
+                  <div className="p-4 bg-ms-surface-secondary text-ms-secondary text-center">
+                    Click two or more points along a visible road on the satellite map above to mark
+                    its corridor. Drag R1..Rn pins to refine alignment.
+                  </div>
+                ) : (
+                  <div className="max-h-48 overflow-y-auto">
+                    <table className="w-full text-left tabular-nums">
+                      <thead className="bg-ms-surface-secondary text-[10.5px] text-ms-muted uppercase">
+                        <tr>
+                          <th className="py-1.5 px-2">Node</th>
+                          <th className="py-1.5 px-2">Lat, Lon</th>
+                          <th className="py-1.5 px-2 text-right">Remove</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-ms-surface-secondary">
+                        {roadPoints.map((pt, idx) => (
+                          <tr key={`road-row-${idx}`}>
+                            <td className="py-1.5 px-2 font-semibold text-ms-ink">R{idx + 1}</td>
+                            <td className="py-1.5 px-2 text-ms-secondary">
+                              {pt[1].toFixed(6)}, {pt[0].toFixed(6)}
+                            </td>
+                            <td className="py-1.5 px-2 text-right">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRoadPoints((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="p-1 text-ms-muted hover:text-ms-error"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="xl:col-span-5 bg-ms-surface p-3 space-y-2.5 flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div className="font-semibold text-ms-ink">Save Road Reserve Layer</div>
+                  <label className="block space-y-1">
+                    <span className="text-[10.5px] font-medium text-ms-secondary">Road Name</span>
+                    <input
+                      type="text"
+                      value={roadName}
+                      onChange={(e) => setRoadName(e.target.value)}
+                      placeholder="e.g. Estate Access Road"
+                      className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                    />
+                  </label>
+                  <div className="space-y-1">
+                    <span className="text-[10.5px] font-medium text-ms-secondary">
+                      Road Reserve Width
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {UGANDA_ROAD_WIDTHS.map((rw) => (
+                        <button
+                          key={rw.id}
+                          type="button"
+                          onClick={() => setRoadWidthM(rw.widthM)}
+                          className={`px-2 py-1.5 text-[11px] font-medium text-left cursor-pointer ${
+                            roadWidthM === rw.widthM
+                              ? 'bg-ms-brand text-white'
+                              : 'bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover'
+                          }`}
+                        >
+                          {rw.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="text-[10.5px] text-ms-muted">
+                    Saved as a GIS road reserve layer visible on Satellite &amp; Vector maps and
+                    enforced by No Overlap checks.
                   </div>
                 </div>
-              )}
-            </div>
 
-            {drawPoints.length === 0 ? (
-              <div className="p-4 bg-ms-surface-secondary text-ms-secondary text-center text-[11.5px]">
-                Click corners on the satellite map above to start plotting.
-              </div>
-            ) : (
-              <div className="max-h-52 overflow-y-auto">
-                <table className="w-full text-left tabular-nums">
-                  <thead className="bg-ms-surface-secondary text-[10.5px] text-ms-muted uppercase">
-                    <tr>
-                      <th className="py-1.5 px-2">Point</th>
-                      <th className="py-1.5 px-2">Lat, Lon</th>
-                      <th className="py-1.5 px-2">Edge</th>
-                      <th className="py-1.5 px-2">Length</th>
-                      <th className="py-1.5 px-2">Bearing</th>
-                      <th className="py-1.5 px-2 text-right">Remove</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-ms-surface-secondary">
-                    {drawPoints.map((pt, idx) => {
-                      const edge = draftEdges[idx];
-                      return (
-                        <tr key={`row-${idx}`} className="hover:bg-ms-surface-hover/50">
-                          <td className="py-1.5 px-2 font-semibold text-ms-ink">P{idx + 1}</td>
-                          <td className="py-1.5 px-2 text-ms-secondary">
-                            {pt[1].toFixed(6)}, {pt[0].toFixed(6)}
-                          </td>
-                          <td className="py-1.5 px-2 text-ms-ink">
-                            {edge ? `${edge.fromLabel} → ${edge.toLabel}` : '—'}
-                          </td>
-                          <td className="py-1.5 px-2 font-medium text-ms-ink">
-                            {edge ? formatLength(edge.distanceM, lengthUnit) : '—'}
-                          </td>
-                          <td className="py-1.5 px-2 text-ms-secondary">
-                            {edge ? formatBearing(edge.bearingDeg) : '—'}
-                          </td>
-                          <td className="py-1.5 px-2 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveDrawPoint(idx)}
-                              title={`Remove point P${idx + 1}`}
-                              className="p-1 text-ms-muted hover:text-ms-error"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          <div className="xl:col-span-5 bg-ms-surface p-3 space-y-2.5 flex flex-col justify-between">
-            <div className="space-y-2">
-              <div className="font-semibold text-ms-ink">Save Remote Plot</div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <label className="block space-y-1">
-                  <span className="text-[10.5px] font-medium text-ms-secondary">Plot Name</span>
-                  <input
-                    type="text"
-                    value={remotePlotAlias}
-                    onChange={(e) => setRemotePlotAlias(e.target.value)}
-                    placeholder={`Remote Plot ${parcels.length + 1}`}
-                    className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[10.5px] font-medium text-ms-secondary">
-                    Reference / Plot No.
-                  </span>
-                  <input
-                    type="text"
-                    value={remotePlotRef}
-                    onChange={(e) => setRemotePlotRef(e.target.value)}
-                    placeholder="e.g. BLK-E-14"
-                    className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[10.5px] font-medium text-ms-secondary">Locality</span>
-                  <input
-                    type="text"
-                    value={remotePlotLocation}
-                    onChange={(e) => setRemotePlotLocation(e.target.value)}
-                    placeholder="e.g. Ntinda, Kampala"
-                    className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[10.5px] font-medium text-ms-secondary">Tenure</span>
-                  <select
-                    value={remotePlotTenure ?? ''}
-                    onChange={(e) =>
-                      setRemotePlotTenure(e.target.value as PropertyMetadata['tenure'])
-                    }
-                    className="w-full h-8 px-2 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setRoadPoints([])}
+                    className="px-3 h-8 bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink font-medium"
                   >
-                    <option value="">Unspecified</option>
-                    <option value="Freehold">Freehold</option>
-                    <option value="Mailo">Mailo</option>
-                    <option value="Leasehold">Leasehold</option>
-                    <option value="Customary">Customary</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </label>
-              </div>
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-medium text-ms-secondary">Notes</span>
-                <input
-                  type="text"
-                  value={remotePlotNotes}
-                  onChange={(e) => setRemotePlotNotes(e.target.value)}
-                  placeholder="Optional boundary notes"
-                  className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
-                />
-              </label>
-              <div className="text-[10.5px] text-ms-muted">
-                Saved as indicative WGS84 (<code>map</code>). Ground verification required for legal cadastre.
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!roadCorridor || !onSaveRoadLayer}
+                    onClick={handleSaveMarkedRoad}
+                    className="inline-flex items-center gap-1.5 px-4 h-8 bg-ms-brand text-white hover:bg-ms-brand-hover font-medium disabled:opacity-40"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Save Road Layer
+                  </button>
+                </div>
               </div>
             </div>
+          ) : (
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+              <div className="xl:col-span-7 bg-ms-surface p-3 space-y-2.5">
+                {plotToolMode === 'standard' && (
+                  <div className="p-2.5 bg-ms-surface-secondary space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-ms-ink">
+                        Uganda Standard Plot Template
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => placeStandardPlotAt([defaultCenter.lng, defaultCenter.lat])}
+                        className="px-2.5 h-6 bg-ms-brand text-white text-[11px] font-medium hover:bg-ms-brand-hover cursor-pointer"
+                      >
+                        Drop at Map Center
+                      </button>
+                    </div>
 
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawPoints([]);
-                  setDrawMode(false);
-                }}
-                className="px-3 h-8 bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink font-medium"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={drawPoints.length < 3}
-                onClick={handleCommitDrawnParcel}
-                className="inline-flex items-center gap-1.5 px-4 h-8 bg-ms-brand text-white hover:bg-ms-brand-hover font-medium disabled:opacity-40"
-              >
-                <Check className="w-3.5 h-3.5" />
-                Save Plot ({drawPoints.length} pts)
-              </button>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {UGANDA_PLOT_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => handleApplyStandardPreset(preset.id)}
+                          className={`px-2 py-1.5 text-[11px] font-medium text-left cursor-pointer ${
+                            stdPresetId === preset.id
+                              ? 'bg-ms-brand text-white'
+                              : 'bg-ms-surface text-ms-ink hover:bg-ms-surface-hover'
+                          }`}
+                        >
+                          <div className="font-mono font-semibold">
+                            {preset.widthFt}×{preset.lengthFt} ft
+                          </div>
+                          <div className="text-[10px] opacity-80">
+                            ~{preset.decimals.toFixed(1)} dec
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <label className="space-y-0.5">
+                        <span className="text-[10.5px] text-ms-secondary">Width (ft)</span>
+                        <input
+                          type="number"
+                          min={15}
+                          step={5}
+                          value={stdWidthFt}
+                          onChange={(e) =>
+                            handleUpdateStandardDimensions(
+                              Math.max(10, Number(e.target.value) || 50),
+                              stdLengthFt,
+                              stdBearingDeg
+                            )
+                          }
+                          className="w-full h-7 px-2 bg-ms-surface font-mono text-[11px]"
+                        />
+                      </label>
+                      <label className="space-y-0.5">
+                        <span className="text-[10.5px] text-ms-secondary">Length (ft)</span>
+                        <input
+                          type="number"
+                          min={15}
+                          step={5}
+                          value={stdLengthFt}
+                          onChange={(e) =>
+                            handleUpdateStandardDimensions(
+                              stdWidthFt,
+                              Math.max(10, Number(e.target.value) || 100),
+                              stdBearingDeg
+                            )
+                          }
+                          className="w-full h-7 px-2 bg-ms-surface font-mono text-[11px]"
+                        />
+                      </label>
+                      <label className="space-y-0.5">
+                        <span className="text-[10.5px] text-ms-secondary inline-flex items-center gap-1">
+                          <RotateCw className="w-3 h-3" />
+                          Rotation ({stdBearingDeg}°)
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={359}
+                          step={1}
+                          value={stdBearingDeg}
+                          onChange={(e) =>
+                            handleUpdateStandardDimensions(
+                              stdWidthFt,
+                              stdLengthFt,
+                              Number(e.target.value)
+                            )
+                          }
+                          className="w-full h-7 accent-ms-brand"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-ms-ink">
+                    Points &amp; Geodesic Edges ({drawPoints.length} points · {draftEdges.length}{' '}
+                    edges)
+                  </div>
+                  {draftStats && (
+                    <div className="text-right tabular-nums">
+                      <div className="font-semibold text-ms-brand">
+                        {formatArea(draftStats.areaM2, areaUnit)}
+                      </div>
+                      <div className="text-[10.5px] text-ms-secondary">
+                        Perimeter {formatLength(draftStats.perimeterM, lengthUnit)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {drawPoints.length === 0 ? (
+                  <div className="p-4 bg-ms-surface-secondary text-ms-secondary text-center text-[11.5px]">
+                    {plotToolMode === 'standard'
+                      ? 'Click anywhere on the satellite view above (or click "Drop at Map Center") to place a 50×100 ft plot.'
+                      : 'Click corners on the satellite map above to start plotting.'}
+                  </div>
+                ) : (
+                  <div className="max-h-52 overflow-y-auto">
+                    <table className="w-full text-left tabular-nums">
+                      <thead className="bg-ms-surface-secondary text-[10.5px] text-ms-muted uppercase">
+                        <tr>
+                          <th className="py-1.5 px-2">Point</th>
+                          <th className="py-1.5 px-2">Lat, Lon</th>
+                          <th className="py-1.5 px-2">Edge</th>
+                          <th className="py-1.5 px-2">Length</th>
+                          <th className="py-1.5 px-2">Bearing</th>
+                          <th className="py-1.5 px-2 text-right">Remove</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-ms-surface-secondary">
+                        {drawPoints.map((pt, idx) => {
+                          const edge = draftEdges[idx];
+                          return (
+                            <tr key={`row-${idx}`} className="hover:bg-ms-surface-hover/50">
+                              <td className="py-1.5 px-2 font-semibold text-ms-ink">P{idx + 1}</td>
+                              <td className="py-1.5 px-2 text-ms-secondary">
+                                {pt[1].toFixed(6)}, {pt[0].toFixed(6)}
+                              </td>
+                              <td className="py-1.5 px-2 text-ms-ink">
+                                {edge ? `${edge.fromLabel} → ${edge.toLabel}` : '—'}
+                              </td>
+                              <td className="py-1.5 px-2 font-medium text-ms-ink">
+                                {edge ? formatLength(edge.distanceM, lengthUnit) : '—'}
+                              </td>
+                              <td className="py-1.5 px-2 text-ms-secondary">
+                                {edge ? formatBearing(edge.bearingDeg) : '—'}
+                              </td>
+                              <td className="py-1.5 px-2 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveDrawPoint(idx)}
+                                  title={`Remove point P${idx + 1}`}
+                                  className="p-1 text-ms-muted hover:text-ms-error"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="xl:col-span-5 bg-ms-surface p-3 space-y-2.5 flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div className="font-semibold text-ms-ink">Save Remote Plot</div>
+                  {draftOverlapSummary.hasOverlap && (
+                    <div className="p-2 bg-ms-warning-subtle text-ms-ink text-[11px] flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        <strong>
+                          Overlap: {draftOverlapSummary.totalOverlapM2.toFixed(1)} m²
+                        </strong>{' '}
+                        with {draftOverlapSummary.overlappingNames.slice(0, 2).join(', ')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleAutoTrimDraftOverlap()}
+                        className="inline-flex items-center gap-1 px-2 h-6 bg-ms-brand text-white text-[10.5px] font-medium cursor-pointer"
+                      >
+                        <Scissors className="w-3 h-3" />
+                        Auto-Trim
+                      </button>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label className="block space-y-1">
+                      <span className="text-[10.5px] font-medium text-ms-secondary">Plot Name</span>
+                      <input
+                        type="text"
+                        value={remotePlotAlias}
+                        onChange={(e) => setRemotePlotAlias(e.target.value)}
+                        placeholder={`Plot ${parcels.length + 1}`}
+                        className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[10.5px] font-medium text-ms-secondary">
+                        Reference / Plot No.
+                      </span>
+                      <input
+                        type="text"
+                        value={remotePlotRef}
+                        onChange={(e) => setRemotePlotRef(e.target.value)}
+                        placeholder="e.g. BLK-E-14"
+                        className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[10.5px] font-medium text-ms-secondary">Locality</span>
+                      <input
+                        type="text"
+                        value={remotePlotLocation}
+                        onChange={(e) => setRemotePlotLocation(e.target.value)}
+                        placeholder="e.g. Ntinda, Kampala"
+                        className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[10.5px] font-medium text-ms-secondary">Tenure</span>
+                      <select
+                        value={remotePlotTenure ?? ''}
+                        onChange={(e) =>
+                          setRemotePlotTenure(e.target.value as PropertyMetadata['tenure'])
+                        }
+                        className="w-full h-8 px-2 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                      >
+                        <option value="">Unspecified</option>
+                        <option value="Freehold">Freehold</option>
+                        <option value="Mailo">Mailo</option>
+                        <option value="Leasehold">Leasehold</option>
+                        <option value="Customary">Customary</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label className="block space-y-1">
+                    <span className="text-[10.5px] font-medium text-ms-secondary">Notes</span>
+                    <input
+                      type="text"
+                      value={remotePlotNotes}
+                      onChange={(e) => setRemotePlotNotes(e.target.value)}
+                      placeholder="Optional boundary notes"
+                      className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                    />
+                  </label>
+                  <div className="text-[10.5px] text-ms-muted">
+                    Saved as indicative WGS84 (<code>map</code>). Ground verification required for
+                    legal cadastre.
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawPoints([]);
+                      setStdCenter(null);
+                      setDrawMode(false);
+                      setMapInteractionMode('pan');
+                    }}
+                    className="px-3 h-8 bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink font-medium"
+                  >
+                    Cancel
+                  </button>
+                  {draftOverlapSummary.hasOverlap && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const trimmed = handleAutoTrimDraftOverlap();
+                        if (trimmed) handleCommitDrawnParcel(trimmed);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 h-8 bg-ms-ink text-white font-medium"
+                    >
+                      <Scissors className="w-3.5 h-3.5" />
+                      Auto-Trim &amp; Save
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={
+                      drawPoints.length < 3 ||
+                      (preventOverlap && draftOverlapSummary.hasOverlap)
+                    }
+                    onClick={() => handleCommitDrawnParcel()}
+                    className="inline-flex items-center gap-1.5 px-4 h-8 bg-ms-brand text-white hover:bg-ms-brand-hover font-medium disabled:opacity-40"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Save Plot ({drawPoints.length} pts)
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
     </div>

@@ -8,6 +8,7 @@ import {
   multiPolygonNetAreaM2,
   type PortfolioOverlapAnalysis,
 } from './geodesyTools';
+import { trimOverlapAgainstPortfolio } from './plotStandards';
 import {
   buildRevisionFromParts,
   computeGeodesicLeg,
@@ -15,7 +16,7 @@ import {
   pointInRing,
   validateAndAnalyzeRevision,
 } from './surveyEngine';
-import type { LocalParcelRecord, ParcelRevision, Position } from '../types/parcel';
+import type { LocalParcelRecord, MapLayerRecord, ParcelRevision, Position } from '../types/parcel';
 
 export type BoundaryEditorTool = 'select' | 'add_point' | 'move_edge';
 
@@ -1149,6 +1150,119 @@ export function formatVertexUtm(v: EditableVertex): {
     hemisphere: utm.hemisphere,
     easting: utm.easting.toFixed(2),
     northing: utm.northing.toFixed(2),
+  };
+}
+
+/**
+ * Automatically trims overlapping portions of the edited plot's exterior boundary against
+ * neighboring parcels and visible road reserves. Strictly preserves locked monument vertices
+ * (refuses trim if any locked vertex would be moved or removed) and pushes a single undoable step.
+ */
+export function trimSessionOverlapAgainstPortfolio(
+  session: BoundaryEditSession,
+  portfolioParcels: LocalParcelRecord[],
+  mapLayers?: MapLayerRecord[]
+): (BoundaryEditResult & { removedAreaM2: number }) | BoundaryEditError {
+  const extRing = session.present.parts[0]?.rings[0];
+  if (!extRing || extRing.vertices.length < 3) {
+    return { ok: false, code: 'min_vertices', error: 'Boundary requires at least 3 corners.' };
+  }
+
+  const openCoords: Position[] = extRing.vertices.map((v) => [v.lon, v.lat]);
+  const trimmed = trimOverlapAgainstPortfolio(openCoords, portfolioParcels, {
+    excludeParcelId: session.parcelId,
+    mapLayers,
+  });
+
+  if (!trimmed.ok) {
+    return { ok: false, code: 'invalid_topology', error: trimmed.error };
+  }
+  if (trimmed.removedAreaM2 <= 0.05) {
+    return { ok: true, session, removedAreaM2: 0 };
+  }
+
+  const tol = session.coordinateSpace === 'planar-meters' ? 1e-4 : 1e-5; // ~1 m match for existing vertex identity
+  const lockTol = session.coordinateSpace === 'planar-meters' ? 1e-4 : LOCK_TOLERANCE_DEG;
+  const existingVertices = extRing.vertices;
+  const usedExistingIds = new Set<string>();
+  let nextSeq = session.nextVertexSeq;
+
+  const newVertices: EditableVertex[] = trimmed.trimmedOpenRing.map(([lon, lat]) => {
+    // Preserve exact locked vertex coordinates & identity when coordinate matches within tolerance
+    const lockedMatch = existingVertices.find(
+      (ev) =>
+        ev.locked &&
+        !usedExistingIds.has(ev.vertexId) &&
+        Math.abs(ev.lon - lon) <= Math.max(lockTol, 2e-6) &&
+        Math.abs(ev.lat - lat) <= Math.max(lockTol, 2e-6)
+    );
+    if (lockedMatch) {
+      usedExistingIds.add(lockedMatch.vertexId);
+      return { ...lockedMatch };
+    }
+    const unlockedMatch = existingVertices.find(
+      (ev) =>
+        !ev.locked &&
+        !usedExistingIds.has(ev.vertexId) &&
+        Math.abs(ev.lon - lon) <= tol &&
+        Math.abs(ev.lat - lat) <= tol
+    );
+    if (unlockedMatch) {
+      usedExistingIds.add(unlockedMatch.vertexId);
+      return { ...unlockedMatch, lon, lat };
+    }
+    return {
+      vertexId: `v-${nextSeq++}`,
+      lon,
+      lat,
+      locked: false,
+    };
+  });
+
+  const nextSnap = cloneSnapshot(session.present);
+  nextSnap.parts[0].rings[0].vertices = newVertices;
+
+  // Enforce locked vertices strictly (G11)
+  const existingMeta: PersistedVertexLockMeta[] = existingVertices.map((v, vertexIndex) => ({
+    vertexId: v.vertexId,
+    partIndex: 0,
+    ringIndex: 0,
+    vertexIndex,
+    lon: v.lon,
+    lat: v.lat,
+    locked: v.locked,
+  }));
+  const lockCheck = assertVertexLocksPreserved({
+    existingMeta,
+    candidateParts: snapshotToParts(nextSnap),
+    coordinateSpace: session.coordinateSpace,
+  });
+  if (!lockCheck.ok) {
+    return {
+      ok: false,
+      code: 'vertex_locked',
+      error:
+        'Auto-trim would move or remove locked boundary point(s). Unlock overlapping points first before auto-trimming.',
+    };
+  }
+
+  const topo = validateEditableSnapshot(nextSnap);
+  if (!topo.valid) {
+    return {
+      ok: false,
+      code: 'invalid_topology',
+      error: topo.error ?? 'Trimmed boundary resulted in invalid geometry.',
+    };
+  }
+
+  return {
+    ok: true,
+    removedAreaM2: trimmed.removedAreaM2,
+    session: pushHistory(session, nextSnap, {
+      selectedVertexIds: [],
+      selectedEdge: null,
+      nextVertexSeq: nextSeq,
+    }),
   };
 }
 
