@@ -54,4 +54,31 @@ xcodebuild -project Markstone.xcodeproj -scheme Markstone -destination 'generic/
 
 Web tests require Node 22+ (vitest ^5 depends on `Map.groupBy`). Use `nvm use 22`.
 
+### Deploying the web viewer to Firebase Hosting
+
+The static web viewer deploys to the Firebase project `markstone-app` (live URL: `https://markstone-app.web.app`). Configuration lives in `firebase.json` + `.firebaserc`; hash-router paths all resolve to `index.html` via the SPA rewrite.
+
+**Manual deploy (requires `firebase login` once per machine):**
+
+```bash
+npm run deploy:web                # build + deploy to the live channel
+npm run deploy:web:preview        # build + deploy to a preview channel named "preview"
+```
+
+**Automated deploy (GitHub Actions):**
+
+- `.github/workflows/firebase-hosting-deploy.yml` builds, typechecks, tests, and deploys to the **live** channel on every push to `main` that touches web-build inputs.
+- `.github/workflows/firebase-hosting-preview.yml` deploys **expiring 7-day preview channels** on every pull request from inside this repository.
+
+Both workflows require a GitHub repository secret named `FIREBASE_SERVICE_ACCOUNT_MARKSTONE_APP`. Generate it with:
+
+```bash
+firebase init hosting:github      # one-time; adds the secret automatically
+# or, from the Firebase console:
+#   Project settings → Service accounts → Generate new private key
+# then paste the JSON into GitHub repo Settings → Secrets → Actions
+```
+
+Firebase Hosting only serves the static `dist/` output. The Express API in `server.ts` (parcels, surveys, audit, webhooks, shapefile/geojson/kml/dxf endpoints) runs separately and is **not** hosted by Firebase Hosting. For an integrated setup, pair it with Cloud Run and add a rewrite in `firebase.json` under `hosting.rewrites` pointing `/api/**` to the Cloud Run service.
+
 **Keep the public repository free of personal information.** Use synthetic fixtures only. Never submit production boundaries, titles, identifiable photographs, API keys, signing files or private field logs.

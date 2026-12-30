@@ -9,7 +9,9 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "lint": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deploy:web": "vite build && npx -y firebase-tools@latest deploy --only hosting --project markstone-app",
+    "deploy:web:preview": "vite build && npx -y firebase-tools@latest hosting:channel:deploy preview --project markstone-app"
   },
   "dependencies": {
     "@fontsource/bricolage-grotesque": "^6.0.2",
