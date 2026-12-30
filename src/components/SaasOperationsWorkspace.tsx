@@ -46,6 +46,7 @@ import type {
   WorkspaceSettings,
 } from '../types/parcel';
 import { Badge, Button, NoticeBanner, PageHeader } from './ui/DesignSystem';
+import { SavedViews } from './ui/SavedViews';
 import { Table } from './ui/Table';
 
 interface SaasOperationsWorkspaceProps {
@@ -716,7 +717,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_370px] gap-3">
           <div className="bg-ms-surface overflow-hidden flex flex-col">
             <div className="p-3 bg-ms-surface-secondary/50 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+              <div className="flex items-center gap-2 flex-1 min-w-[200px] flex-wrap">
                 <div className="relative flex-1 max-w-xs">
                   <Search className="w-3.5 h-3.5 text-ms-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -724,6 +725,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                     value={jobSearch}
                     onChange={(e) => setJobSearch(e.target.value)}
                     placeholder="Search job code, client, or parcel…"
+                    aria-label="Search job cards"
                     className="w-full h-8 pl-8 pr-2.5 text-xs"
                   />
                 </div>
@@ -740,6 +742,18 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   <option value="qa-review">QA Review</option>
                   <option value="completed">Completed</option>
                 </select>
+                <SavedViews<{ jobSearch: string; jobStatusFilter: 'all' | JobCardStatus }>
+                  viewsId="saasops.jobs"
+                  currentState={{ jobSearch, jobStatusFilter }}
+                  onApply={(s) => {
+                    setJobSearch(s.jobSearch);
+                    setJobStatusFilter(s.jobStatusFilter);
+                  }}
+                  isEmpty={(s) =>
+                    s.jobSearch.trim().length === 0 && s.jobStatusFilter === 'all'
+                  }
+                  placeholder="All jobs"
+                />
               </div>
               <Button
                 variant="primary"

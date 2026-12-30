@@ -40,6 +40,7 @@ import { ParcelVectorCanvas } from './ParcelVectorCanvas';
 import { PropertiesWorkspace } from './PropertiesWorkspace';
 import { ContextMenuButton, useMarkstoneContextMenu, type ContextMenuItem } from './ui/ContextMenu';
 import { Button, EmptyState, NoticeBanner, StatusIndicator } from './ui/DesignSystem';
+import { SavedViews } from './ui/SavedViews';
 import { Table } from './ui/Table';
 
 interface LandRegisterWorkspaceProps {
@@ -845,7 +846,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
         />
       ) : (
         <div className="bg-ms-surface p-3 space-y-2.5">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 max-w-sm">
               <Search className="w-3.5 h-3.5 text-ms-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
@@ -853,9 +854,17 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search parcels by name, location, or reference…"
+                aria-label="Search parcels"
                 className="w-full h-8 pl-8 pr-2.5 text-[12.5px] text-ms-ink"
               />
             </div>
+            <SavedViews<{ search: string }>
+              viewsId="landregister.parcels"
+              currentState={{ search }}
+              onApply={(s) => setSearch(s.search)}
+              isEmpty={(s) => s.search.trim().length === 0}
+              placeholder="All parcels"
+            />
             <span className="text-[11.5px] text-ms-muted tabular-nums">
               {filteredParcels.length} parcel(s)
             </span>
