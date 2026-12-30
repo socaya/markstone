@@ -8,6 +8,7 @@ import {
 import type { PlatformState } from './platformStore';
 import type {
   ClientDirectoryRecord,
+  DeliverableRecord,
   LocalParcelRecord,
   MapLayerRecord,
   ParcelRevision,
@@ -18,6 +19,7 @@ import type {
   SurveyJobCard,
   SurveyPointRecord,
   SurveyProjectRecord,
+  SurveyRecord,
   SyncConflictRecord,
   WorkspaceDocumentRecord,
   WorkspaceMemberRecord,
@@ -31,10 +33,11 @@ async function getFallbackSessionToken(): Promise<string | null> {
   try {
     const res = await fetch('/api/v1/session/bootstrap');
     if (!res.ok) return null;
-    const data = (await res.json()) as { token?: string };
-    if (data.token) {
-      cachedSessionToken = data.token;
-      return data.token;
+    const data = (await res.json()) as { sessionToken?: string; token?: string };
+    const tok = data.sessionToken ?? data.token;
+    if (tok) {
+      cachedSessionToken = tok;
+      return tok;
     }
   } catch {
     // Offline
@@ -81,6 +84,7 @@ export async function pushWorkspaceSnapshot(params: {
       id: workspace.id,
       slug: workspace.slug,
       name: workspace.name,
+      experience: workspace.experience,
       tier: workspace.tier,
       country: workspace.country,
       defaultUnit: workspace.defaultUnit,
@@ -200,11 +204,55 @@ export async function pushWorkspaceSnapshot(params: {
         title: pr.title,
         clientId: pr.clientId ?? '',
         propertyId: pr.propertyId ?? '',
+        linkedParcelIdsJson: pr.linkedParcelIds ?? [],
+        archivedAt: pr.archivedAtUtc ?? null,
         status: pr.status,
         leadSurveyor: pr.leadSurveyor,
         dueDate: pr.dueDate ?? '',
         budgetUsd: pr.budgetUsd ?? 0,
         tasksJson: pr.tasks ?? [],
+      })),
+    surveys: (platform.surveys ?? [])
+      .filter((s) => s.workspaceId === wsId)
+      .map((s) => ({
+        id: s.id,
+        experience: s.experience,
+        projectId: s.projectId,
+        clientId: s.clientId,
+        parcelId: s.parcelId,
+        parcelRevisionId: s.parcelRevisionId,
+        jobId: s.jobId ?? null,
+        title: s.title,
+        type: s.type,
+        status: s.status,
+        assigneeName: s.assigneeName,
+        assigneeEmail: s.assigneeEmail ?? '',
+        crs: s.crs,
+        method: s.method,
+        currentRevisionId: s.currentRevisionId,
+        revisionsJson: s.revisions,
+        syncState: s.syncState,
+        notes: s.notes ?? '',
+        createdAt: s.createdAtUtc,
+        updatedAt: s.updatedAtUtc,
+      })),
+    deliverables: (platform.deliverables ?? [])
+      .filter((d) => d.workspaceId === wsId)
+      .map((d) => ({
+        id: d.id,
+        surveyId: d.surveyId,
+        surveyRevisionId: d.surveyRevisionId,
+        projectId: d.projectId,
+        clientId: d.clientId,
+        parcelId: d.parcelId,
+        title: d.title,
+        format: d.format,
+        fileVersion: d.fileVersion,
+        status: d.status,
+        watermarked: d.watermarked,
+        generatedBy: d.generatedBy,
+        generatedAt: d.generatedAtUtc,
+        checksumSha256: d.checksumSha256 ?? '',
       })),
     shareGrants: platform.shareGrants
       .filter((g) => g.workspaceId === wsId)
@@ -384,6 +432,8 @@ export async function pullWorkspaceSnapshot(
       documents?: WorkspaceDocumentRecord[];
       clients?: ClientDirectoryRecord[];
       projects?: Array<Record<string, unknown>>;
+      surveys?: Array<Record<string, unknown>>;
+      deliverables?: Array<Record<string, unknown>>;
       shareGrants?: Array<Record<string, unknown>>;
       qualityReviews?: Array<Record<string, unknown>>;
       jobs?: Array<Record<string, unknown>>;
@@ -554,6 +604,50 @@ export async function pullWorkspaceSnapshot(
     saveInvoices(mergeById(loadInvoices(workspaceId), incomingInvoices, workspaceId), workspaceId);
   }
 
+  const dbSurveys: SurveyRecord[] = (b.surveys ?? []).map((s) => ({
+    id: String(s.id),
+    workspaceId: String(s.workspaceId ?? workspaceId),
+    experience: s.experience === 'personal' ? 'personal' : 'professional',
+    projectId: typeof s.projectId === 'string' ? s.projectId : null,
+    clientId: typeof s.clientId === 'string' ? s.clientId : null,
+    parcelId: typeof s.parcelId === 'string' ? s.parcelId : null,
+    parcelRevisionId: typeof s.parcelRevisionId === 'string' ? s.parcelRevisionId : null,
+    jobId: typeof s.jobId === 'string' ? s.jobId : null,
+    title: String(s.title ?? 'Untitled Survey'),
+    type: (s.type as SurveyRecord['type']) ?? 'boundary',
+    status: (s.status as SurveyRecord['status']) ?? 'draft',
+    assigneeName: String(s.assigneeName ?? ''),
+    assigneeEmail: typeof s.assigneeEmail === 'string' ? s.assigneeEmail : undefined,
+    crs: String(s.crs ?? 'EPSG:4326'),
+    method: (s.method as SurveyRecord['method']) ?? 'gps',
+    currentRevisionId: String(s.currentRevisionId ?? `${String(s.id)}-r1`),
+    revisions: Array.isArray(s.revisionsJson)
+      ? (s.revisionsJson as SurveyRecord['revisions'])
+      : [],
+    syncState: (s.syncState as SurveyRecord['syncState']) ?? 'synced',
+    notes: typeof s.notes === 'string' ? s.notes : '',
+    createdAtUtc: String(s.createdAt ?? now),
+    updatedAtUtc: String(s.updatedAt ?? now),
+  }));
+
+  const dbDeliverables: DeliverableRecord[] = (b.deliverables ?? []).map((d) => ({
+    id: String(d.id),
+    workspaceId: String(d.workspaceId ?? workspaceId),
+    surveyId: String(d.surveyId ?? ''),
+    surveyRevisionId: String(d.surveyRevisionId ?? ''),
+    projectId: typeof d.projectId === 'string' ? d.projectId : null,
+    clientId: typeof d.clientId === 'string' ? d.clientId : null,
+    parcelId: typeof d.parcelId === 'string' ? d.parcelId : null,
+    title: String(d.title ?? 'Deliverable'),
+    format: (d.format as DeliverableRecord['format']) ?? 'deed_plan_pdf',
+    fileVersion: Number(d.fileVersion ?? 1),
+    status: (d.status as DeliverableRecord['status']) ?? 'ready',
+    watermarked: Boolean(d.watermarked),
+    generatedBy: String(d.generatedBy ?? ''),
+    generatedAtUtc: String(d.generatedAt ?? now),
+    checksumSha256: typeof d.checksumSha256 === 'string' ? d.checksumSha256 : undefined,
+  }));
+
   const platformPatch: Partial<PlatformState> = {
     lastCloudSyncUtc: now,
     members: mergeById(currentPlatform.members, b.members ?? [], workspaceId),
@@ -563,6 +657,8 @@ export async function pullWorkspaceSnapshot(
     workspaceDocuments: mergeById(currentPlatform.workspaceDocuments, b.documents ?? [], workspaceId),
     clients: mergeById(currentPlatform.clients, b.clients ?? [], workspaceId),
     projects: mergeById(currentPlatform.projects, dbProjects, workspaceId),
+    surveys: mergeById(currentPlatform.surveys ?? [], dbSurveys, workspaceId),
+    deliverables: mergeById(currentPlatform.deliverables ?? [], dbDeliverables, workspaceId),
     shareGrants: mergeById(currentPlatform.shareGrants, dbShareGrants, workspaceId),
     qualityReviews: mergeById(currentPlatform.qualityReviews, dbQaReviews, workspaceId),
   };

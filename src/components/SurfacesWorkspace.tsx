@@ -594,6 +594,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
       id: `ws-${Date.now().toString(36)}`,
       slug: slug || `tenant-${Date.now().toString(36)}`,
       name: wsName.trim(),
+      experience: wsTier === 'personal' ? 'personal' : 'professional',
       tier: wsTier,
       country: wsCountry.trim() || 'Uganda',
       defaultUnit: 'acres',

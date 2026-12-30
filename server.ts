@@ -19,6 +19,7 @@ import {
   findApiTokenByHashDb,
   listApiTokensDb,
   listAuditLogsDb,
+  listSurveysDb,
   listWebhookDeliveriesDb,
   listWebhookSubscriptionsDb,
   listWorkspacesDb,
@@ -28,6 +29,7 @@ import {
   saveWebhookDeliveryDb,
   syncWorkspaceToDb,
   upsertParcelDb,
+  upsertSurveyDb,
   upsertUserAccount,
   upsertWebhookSubscriptionDb,
   type WorkspaceSyncPushPayload,
@@ -133,6 +135,7 @@ const DEFAULT_WORKSPACES = [
     id: 'ws-meridian',
     slug: 'meridian-geomatics-ug',
     name: 'Meridian Geomatics & Survey LLP',
+    experience: 'professional',
     tier: 'business',
     countryCode: 'UG',
     defaultCrs: 'EPSG:32636',
@@ -140,9 +143,21 @@ const DEFAULT_WORKSPACES = [
     memberCount: 6,
   },
   {
+    id: 'ws-personal',
+    slug: 'personal-land-surveys',
+    name: 'Personal Land & Surveys',
+    experience: 'personal',
+    tier: 'personal',
+    countryCode: 'UG',
+    defaultCrs: 'EPSG:4326',
+    status: 'active',
+    memberCount: 1,
+  },
+  {
     id: 'ws-kigezi',
     slug: 'kigezi-land-holdings',
     name: 'Kigezi Land Holdings Ltd',
+    experience: 'professional',
     tier: 'professional',
     countryCode: 'UG',
     defaultCrs: 'EPSG:32636',
@@ -153,6 +168,7 @@ const DEFAULT_WORKSPACES = [
     id: 'ws-nile',
     slug: 'nile-enterprise-cadastre',
     name: 'Nile Basin Infrastructure Cadastre',
+    experience: 'professional',
     tier: 'enterprise',
     countryCode: 'UG',
     defaultCrs: 'EPSG:32636',
@@ -701,6 +717,182 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
     } catch {
       res.json({ events: auditLog.slice(0, 60) });
     }
+  });
+
+  // ==========================================================================
+  // Workspace-Scoped Surveys API (Personal & Professional, Strict Revision Guard)
+  // ==========================================================================
+  const surveyStore = new Map<
+    string,
+    {
+      id: string;
+      workspaceId: string;
+      experience: string;
+      projectId: string | null;
+      clientId: string | null;
+      parcelId: string | null;
+      title: string;
+      type: string;
+      status: string;
+      assigneeName: string;
+      currentRevisionId: string;
+      revisions: Array<{ revisionId: string; [key: string]: unknown }>;
+      updatedAt: string;
+    }
+  >();
+
+  app.get('/api/v1/surveys', requireScope('parcels:read'), async (req: AuthedApiRequest, res) => {
+    const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+    const localItems = Array.from(surveyStore.values()).filter((s) => s.workspaceId === wsId);
+    if (isPostgresConfigured()) {
+      try {
+        const dbRows = await listSurveysDb(wsId);
+        const seen = new Set(localItems.map((s) => s.id));
+        for (const r of dbRows) {
+          if (!seen.has(r.id)) {
+            localItems.push({
+              id: r.id,
+              workspaceId: r.workspaceId,
+              experience: r.experience,
+              projectId: r.projectId,
+              clientId: r.clientId,
+              parcelId: r.parcelId,
+              title: r.title,
+              type: r.type,
+              status: r.status,
+              assigneeName: r.assigneeName,
+              currentRevisionId: r.currentRevisionId,
+              revisions: Array.isArray(r.revisionsJson)
+                ? (r.revisionsJson as Array<{ revisionId: string }>)
+                : [],
+              updatedAt: r.updatedAt,
+            });
+          }
+        }
+      } catch {
+        // Fallback to in-memory cache
+      }
+    }
+    return res.json({ workspaceId: wsId, items: localItems });
+  });
+
+  app.get(
+    '/api/v1/surveys/:surveyId',
+    requireScope('parcels:read'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const surveyId = paramStr(req.params.surveyId);
+      const requestedRevision =
+        typeof req.query.revision === 'string' && req.query.revision.trim()
+          ? req.query.revision.trim()
+          : undefined;
+
+      const found = surveyStore.get(surveyId);
+      if (!found || found.workspaceId !== wsId) {
+        return problem(
+          res,
+          404,
+          'SURVEY_NOT_FOUND',
+          'Survey is unavailable or outside the active workspace.'
+        );
+      }
+      if (
+        requestedRevision &&
+        !found.revisions.some((r) => r.revisionId === requestedRevision)
+      ) {
+        // Strict N15 rule: never silently fall back to latest revision!
+        return problem(
+          res,
+          404,
+          'REVISION_NOT_FOUND',
+          `Revision "${requestedRevision}" does not exist on this survey.`
+        );
+      }
+      return res.json({ survey: found, selectedRevisionId: requestedRevision ?? found.currentRevisionId });
+    }
+  );
+
+  app.post('/api/v1/surveys', requireScope('parcels:write'), async (req: AuthedApiRequest, res) => {
+    const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+    const body = (req.body ?? {}) as {
+      id?: string;
+      experience?: string;
+      projectId?: string | null;
+      clientId?: string | null;
+      parcelId?: string | null;
+      title?: string;
+      type?: string;
+      status?: string;
+      assigneeName?: string;
+      currentRevisionId?: string;
+      revisions?: Array<{ revisionId: string; [key: string]: unknown }>;
+    };
+    const knownWs = DEFAULT_WORKSPACES.find((w) => w.id === wsId);
+    const exp =
+      body.experience === 'personal' || body.experience === 'professional'
+        ? body.experience
+        : knownWs?.experience === 'personal'
+          ? 'personal'
+          : 'professional';
+    if (exp === 'professional' && !body.projectId) {
+      return problem(
+        res,
+        422,
+        'PROJECT_REQUIRED',
+        'Professional surveys require a validated projectId before saving.'
+      );
+    }
+    const id = typeof body.id === 'string' && body.id.trim() ? body.id.trim() : `surv-${crypto.randomUUID().slice(0, 8)}`;
+    const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const currentRevisionId = body.currentRevisionId || `${id}-r1`;
+    const revisions =
+      Array.isArray(body.revisions) && body.revisions.length > 0
+        ? body.revisions
+        : [{ revisionId: currentRevisionId, versionNumber: 1, frozen: false, status: 'draft' }];
+
+    const saved = {
+      id,
+      workspaceId: wsId,
+      experience: exp,
+      projectId: exp === 'personal' ? null : (body.projectId ?? null),
+      clientId: exp === 'personal' ? null : (body.clientId ?? null),
+      parcelId: body.parcelId ?? null,
+      title: typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'Untitled Survey',
+      type: typeof body.type === 'string' ? body.type : 'boundary',
+      status: typeof body.status === 'string' ? body.status : 'draft',
+      assigneeName: typeof body.assigneeName === 'string' ? body.assigneeName : (req.authActor ?? 'Surveyor'),
+      currentRevisionId,
+      revisions,
+      updatedAt: now,
+    };
+    surveyStore.set(id, saved);
+
+    if (isPostgresConfigured()) {
+      try {
+        await ensureWorkspaceExists({ id: wsId, slug: wsId, name: wsId, experience: exp });
+        await upsertSurveyDb({
+          ...saved,
+          crs: 'EPSG:4326',
+          method: 'gps',
+          revisionsJson: saved.revisions,
+          syncState: 'synced',
+          createdAt: now,
+        });
+      } catch (err) {
+        console.error('Non-fatal PG error saving survey:', err);
+      }
+    }
+
+    recordAudit({
+      workspaceId: wsId,
+      actor: req.authActor ?? 'workspace-session',
+      action: 'survey.saved',
+      resourceType: 'survey',
+      resourceId: id,
+      outcome: 'allowed',
+      detail: `Saved ${exp} survey "${saved.title}" (${currentRevisionId}).`,
+    });
+    return res.status(201).json({ survey: saved });
   });
 
   // ==========================================================================

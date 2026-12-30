@@ -1,35 +1,38 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
   ArrowUpDown,
   ArrowUpRight,
+  Briefcase,
   Calculator,
+  ClipboardCheck,
   CloudUpload,
   Compass,
-  FileArchive,
-  KeyRound,
+  FileOutput,
   Layers,
   MapPin,
+  Plus,
   Printer,
-  Route,
   Search,
-  Webhook,
 } from 'lucide-react';
 import { detectPortfolioOverlaps } from '../engine/geodesyTools';
-import {
-  loadInvoices,
-  loadJobs,
-  loadSubscription,
-  PLAN_CATALOG,
-} from '../engine/saasStore';
+import type { CanonicalLocation } from '../engine/navigationRouter';
+import { hasPermission } from '../engine/platformStore';
+import { loadInvoices, loadJobs } from '../engine/saasStore';
 import { formatArea, normalizeGeometryToParts } from '../engine/surveyEngine';
 import type {
   AreaUnit,
   AuditEventRecord,
+  DeliverableRecord,
   LocalParcelRecord,
   QualityReviewRecord,
+  SurveyProjectRecord,
+  SurveyRecord,
   SyncConflictRecord,
+  SyncQueueItem,
+  WorkspaceRole,
+  WorkspaceTenant,
 } from '../types/parcel';
 import {
   Badge,
@@ -63,115 +66,118 @@ export type DashboardRouteTarget =
   | 'review';
 
 interface SurveyDashboardWorkspaceProps {
-  workspaceId: string;
+  workspace: WorkspaceTenant;
+  role: WorkspaceRole;
   parcels: LocalParcelRecord[];
+  surveys: SurveyRecord[];
+  projects: SurveyProjectRecord[];
+  deliverables: DeliverableRecord[];
+  assignedSurveyIds: Set<string>;
   qualityReviews?: QualityReviewRecord[];
   auditEvents?: AuditEventRecord[];
   syncConflicts?: SyncConflictRecord[];
+  syncQueue?: SyncQueueItem[];
   lastCloudSyncUtc?: string | null;
   onSyncNow?: () => Promise<void>;
   syncBusy?: boolean;
-  workspaceName?: string;
-  workspaceTier?: string;
   areaUnit: AreaUnit;
-  shapefileExportCount: number;
-  apiCallCount: number;
   dataRevisionKey?: number;
-  onNavigate: (target: DashboardRouteTarget) => void;
+  onNavigateCanonical: (loc: CanonicalLocation) => void;
+  onStartNewSurvey: () => void;
   onOpenParcel: (parcelId: string) => void;
-  onOpenSubdivision: (parcelId: string) => void;
   onOpenPrintPlan: (parcelId: string) => void;
 }
 
-interface MasterKeyBrief {
-  configured: boolean;
-  source: 'env' | 'runtime' | 'unset';
-  prefix: string | null;
-}
-
-function mapJobStatus(status: string): { key: OperationalStatus; label: string } {
+function mapSurveyStatus(status: SurveyRecord['status']): { key: OperationalStatus; label: string } {
   switch (status) {
+    case 'approved':
     case 'completed':
-      return { key: 'approved', label: 'Completed' };
-    case 'qa-review':
-      return { key: 'review', label: 'QA Review' };
-    case 'in-progress':
-    case 'field-active':
-      return { key: 'in_progress', label: 'Field Active' };
-    case 'assigned':
-    case 'planned':
-    case 'scheduled':
-      return { key: 'planned', label: 'Planned' };
+      return { key: 'approved', label: status === 'approved' ? 'Approved' : 'Completed' };
+    case 'submitted':
+      return { key: 'review', label: 'In Review' };
+    case 'changes_requested':
+      return { key: 'rejected', label: 'Changes Req.' };
+    case 'archived':
+      return { key: 'archived', label: 'Archived' };
     default:
-      return { key: 'draft', label: status };
+      return { key: 'draft', label: 'Draft' };
   }
 }
 
 export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> = ({
-  workspaceId,
+  workspace,
+  role,
   parcels,
+  surveys,
+  projects,
+  deliverables,
+  assignedSurveyIds,
   qualityReviews = [],
   auditEvents = [],
   syncConflicts = [],
+  syncQueue = [],
   lastCloudSyncUtc,
   onSyncNow,
   syncBusy = false,
-  workspaceName,
-  workspaceTier,
   areaUnit,
-  shapefileExportCount,
-  apiCallCount,
   dataRevisionKey = 0,
-  onNavigate,
+  onNavigateCanonical,
+  onStartNewSurvey,
   onOpenParcel,
-  onOpenSubdivision,
   onOpenPrintPlan,
 }) => {
-  // Live reactive reads scoped by workspaceId & dataRevisionKey (no stale [] cache)
-  const jobs = useMemo(() => loadJobs(workspaceId), [workspaceId, dataRevisionKey]);
-  const invoices = useMemo(() => loadInvoices(workspaceId), [workspaceId, dataRevisionKey]);
-  const subscription = useMemo(() => loadSubscription(workspaceId), [workspaceId, dataRevisionKey]);
-  const activePlan =
-    PLAN_CATALOG.find((p) => p.id === subscription.planId) ?? PLAN_CATALOG[1];
+  const isPersonal = workspace.experience === 'personal';
+  const canReadProjects = hasPermission(role, 'projects.read');
+  const canManageProjects = hasPermission(role, 'projects.manage');
+  const canReadFinancials = hasPermission(role, 'financials.read');
+  const canApprove = hasPermission(role, 'survey.approve');
+  const canReadAudit = hasPermission(role, 'audit.read');
+  const canEdit = hasPermission(role, 'survey.edit');
 
-  const [apiKeyStatus, setApiKeyStatus] = useState<MasterKeyBrief | null>(null);
+  const jobs = useMemo(
+    () => (isPersonal || !canReadProjects ? [] : loadJobs(workspace.id)),
+    [workspace.id, isPersonal, canReadProjects, dataRevisionKey]
+  );
+  const invoices = useMemo(
+    () => (isPersonal || !canReadFinancials ? [] : loadInvoices(workspace.id)),
+    [workspace.id, isPersonal, canReadFinancials, dataRevisionKey]
+  );
+
   const [parcelQuery, setParcelQuery] = useState('');
   const [sortBy, setSortBy] = useState<'area' | 'name'>('area');
-
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const boot = await fetch('/api/v1/session/bootstrap');
-        if (!boot.ok) return;
-        const { sessionToken } = (await boot.json()) as { sessionToken: string };
-        const res = await fetch('/api/v1/integrations/master-key/status', {
-          headers: {
-            Authorization: `Bearer ${sessionToken}`,
-            'X-Workspace-Id': workspaceId,
-          },
-        });
-        if (res.ok && active) {
-          setApiKeyStatus((await res.json()) as MasterKeyBrief);
-        }
-      } catch {
-        // Offline mode fallback
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [workspaceId]);
 
   const activeParcels = useMemo(
     () => parcels.filter((p) => !p.metadata?.archived),
     [parcels]
   );
-
   const overlapFindings = useMemo(() => detectPortfolioOverlaps(activeParcels), [activeParcels]);
   const openConflicts = useMemo(
     () => syncConflicts.filter((c) => c.status === 'open'),
     [syncConflicts]
+  );
+  const pendingQueueCount = useMemo(
+    () => syncQueue.filter((q) => q.status === 'pending' || q.status === 'failed').length,
+    [syncQueue]
+  );
+
+  const visibleSurveys = useMemo(() => {
+    if (!isPersonal && !canReadProjects) {
+      return surveys.filter((s) => assignedSurveyIds.has(s.id));
+    }
+    return surveys;
+  }, [surveys, isPersonal, canReadProjects, assignedSurveyIds]);
+
+  const draftSurveys = useMemo(
+    () => visibleSurveys.filter((s) => s.status === 'draft' || s.status === 'changes_requested'),
+    [visibleSurveys]
+  );
+  const reviewQueueSurveys = useMemo(
+    () => visibleSurveys.filter((s) => s.status === 'submitted'),
+    [visibleSurveys]
+  );
+  const activeProjects = useMemo(
+    () => projects.filter((p) => !p.archivedAtUtc && p.status !== 'delivered'),
+    [projects]
   );
 
   const visibleParcels = useMemo(() => {
@@ -195,13 +201,6 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
     () => activeParcels.reduce((sum, p) => sum + p.revision.metrics.netM2, 0),
     [activeParcels]
   );
-  const activeJobs = useMemo(() => jobs.filter((j) => j.status !== 'completed'), [jobs]);
-  const pendingQaCount = useMemo(() => {
-    const approvedIds = new Set(
-      qualityReviews.filter((r) => r.status === 'approved').map((r) => r.revisionId)
-    );
-    return activeParcels.filter((p) => !approvedIds.has(p.revision.revisionId)).length;
-  }, [activeParcels, qualityReviews]);
 
   const outstandingUsd = useMemo(
     () =>
@@ -210,189 +209,540 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
         .reduce((sum, i) => sum + Math.max(0, i.grandTotal - (i.amountPaid ?? 0)), 0),
     [invoices]
   );
-  const paidUsd = useMemo(
-    () => invoices.reduce((sum, i) => sum + (i.amountPaid ?? (i.status === 'paid' ? i.grandTotal : 0)), 0),
-    [invoices]
-  );
 
-  // Interactive Portfolio Geographic SVG Preview
+  // Portfolio Geographic SVG Preview
   const portfolioPreview = useMemo(() => {
-    const shapes: Array<{ id: string; alias: string; points: [number, number][] }> = [];
-    let minLon = Infinity;
-    let maxLon = -Infinity;
+    const W = 440;
+    const H = 188;
+    type ShapeEntry = { id: string; alias: string; areaLabel: string; parts: [number, number][][][] };
+    const rawShapes: ShapeEntry[] = [];
     let minLat = Infinity;
     let maxLat = -Infinity;
 
     for (const p of activeParcels) {
       const parts = normalizeGeometryToParts(p.revision.geometry);
-      if (!parts.length || parts[0][0].length < 4) continue;
-      const ring = parts[0][0];
-      for (const [lon, lat] of ring) {
-        if (lon < minLon) minLon = lon;
-        if (lon > maxLon) maxLon = lon;
-        if (lat < minLat) minLat = lat;
-        if (lat > maxLat) maxLat = lat;
-      }
-      shapes.push({ id: p.id, alias: p.revision.alias, points: ring });
+      if (!parts.length) continue;
+      parts.forEach((poly) =>
+        poly.forEach((ring) =>
+          ring.forEach(([, lat]) => {
+            if (lat < minLat) minLat = lat;
+            if (lat > maxLat) maxLat = lat;
+          })
+        )
+      );
+      rawShapes.push({
+        id: p.id,
+        alias: p.revision.alias,
+        areaLabel: formatArea(p.revision.metrics.netM2, areaUnit),
+        parts,
+      });
     }
-    if (!shapes.length || !Number.isFinite(minLon)) return null;
-    const spanX = Math.max(0.0005, maxLon - minLon);
-    const spanY = Math.max(0.0005, maxLat - minLat);
-    const padX = spanX * 0.12;
-    const padY = spanY * 0.12;
-    const W = 360;
-    const H = 150;
-    const mapX = (lon: number) => ((lon - (minLon - padX)) / (spanX + padX * 2)) * W;
-    const mapY = (lat: number) => H - ((lat - (minLat - padY)) / (spanY + padY * 2)) * H;
+    if (!rawShapes.length || !Number.isFinite(minLat)) return null;
 
-    return {
-      W,
-      H,
-      items: shapes.map((s) => ({
-        id: s.id,
-        alias: s.alias,
-        d: s.points.map((pt, i) => `${i === 0 ? 'M' : 'L'}${mapX(pt[0]).toFixed(1)},${mapY(pt[1]).toFixed(1)}`).join(' ') + ' Z',
-        cx: mapX(s.points.reduce((a, b) => a + b[0], 0) / s.points.length),
-        cy: mapY(s.points.reduce((a, b) => a + b[1], 0) / s.points.length),
-      })),
+    const refLat = (minLat + maxLat) / 2;
+    const cosL = Math.max(0.15, Math.cos((refLat * Math.PI) / 180));
+    const proj = ([lon, lat]: [number, number]): [number, number] => [lon * cosL, -lat];
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const s of rawShapes) {
+      s.parts.forEach((poly) =>
+        poly.forEach((ring) =>
+          ring.forEach((pt) => {
+            const [x, y] = proj(pt);
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          })
+        )
+      );
+    }
+
+    const spanX = Math.max(maxX - minX, 0.00025);
+    const spanY = Math.max(maxY - minY, 0.00025);
+    const scale = Math.min((W * 0.84) / spanX, (H * 0.82) / spanY);
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+    const toSvg = (pt: [number, number]): [number, number] => {
+      const [px, py] = proj(pt);
+      return [W / 2 + (px - midX) * scale, H / 2 + (py - midY) * scale];
     };
-  }, [activeParcels]);
+
+    const items = rawShapes.map((s) => {
+      const partPaths = s.parts.map((poly) => {
+        const d = poly
+          .map((ring) => {
+            const pts = ring.map((pt) => toSvg(pt).map((n) => n.toFixed(1)).join(','));
+            return `M ${pts.join(' L ')} Z`;
+          })
+          .join(' ');
+        const ext = (poly[0] ?? []).slice(0, -1).map((pt) => toSvg(pt));
+        const xs = ext.map((p) => p[0]);
+        const ys = ext.map((p) => p[1]);
+        const pMinX = Math.min(...xs);
+        const pMaxX = Math.max(...xs);
+        const pMinY = Math.min(...ys);
+        const pMaxY = Math.max(...ys);
+        return {
+          d,
+          cx: (pMinX + pMaxX) / 2,
+          cy: (pMinY + pMaxY) / 2,
+          w: pMaxX - pMinX,
+          h: pMaxY - pMinY,
+        };
+      });
+      const labelTarget = [...partPaths].sort((a, b) => b.w * b.h - a.w * a.h)[0];
+      return { id: s.id, alias: s.alias, areaLabel: s.areaLabel, partPaths, labelTarget };
+    });
+
+    return { W, H, items };
+  }, [activeParcels, areaUnit]);
+
+  // Role-appropriate primary CTA for Professional mode
+  const primaryCta = useMemo(() => {
+    if (isPersonal) {
+      return {
+        label: 'New Survey',
+        onClick: onStartNewSurvey,
+      };
+    }
+    if (!canReadProjects && draftSurveys[0]) {
+      return {
+        label: 'Resume Survey',
+        onClick: () =>
+          onNavigateCanonical({
+            surface: 'workspace',
+            workspaceId: workspace.id,
+            destination: 'surveys',
+            surveyId: draftSurveys[0].id,
+            tab: 'capture',
+            revisionId: draftSurveys[0].currentRevisionId,
+          }),
+      };
+    }
+    if (role === 'qa_reviewer' && reviewQueueSurveys[0]) {
+      return {
+        label: 'Review Next',
+        onClick: () =>
+          onNavigateCanonical({
+            surface: 'workspace',
+            workspaceId: workspace.id,
+            destination: 'surveys',
+            surveyId: reviewQueueSurveys[0].id,
+            tab: 'review',
+            revisionId: reviewQueueSurveys[0].currentRevisionId,
+          }),
+      };
+    }
+    if (canManageProjects) {
+      return {
+        label: 'New Project',
+        onClick: () =>
+          onNavigateCanonical({
+            surface: 'workspace',
+            workspaceId: workspace.id,
+            destination: 'projects',
+            view: 'new',
+          }),
+      };
+    }
+    return {
+      label: 'New Survey',
+      onClick: onStartNewSurvey,
+    };
+  }, [
+    isPersonal,
+    canReadProjects,
+    draftSurveys,
+    role,
+    reviewQueueSurveys,
+    canManageProjects,
+    onStartNewSurvey,
+    onNavigateCanonical,
+    workspace.id,
+  ]);
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       <PageHeader
-        title="Operations Overview"
-        description={`${workspaceName || subscription.organizationName} · WGS84 Ellipsoidal · ${workspaceTier ? `${workspaceTier.charAt(0).toUpperCase()}${workspaceTier.slice(1)}` : activePlan.name} Plan`}
+        title={isPersonal ? 'Personal Land & Survey Overview' : 'Practice Dashboard'}
+        description={`${workspace.name} · ${isPersonal ? 'Personal Workspace (Offline-First)' : 'Professional Workspace'} · WGS84 Ellipsoidal`}
         actions={
           <>
             {onSyncNow && (
               <Button variant="secondary" size="sm" disabled={syncBusy} onClick={() => void onSyncNow()}>
                 <CloudUpload className="w-3.5 h-3.5 text-ms-brand" />
-                {syncBusy ? 'Syncing…' : lastCloudSyncUtc ? 'Synced' : 'Sync PostgreSQL'}
+                {syncBusy ? 'Syncing…' : lastCloudSyncUtc ? 'Synced' : 'Sync Now'}
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={() => onNavigate('plots')}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                onNavigateCanonical({
+                  surface: 'workspace',
+                  workspaceId: workspace.id,
+                  destination: 'map',
+                })
+              }
+            >
               <Layers className="w-3.5 h-3.5 text-ms-secondary" />
               Map Explorer
             </Button>
-            <Button variant="primary" size="sm" onClick={() => onNavigate('subdivision')}>
-              <Route className="w-3.5 h-3.5" />
-              Plan Subdivision
-            </Button>
+            {canEdit && (
+              <Button variant="primary" size="sm" onClick={primaryCta.onClick}>
+                <Plus className="w-3.5 h-3.5" />
+                {primaryCta.label}
+              </Button>
+            )}
           </>
         }
       />
 
-      {/* Interactive 4-Column Borderless Tonal KPI Grid */}
-      <section aria-label="Practice metrics" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+      {/* Role- and Experience-Scoped KPI Grid */}
+      <section aria-label="Workspace overview metrics" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
         <button
           type="button"
-          onClick={() => onNavigate('plots')}
-          className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface"
+          onClick={() =>
+            onNavigateCanonical({
+              surface: 'workspace',
+              workspaceId: workspace.id,
+              destination: 'land',
+            })
+          }
+          className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface border border-ms-border"
         >
-          <div className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-ms-secondary">
-            <span>Measured Land Portfolio</span>
-            <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100 group-hover:text-ms-brand transition-opacity" />
+          <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-ms-secondary">
+            <span>{isPersonal ? 'My Land Portfolio' : 'Land & Properties'}</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100" />
           </div>
-          <div className="text-[20px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-brand">
+          <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-brand">
             {formatArea(totalNetAreaM2, areaUnit)}
           </div>
           <div className="text-[11.5px] text-ms-muted">
-            {activeParcels.length} parcel{activeParcels.length === 1 ? '' : 's'} · {pendingQaCount} pending QA
+            {activeParcels.length} parcel{activeParcels.length === 1 ? '' : 's'}
           </div>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('ops-jobs')}
-          className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface"
-        >
-          <div className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-ms-secondary">
-            <span>Active Field Job Cards</span>
-            <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100 group-hover:text-ms-brand transition-opacity" />
-          </div>
-          <div className="text-[20px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-ink">
-            {activeJobs.length}
-          </div>
-          <div className="text-[11.5px] text-ms-muted">
-            {jobs.length} total orders · {jobs.filter((j) => j.status === 'qa-review').length} awaiting QA
-          </div>
-        </button>
+        {isPersonal ? (
+          <button
+            type="button"
+            onClick={() =>
+              onNavigateCanonical({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: 'surveys',
+              })
+            }
+            className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface border border-ms-border"
+          >
+            <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-ms-secondary">
+              <span>My Surveys</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100" />
+            </div>
+            <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
+              {visibleSurveys.length}
+            </div>
+            <div className="text-[11.5px] text-ms-muted">
+              {draftSurveys.length} active draft{draftSurveys.length === 1 ? '' : 's'}
+            </div>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() =>
+              onNavigateCanonical({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: canReadProjects ? 'projects' : 'surveys',
+                view: !canReadProjects ? 'assigned' : undefined,
+              })
+            }
+            className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface border border-ms-border"
+          >
+            <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-ms-secondary">
+              <span>{canReadProjects ? 'Active Projects' : 'My Assignments'}</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100" />
+            </div>
+            <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
+              {canReadProjects ? activeProjects.length : visibleSurveys.length}
+            </div>
+            <div className="text-[11.5px] text-ms-muted">
+              {canReadProjects
+                ? `${visibleSurveys.length} surveys · ${jobs.filter((j) => j.status !== 'completed').length} jobs`
+                : `${draftSurveys.length} active draft(s) assigned`}
+            </div>
+          </button>
+        )}
+
+        {isPersonal ? (
+          <button
+            type="button"
+            onClick={() =>
+              onNavigateCanonical({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: 'reports',
+              })
+            }
+            className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface border border-ms-border"
+          >
+            <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-ms-secondary">
+              <span>Saved Outputs</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100" />
+            </div>
+            <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
+              {deliverables.length}
+            </div>
+            <div className="text-[11.5px] text-ms-muted">Print plans, GeoJSON, DXF &amp; SHP</div>
+          </button>
+        ) : canApprove ? (
+          <button
+            type="button"
+            onClick={() =>
+              onNavigateCanonical({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: 'projects',
+                view: 'review',
+              })
+            }
+            className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface border border-ms-border"
+          >
+            <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-ms-secondary">
+              <span>Review Queue</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100" />
+            </div>
+            <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
+              {reviewQueueSurveys.length}
+            </div>
+            <div className="text-[11.5px] text-ms-muted">
+              {qualityReviews.filter((r) => r.status === 'approved').length} approved revisions
+            </div>
+          </button>
+        ) : canReadFinancials ? (
+          <button
+            type="button"
+            onClick={() =>
+              onNavigateCanonical({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: 'projects',
+                view: 'financials',
+              })
+            }
+            className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface border border-ms-border"
+          >
+            <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-ms-secondary">
+              <span>Outstanding Invoices</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100" />
+            </div>
+            <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
+              ${outstandingUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+            <div className="text-[11.5px] text-ms-muted">{invoices.length} total invoices</div>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() =>
+              onNavigateCanonical({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: 'reports',
+              })
+            }
+            className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface border border-ms-border"
+          >
+            <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-ms-secondary">
+              <span>Deliverables</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100" />
+            </div>
+            <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
+              {deliverables.length}
+            </div>
+            <div className="text-[11.5px] text-ms-muted">Print plans &amp; CAD/GIS exports</div>
+          </button>
+        )}
 
         <button
           type="button"
-          onClick={() => onNavigate('ops-invoicing')}
-          className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface"
+          onClick={() =>
+            onNavigateCanonical({
+              surface: 'workspace',
+              workspaceId: workspace.id,
+              destination: 'settings',
+              settingsSection: 'offline-sync',
+            })
+          }
+          className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface border border-ms-border"
         >
-          <div className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-ms-secondary">
-            <span>Outstanding Balance</span>
-            <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100 group-hover:text-ms-brand transition-opacity" />
+          <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-ms-secondary">
+            <span>Device Storage &amp; Sync</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100" />
           </div>
-          <div className="text-[20px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-ink">
-            ${outstandingUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-          <div className="text-[11.5px] text-ms-muted">
-            ${paidUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} collected · {invoices.length} invoices
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate(openConflicts.length > 0 ? 'sync-audit' : 'gis-api')}
-          className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5 bg-ms-surface"
-        >
-          <div className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-ms-secondary">
-            <span>Sync, Topology &amp; API</span>
-            <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100 group-hover:text-ms-brand transition-opacity" />
-          </div>
-          <div className="font-display text-[19px] leading-tight font-semibold tracking-[-0.02em] text-ms-ink flex items-center gap-2">
+          <div className="text-[19px] leading-snug font-bold text-ms-ink">
             {openConflicts.length > 0
-              ? `${openConflicts.length} Sync Conflict${openConflicts.length > 1 ? 's' : ''}`
-              : apiKeyStatus?.configured
-                ? 'API Key Active'
-                : 'Workspace Ready'}
+              ? `${openConflicts.length} Conflict${openConflicts.length > 1 ? 's' : ''}`
+              : pendingQueueCount > 0
+                ? `${pendingQueueCount} Pending Sync`
+                : 'Saved on Device'}
           </div>
           <div className="text-[11.5px] text-ms-muted truncate">
             {overlapFindings.length > 0
               ? `${overlapFindings.length} boundary overlap alert(s)`
-              : `${subscription.apiCallsThisMonth + apiCallCount} API calls · ${subscription.shapefileExportsThisMonth + shapefileExportCount} SHP exports`}
+              : lastCloudSyncUtc
+                ? `Last synced ${lastCloudSyncUtc.slice(0, 10)}`
+                : 'Offline-first local storage active'}
           </div>
         </button>
       </section>
 
-      {/* Direct Workflow Strip */}
-      <section aria-label="Surveying tools" className="flex flex-wrap items-center justify-between gap-2 bg-ms-surface px-3.5 py-2">
-        <span className="text-[11.5px] font-semibold text-ms-secondary">Direct workflows</span>
+      {/* Direct Shortcuts Strip */}
+      <section aria-label="Direct shortcuts" className="flex flex-wrap items-center justify-between gap-2 bg-ms-surface border border-ms-border px-3.5 py-2">
+        <span className="text-[11.5px] font-semibold text-ms-secondary">Direct shortcuts</span>
         <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { label: 'Field Capture', icon: Compass, target: 'field' as DashboardRouteTarget },
-            { label: 'Points & Beacons', icon: MapPin, target: 'points' as DashboardRouteTarget },
-            { label: 'COGO & CRS', icon: Calculator, target: 'cogo' as DashboardRouteTarget },
-            { label: 'Subdivision', icon: Route, target: 'subdivision' as DashboardRouteTarget },
-            { label: 'Shapefile & DXF', icon: FileArchive, target: 'gis-shapefiles' as DashboardRouteTarget },
-            { label: 'API Keys', icon: KeyRound, target: 'gis-api' as DashboardRouteTarget },
-            { label: 'Webhooks', icon: Webhook, target: 'gis-webhooks' as DashboardRouteTarget },
-          ].map((tool) => {
-            const Icon = tool.icon;
-            return (
-              <Button key={tool.label} variant="outline" size="sm" onClick={() => onNavigate(tool.target)}>
-                <Icon className="w-3.5 h-3.5 text-ms-brand" />
-                {tool.label}
-              </Button>
-            );
-          })}
+          {canEdit && (
+            <Button variant="outline" size="sm" onClick={onStartNewSurvey}>
+              <Compass className="w-3.5 h-3.5 text-ms-brand" />
+              New Survey
+            </Button>
+          )}
+          {!isPersonal && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                onNavigateCanonical({
+                  surface: 'workspace',
+                  workspaceId: workspace.id,
+                  destination: canReadProjects ? 'projects' : 'surveys',
+                  view: 'assigned',
+                })
+              }
+            >
+              <Briefcase className="w-3.5 h-3.5 text-ms-brand" />
+              My Assignments ({visibleSurveys.filter((s) => assignedSurveyIds.has(s.id)).length})
+            </Button>
+          )}
+          {!isPersonal && canApprove && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                onNavigateCanonical({
+                  surface: 'workspace',
+                  workspaceId: workspace.id,
+                  destination: 'projects',
+                  view: 'review',
+                })
+              }
+            >
+              <ClipboardCheck className="w-3.5 h-3.5 text-ms-brand" />
+              Review Queue ({reviewQueueSurveys.length})
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              onNavigateCanonical({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: 'tools',
+              })
+            }
+          >
+            <Calculator className="w-3.5 h-3.5 text-ms-brand" />
+            Survey Tools (COGO &amp; CRS)
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              onNavigateCanonical({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: 'reports',
+              })
+            }
+          >
+            <FileOutput className="w-3.5 h-3.5 text-ms-brand" />
+            Reports &amp; Exports
+          </Button>
         </div>
       </section>
 
-      {/* Portfolio Geographic Preview + Live Activity Feed */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2.5">
-        {/* Portfolio Vector Map Preview */}
-        <section className="bg-ms-surface flex flex-col">
-          <div className="px-3.5 py-2 bg-ms-surface-secondary flex items-center justify-between gap-2">
+      {/* Active Surveys + Spatial Footprint */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
+        <section className="bg-ms-surface border border-ms-border flex flex-col">
+          <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between gap-2">
+            <h2 className="text-[13.5px] font-semibold text-ms-ink">
+              {isPersonal ? 'Active Survey Drafts' : 'Active Surveys'}
+            </h2>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                onNavigateCanonical({
+                  surface: 'workspace',
+                  workspaceId: workspace.id,
+                  destination: isPersonal || !canReadProjects ? 'surveys' : 'projects',
+                })
+              }
+            >
+              View All →
+            </Button>
+          </div>
+          <div className="divide-y divide-ms-border text-[12.5px]">
+            {visibleSurveys.length === 0 ? (
+              <div className="p-5 text-center text-ms-muted">No surveys started yet.</div>
+            ) : (
+              visibleSurveys.slice(0, 6).map((s) => {
+                const st = mapSurveyStatus(s.status);
+                const curRev =
+                  s.revisions.find((r) => r.revisionId === s.currentRevisionId) ?? s.revisions[0];
+                return (
+                  <div
+                    key={s.id}
+                    onClick={() =>
+                      onNavigateCanonical({
+                        surface: 'workspace',
+                        workspaceId: workspace.id,
+                        destination: 'surveys',
+                        surveyId: s.id,
+                        tab: s.status === 'draft' || s.status === 'changes_requested' ? 'capture' : 'overview',
+                        revisionId: curRev?.revisionId,
+                      })
+                    }
+                    className="px-3.5 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-ms-surface-hover"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-ms-ink truncate">{s.title}</div>
+                      <div className="text-[11px] text-ms-muted font-mono">
+                        {`R${curRev?.versionNumber ?? 1}`} · {s.type} · {s.updatedAtUtc.slice(0, 10)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <StatusIndicator status={st.key} label={st.label} />
+                      <span className="text-[11.5px] font-medium text-ms-brand">
+                        {s.status === 'draft' || s.status === 'changes_requested' ? 'Resume' : 'Open'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+
+        <section className="bg-ms-surface border border-ms-border flex flex-col">
+          <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h2 className="font-display text-[13.5px] font-semibold text-ms-ink">
-                Portfolio Spatial Footprint
-              </h2>
+              <h2 className="text-[13.5px] font-semibold text-ms-ink">Spatial Footprint</h2>
               {overlapFindings.length > 0 && (
                 <Badge tone="warning">
                   <AlertTriangle className="w-3 h-3 mr-1 inline" />
@@ -400,68 +750,202 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                 </Badge>
               )}
             </div>
-            <Button variant="ghost" size="sm" onClick={() => onNavigate('plots')}>
-              Full Satellite GIS →
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                onNavigateCanonical({
+                  surface: 'workspace',
+                  workspaceId: workspace.id,
+                  destination: 'map',
+                })
+              }
+            >
+              Map Explorer →
             </Button>
           </div>
-          <div className="p-2.5 flex-1 flex items-center justify-center bg-ms-surface-secondary/35">
+          <div className="p-2 flex-1 flex items-center justify-center bg-ms-surface-secondary/45">
             {portfolioPreview ? (
               <svg
                 viewBox={`0 0 ${portfolioPreview.W} ${portfolioPreview.H}`}
-                className="w-full h-[145px]"
+                className="w-full h-[178px] block"
                 aria-label="Portfolio parcels spatial preview"
               >
                 {portfolioPreview.items.map((item) => (
-                  <g
-                    key={item.id}
-                    className="cursor-pointer group"
-                    onClick={() => onOpenParcel(item.id)}
-                  >
-                    <path
-                      d={item.d}
-                      fill="var(--ms-brand-subtle)"
-                      stroke="var(--ms-brand)"
-                      strokeWidth="1.5"
-                      className="transition-opacity group-hover:opacity-80"
-                    />
-                    <circle cx={item.cx} cy={item.cy} r="2.5" fill="var(--ms-brand)" />
-                    <text
-                      x={item.cx + 5}
-                      y={item.cy + 3}
-                      fontSize="8.5"
-                      fill="var(--ms-text)"
-                      fontFamily="var(--font-mono)"
-                    >
-                      {item.alias.slice(0, 18)}
-                    </text>
+                  <g key={item.id} className="cursor-pointer group" onClick={() => onOpenParcel(item.id)}>
+                    <title>{`${item.alias} · ${item.areaLabel}`}</title>
+                    {item.partPaths.map((part, pIdx) => (
+                      <path
+                        key={`${item.id}-p-${pIdx}`}
+                        d={part.d}
+                        fill="var(--ms-brand-subtle)"
+                        fillRule="evenodd"
+                        stroke="var(--ms-brand)"
+                        strokeWidth="1.5"
+                      />
+                    ))}
+                    {item.labelTarget && item.labelTarget.w >= 46 && item.labelTarget.h >= 24 && (
+                      <text
+                        x={item.labelTarget.cx}
+                        y={item.labelTarget.cy + 3}
+                        textAnchor="middle"
+                        fontSize="8.5"
+                        fontWeight="700"
+                        fill="var(--ms-text)"
+                        pointerEvents="none"
+                      >
+                        {item.alias.length > 16 ? `${item.alias.slice(0, 15)}…` : item.alias}
+                      </text>
+                    )}
                   </g>
                 ))}
               </svg>
             ) : (
-              <div className="text-[12px] text-ms-muted py-8">
-                No geometry captured in this workspace yet.
+              <div className="text-[12px] text-ms-muted py-8">No parcel geometry captured yet.</div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Measured Land Register + Authorized Activity */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
+        <section className="bg-ms-surface border border-ms-border overflow-hidden flex flex-col">
+          <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[13.5px] font-semibold text-ms-ink">
+              {isPersonal ? 'My Land Parcels' : 'Land Register'}
+            </h2>
+            <div className="flex items-center gap-1.5">
+              <div className="relative">
+                <Search className="w-3 h-3 text-ms-muted absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  aria-label="Filter measured parcels"
+                  value={parcelQuery}
+                  onChange={(e) => setParcelQuery(e.target.value)}
+                  placeholder="Filter parcels…"
+                  className="h-7 w-40 pl-7 pr-2 text-[11.5px] bg-ms-surface! text-ms-ink"
+                />
               </div>
+              <button
+                type="button"
+                onClick={() => setSortBy((prev) => (prev === 'area' ? 'name' : 'area'))}
+                className="inline-flex items-center gap-1 h-7 px-2 text-[11.5px] font-medium bg-ms-surface text-ms-secondary hover:text-ms-ink"
+              >
+                <ArrowUpDown className="w-3 h-3" />
+                {sortBy === 'area' ? 'Area' : 'Name'}
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto flex-1">
+            {visibleParcels.length === 0 ? (
+              <EmptyState
+                icon={<MapPin className="w-5 h-5" />}
+                title="No matching parcels"
+                description="Capture a new survey or clear your search filter."
+              />
+            ) : (
+              <table className="w-full text-left border-collapse text-[12.5px]">
+                <thead>
+                  <tr className="bg-ms-surface-secondary/55 text-[11px] text-ms-secondary">
+                    <th className="py-1.5 px-3.5 font-medium">Parcel</th>
+                    <th className="py-1.5 px-2.5 font-medium text-right">Net Area</th>
+                    <th className="py-1.5 px-3.5 font-medium text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ms-border">
+                  {visibleParcels.slice(0, 6).map((p) => (
+                    <tr
+                      key={p.id}
+                      onClick={() => onOpenParcel(p.id)}
+                      className="cursor-pointer hover:bg-ms-surface-hover"
+                    >
+                      <td className="py-1.5 px-3.5">
+                        <div className="font-medium text-ms-ink">{p.revision.alias}</div>
+                        <div className="text-[11px] text-ms-muted">
+                          {p.metadata?.reference || p.sourceLabel}
+                        </div>
+                      </td>
+                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[12px] text-ms-ink whitespace-nowrap">
+                        {formatArea(p.revision.metrics.netM2, areaUnit)}
+                      </td>
+                      <td className="py-1.5 px-3.5 text-right whitespace-nowrap space-x-2 text-[11.5px]">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenParcel(p.id);
+                          }}
+                          className="text-ms-brand hover:underline font-medium"
+                        >
+                          Open
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenPrintPlan(p.id);
+                          }}
+                          className="inline-flex items-center gap-1 text-ms-secondary hover:text-ms-ink hover:underline"
+                        >
+                          <Printer className="w-3 h-3" />
+                          Plan
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         </section>
 
-        {/* Recent Field & Governance Activity Feed */}
-        <section className="bg-ms-surface flex flex-col">
-          <div className="px-3.5 py-2 bg-ms-surface-secondary flex items-center justify-between gap-2">
-            <h2 className="font-display text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
+        {/* Activity Feed (strictly gated for audit.read in Professional, or local recent events in Personal) */}
+        <section className="bg-ms-surface border border-ms-border flex flex-col">
+          <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between gap-2">
+            <h2 className="text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
               <Activity className="w-3.5 h-3.5 text-ms-brand" />
-              Recent Workspace Activity
+              {isPersonal ? 'Recent Local Activity' : canReadAudit ? 'Workspace Audit Activity' : 'Deliverables & Sync'}
             </h2>
-            <Button variant="ghost" size="sm" onClick={() => onNavigate('sync-audit')}>
-              Audit Ledger →
-            </Button>
+            {!isPersonal && canReadAudit && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  onNavigateCanonical({
+                    surface: 'workspace',
+                    workspaceId: workspace.id,
+                    destination: 'settings',
+                    settingsSection: 'audit',
+                  })
+                }
+              >
+                Audit Log →
+              </Button>
+            )}
           </div>
-          <div className="divide-y flex-1 max-h-[168px] overflow-y-auto text-[12px]">
-            {auditEvents.length === 0 ? (
-              <div className="p-4 text-ms-muted text-center">No recent events recorded.</div>
+          <div className="divide-y divide-ms-border flex-1 max-h-[210px] overflow-y-auto text-[12px]">
+            {!isPersonal && !canReadAudit ? (
+              deliverables.length === 0 ? (
+                <div className="p-5 text-ms-muted text-center">No recent outputs yet.</div>
+              ) : (
+                deliverables.slice(0, 5).map((d) => (
+                  <div key={d.id} className="px-3.5 py-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-ms-ink truncate">{d.title}</div>
+                      <div className="text-[10.5px] font-mono text-ms-muted">
+                        {d.format.toUpperCase()} · {d.status}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono text-ms-muted">{d.generatedAtUtc.slice(0, 10)}</span>
+                  </div>
+                ))
+              )
+            ) : auditEvents.length === 0 ? (
+              <div className="p-5 text-ms-muted text-center">No recent activity recorded.</div>
             ) : (
               auditEvents.slice(0, 5).map((ev) => (
-                <div key={ev.id} className="px-3.5 py-1.5 flex items-start justify-between gap-2">
+                <div key={ev.id} className="px-3.5 py-2 flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-ms-ink truncate">{ev.summary}</div>
                     <div className="text-[10.5px] font-mono text-ms-muted">
@@ -474,219 +958,6 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                 </div>
               ))
             )}
-          </div>
-        </section>
-      </div>
-
-      {/* Primary Operational Data Tables */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2.5">
-        <section className="bg-ms-surface overflow-hidden flex flex-col">
-          <div className="px-3.5 py-2 bg-ms-surface-secondary flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-[14.5px] font-semibold tracking-[-0.015em] text-ms-ink">
-              Measured Land Register
-            </h2>
-            <div className="flex items-center gap-1.5">
-              <div className="relative">
-                <Search className="w-3 h-3 text-ms-muted absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  aria-label="Filter measured parcels"
-                  value={parcelQuery}
-                  onChange={(e) => setParcelQuery(e.target.value)}
-                  placeholder="Filter parcels…"
-                  className="h-7 w-40 pl-7 pr-2 text-[11.5px] bg-ms-surface! text-ms-ink placeholder:text-ms-muted"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setSortBy((prev) => (prev === 'area' ? 'name' : 'area'))}
-                title={`Sort by ${sortBy === 'area' ? 'name' : 'area'}`}
-                className="inline-flex items-center gap-1 h-7 px-2 text-[11.5px] font-medium bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink"
-              >
-                <ArrowUpDown className="w-3 h-3" />
-                {sortBy === 'area' ? 'Area' : 'Name'}
-              </button>
-              <Button variant="ghost" size="sm" onClick={() => onNavigate('plots')}>
-                Map View
-              </Button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto flex-1">
-            {visibleParcels.length === 0 ? (
-              <EmptyState
-                title="No matching parcels"
-                description="Adjust your search term or capture a new boundary in Field Capture."
-                action={
-                  <Button variant="outline" size="sm" onClick={() => setParcelQuery('')}>
-                    Clear Filter
-                  </Button>
-                }
-              />
-            ) : (
-              <table className="w-full text-left border-collapse text-[12.5px]">
-                <thead>
-                  <tr className="bg-ms-surface-secondary/55 text-[11px] text-ms-secondary">
-                    <th className="py-1.5 px-3.5 font-medium">Parcel</th>
-                    <th className="py-1.5 px-2.5 font-medium">QA Status</th>
-                    <th className="py-1.5 px-2.5 font-medium text-right">Net Area</th>
-                    <th className="py-1.5 px-3.5 font-medium text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ms-border">
-                  {visibleParcels.slice(0, 7).map((p) => {
-                    const revQa = qualityReviews.find(
-                      (r) => r.revisionId === p.revision.revisionId
-                    );
-                    const qaStatus: { key: OperationalStatus; label: string } =
-                      revQa?.status === 'approved'
-                        ? { key: 'approved', label: 'Approved' }
-                        : revQa?.status === 'changes_requested'
-                          ? { key: 'rejected', label: 'Changes Req.' }
-                          : revQa?.status === 'overridden'
-                            ? { key: 'review', label: 'Overridden' }
-                            : { key: 'draft', label: 'Unreviewed' };
-
-                    return (
-                      <tr
-                        key={p.id}
-                        onClick={() => onOpenParcel(p.id)}
-                        className="cursor-pointer hover:bg-ms-brand-subtle/60 transition-colors"
-                      >
-                        <td className="py-1.5 px-3.5">
-                          <div className="font-medium text-ms-ink leading-snug">
-                            {p.revision.alias}
-                          </div>
-                          <div className="text-[11px] text-ms-muted">
-                            {p.metadata?.reference || p.sourceLabel} · {p.revision.methods.join(', ')}
-                          </div>
-                        </td>
-                        <td className="py-1.5 px-2.5">
-                          <StatusIndicator status={qaStatus.key} label={qaStatus.label} />
-                        </td>
-                        <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[12px] text-ms-ink whitespace-nowrap">
-                          {formatArea(p.revision.metrics.netM2, areaUnit)}
-                        </td>
-                        <td className="py-1.5 px-3.5 text-right whitespace-nowrap space-x-2 text-[11.5px]">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onOpenParcel(p.id);
-                            }}
-                            className="text-ms-brand hover:underline font-medium"
-                          >
-                            Map
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onOpenSubdivision(p.id);
-                            }}
-                            className="text-ms-secondary hover:text-ms-ink hover:underline"
-                          >
-                            Subdivide
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onOpenPrintPlan(p.id);
-                            }}
-                            className="inline-flex items-center gap-1 text-ms-secondary hover:text-ms-ink hover:underline"
-                            title="Open vector survey print plan"
-                          >
-                            <Printer className="w-3 h-3" />
-                            Plan
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </section>
-
-        <section className="bg-ms-surface overflow-hidden flex flex-col">
-          <div className="px-3.5 py-2 bg-ms-surface-secondary flex items-center justify-between gap-2">
-            <h2 className="font-display text-[14.5px] font-semibold tracking-[-0.015em] text-ms-ink">
-              Survey Job Queue
-            </h2>
-            <div className="flex items-center gap-1">
-              <Button variant="ghost" size="sm" onClick={() => onNavigate('quality')}>
-                QA Queue
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => onNavigate('ops-jobs')}>
-                All Jobs
-              </Button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto flex-1">
-            <table className="w-full text-left border-collapse text-[12.5px]">
-              <thead>
-                <tr className="bg-ms-surface-secondary/55 text-[11px] text-ms-secondary">
-                  <th className="py-1.5 px-3.5 font-medium">Job</th>
-                  <th className="py-1.5 px-2.5 font-medium">Status</th>
-                  <th className="py-1.5 px-3.5 font-medium text-right">Due</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ms-border">
-                {jobs.length === 0 ? (
-                  <tr>
-                    <td colSpan={3} className="py-6 text-center text-[12px] text-ms-muted">
-                      No jobs scheduled in this workspace yet.
-                    </td>
-                  </tr>
-                ) : (
-                  jobs.slice(0, 6).map((job) => {
-                    const st = mapJobStatus(job.status);
-                    return (
-                      <tr
-                        key={job.id}
-                        onClick={() => onNavigate('ops-jobs')}
-                        className="cursor-pointer hover:bg-ms-brand-subtle/60 transition-colors"
-                      >
-                        <td className="py-1.5 px-3.5">
-                          <div className="font-medium text-ms-ink leading-snug truncate max-w-[230px]">
-                            {job.clientName}
-                          </div>
-                          <div className="text-[11px] text-ms-muted truncate max-w-[230px]">
-                            <span className="font-mono">{job.jobCode}</span> · {job.parcelAlias}
-                          </div>
-                        </td>
-                        <td className="py-1.5 px-2.5">
-                          <StatusIndicator status={st.key} label={st.label} />
-                        </td>
-                        <td className="py-1.5 px-3.5 text-right font-mono tabular-nums text-[11.5px] text-ms-secondary whitespace-nowrap">
-                          {job.dueDate}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="px-3.5 py-2 bg-ms-surface-secondary/60 flex items-center justify-between text-[11.5px]">
-            <button
-              type="button"
-              onClick={() => onNavigate('ops-invoicing')}
-              className="text-ms-secondary hover:text-ms-ink font-medium"
-            >
-              Quotes &amp; Invoicing →
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('properties')}
-              className="text-ms-brand hover:underline font-medium"
-            >
-              Properties &amp; Tenure →
-            </button>
           </div>
         </section>
       </div>

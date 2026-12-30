@@ -91,14 +91,22 @@ describe('Markstone Geodesy, COGO, Overlap, DXF & Shapefile Engine', () => {
     expect(res.carvedAreaM2! + res.remainderAreaM2!).toBeCloseTo(parent.metrics.netM2, -1);
   });
 
-  it('detects cross-parcel boundary overlaps and ignores disjoint or paired synthetic benchmark fixtures', () => {
-    // Bundled canonical synthetic fixtures share an equatorial test origin and must not trigger false alarms
+  it('enforces zero overlaps across the default cadastral block and detects real encroachments or nested plots', () => {
+    // All default portfolio parcels sit in separate non-overlapping cadastral blocks
     expect(detectPortfolioOverlaps(SYNTHETIC_PARCELS).length).toBe(0);
-    expect(detectPortfolioOverlaps(SYNTHETIC_PARCELS, { includeSyntheticPairs: true }).length).toBeGreaterThan(0);
 
     const pA = SYNTHETIC_PARCELS[0];
     const pDisjoint = SYNTHETIC_PARCELS[2];
     expect(detectPortfolioOverlaps([pA, pDisjoint]).length).toBe(0);
+
+    // Identical footprint overlap (plot directly on top of another plot) must be detected
+    const duplicatePlot: LocalParcelRecord = {
+      ...pA,
+      id: 'dup-overlap-test',
+      origin: 'local-draft',
+      revision: { ...pA.revision, parcelId: 'dup-overlap-test', alias: 'Duplicate Plot' },
+    };
+    expect(detectPortfolioOverlaps([pA, duplicatePlot]).length).toBe(1);
 
     // Create an overlapping parcel shifted slightly east/north inside pA
     const baseRing =

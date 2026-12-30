@@ -89,10 +89,11 @@
 }
 
 @theme {
-  /* Self-hosted 2+1 Type System: Bricolage Grotesque (Display) + IBM Plex Sans (UI) + IBM Plex Mono (Data) */
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  /* Standard, balanced Arial corporate & engineering typography across all pages and dashboards */
+  --font-display: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-sans: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-mono: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-code: Consolas, "Liberation Mono", "Courier New", monospace;
 
   /* Enforce 0px sharp architectural geometry globally */
   --radius-xs: 0px;
@@ -143,7 +144,7 @@
 }
 
 @layer base {
-  /* Compact, crisp 16px root with calm 13px compact body typography */
+  /* Clean, balanced Arial typography (13.5px body with comfortable 1.48 line-height) */
   html {
     font-size: 16px;
     font-family: var(--font-sans);
@@ -156,9 +157,8 @@
 
   body {
     font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    line-height: 1.45;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-size: 0.84375rem;
+    line-height: 1.48;
   }
 
   button,
@@ -212,7 +212,7 @@
     background-color: var(--ms-rail-hover) !important;
   }
 
-  /* Expressive, compact display hierarchy for headings */
+  /* Clean, balanced Arial heading hierarchy (natural tracking, crisp native Regular/Bold weights) */
   h1,
   h2,
   h3,
@@ -224,28 +224,34 @@
 
   h1 {
     font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1.18;
+    letter-spacing: -0.01em;
+    line-height: 1.22;
   }
 
   h2 {
-    font-weight: 600;
-    letter-spacing: -0.018em;
-    line-height: 1.24;
+    font-weight: 700;
+    letter-spacing: -0.005em;
+    line-height: 1.28;
   }
 
   h3,
   h4 {
-    font-weight: 600;
-    letter-spacing: -0.012em;
-    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.32;
+  }
+
+  /* Tabular numerals for aligned dashboard KPIs, areas, coordinates, and tables */
+  .font-mono {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
   }
 
   code,
   pre,
   kbd,
   samp {
-    font-family: var(--font-mono);
+    font-family: var(--font-code);
   }
 
   /* Soft inset focus indicator — zero harsh border outlines */

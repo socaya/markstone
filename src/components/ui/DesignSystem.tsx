@@ -39,7 +39,7 @@ export const MarkstoneLogo: React.FC<{
       </svg>
       {!isCollapsed && (
         <span
-          className={`font-display text-[15px] font-bold tracking-[-0.025em] whitespace-nowrap ${
+          className={`font-display text-[15px] font-bold tracking-normal whitespace-nowrap ${
             inverted ? 'text-ms-rail-text' : 'text-ms-ink'
           }`}
         >
@@ -180,7 +180,7 @@ interface PageHeaderProps {
 export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, actions }) => (
   <div className="flex flex-wrap items-center justify-between gap-3 bg-ms-surface px-3.5 py-2.5">
     <div className="min-w-0">
-      <h1 className="font-display text-[19px] leading-tight font-bold tracking-[-0.025em] text-ms-ink">
+      <h1 className="font-display text-[19px] leading-snug font-bold tracking-[-0.005em] text-ms-ink">
         {title}
       </h1>
       {description && (
@@ -273,10 +273,12 @@ export const TabsBar: React.FC<{
 
 export const NoticeBanner: React.FC<{
   tone: 'info' | 'warning' | 'error' | 'success';
-  children: React.ReactNode;
+  title?: string;
+  description?: string;
+  children?: React.ReactNode;
   onDismiss?: () => void;
   className?: string;
-}> = ({ tone, children, onDismiss, className = '' }) => {
+}> = ({ tone, title, description, children, onDismiss, className = '' }) => {
   const styles = {
     info: 'bg-ms-info-subtle text-ms-ink',
     warning: 'bg-ms-warning-subtle text-ms-ink',
@@ -289,7 +291,11 @@ export const NoticeBanner: React.FC<{
       role={tone === 'error' ? 'alert' : 'status'}
       className={`px-3 py-2 text-[12px] flex items-center justify-between gap-3 ${styles} ${className}`}
     >
-      <div className="leading-snug flex-1 min-w-0">{children}</div>
+      <div className="leading-snug flex-1 min-w-0">
+        {title && <div className="font-semibold">{title}</div>}
+        {description && <div className="text-ms-secondary">{description}</div>}
+        {children}
+      </div>
       {onDismiss && (
         <button
           type="button"

@@ -447,10 +447,11 @@ export interface ParcelOverlapFinding {
   detail: string;
 }
 
-function getExteriorRing(record: LocalParcelRecord): Position[] | null {
+function getExteriorRings(record: LocalParcelRecord): Position[][] {
   const parts = normalizeGeometryToParts(record.revision.geometry);
-  if (!parts.length || parts[0][0].length < 4) return null;
-  return parts[0][0];
+  return parts
+    .map((poly) => poly[0])
+    .filter((ring): ring is Position[] => Array.isArray(ring) && ring.length >= 4);
 }
 
 function ringBounds(ring: Position[]) {
@@ -467,15 +468,30 @@ function ringBounds(ring: Position[]) {
   return { minLon, maxLon, minLat, maxLat };
 }
 
+function ringCentroid(ring: Position[]): Position {
+  const open = ring.slice(0, -1);
+  if (open.length === 0) return [0, 0];
+  let sumLon = 0;
+  let sumLat = 0;
+  for (const [lon, lat] of open) {
+    sumLon += lon;
+    sumLat += lat;
+  }
+  return [sumLon / open.length, sumLat / open.length];
+}
+
 export function detectPortfolioOverlaps(
-  parcels: LocalParcelRecord[],
-  options: { includeSyntheticPairs?: boolean } = {}
+  parcels: LocalParcelRecord[]
 ): ParcelOverlapFinding[] {
   const findings: ParcelOverlapFinding[] = [];
   const entries = parcels
     .map((p) => {
-      const ring = getExteriorRing(p);
-      return ring ? { p, ring, bounds: ringBounds(ring) } : null;
+      const rings = getExteriorRings(p).map((ring) => ({
+        ring,
+        bounds: ringBounds(ring),
+        centroid: ringCentroid(ring),
+      }));
+      return rings.length > 0 ? { p, rings } : null;
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
@@ -483,65 +499,80 @@ export function detectPortfolioOverlaps(
     for (let j = i + 1; j < entries.length; j++) {
       const A = entries[i];
       const B = entries[j];
-      // Synthetic spec interoperability fixtures intentionally share the (32, 0) origin;
-      // skip fixture-vs-fixture comparisons unless explicitly requested.
-      if (
-        !options.includeSyntheticPairs &&
-        A.p.origin === 'synthetic-fixture' &&
-        B.p.origin === 'synthetic-fixture'
-      ) {
-        continue;
-      }
-      // Fast bbox reject
-      if (
-        A.bounds.maxLon < B.bounds.minLon ||
-        B.bounds.maxLon < A.bounds.minLon ||
-        A.bounds.maxLat < B.bounds.minLat ||
-        B.bounds.maxLat < A.bounds.minLat
-      ) {
-        continue;
-      }
+      let found: ParcelOverlapFinding | null = null;
 
-      // Check proper edge intersections
-      let crosses = false;
-      for (let ei = 0; ei < A.ring.length - 1 && !crosses; ei++) {
-        for (let ej = 0; ej < B.ring.length - 1; ej++) {
-          if (segmentsProperlyIntersect(A.ring[ei], A.ring[ei + 1], B.ring[ej], B.ring[ej + 1])) {
-            crosses = true;
+      for (const rA of A.rings) {
+        if (found) break;
+        for (const rB of B.rings) {
+          // Fast bbox reject
+          if (
+            rA.bounds.maxLon < rB.bounds.minLon ||
+            rB.bounds.maxLon < rA.bounds.minLon ||
+            rA.bounds.maxLat < rB.bounds.minLat ||
+            rB.bounds.maxLat < rA.bounds.minLat
+          ) {
+            continue;
+          }
+
+          // Check proper edge intersections
+          let crosses = false;
+          for (let ei = 0; ei < rA.ring.length - 1 && !crosses; ei++) {
+            for (let ej = 0; ej < rB.ring.length - 1; ej++) {
+              if (
+                segmentsProperlyIntersect(
+                  rA.ring[ei],
+                  rA.ring[ei + 1],
+                  rB.ring[ej],
+                  rB.ring[ej + 1]
+                )
+              ) {
+                crosses = true;
+                break;
+              }
+            }
+          }
+
+          if (crosses) {
+            found = {
+              parcelAId: A.p.id,
+              parcelAAlias: A.p.revision.alias,
+              parcelBId: B.p.id,
+              parcelBAlias: B.p.revision.alias,
+              kind: 'edge-crossing',
+              detail: `Boundary edges of "${A.p.revision.alias}" and "${B.p.revision.alias}" cross and encroach on each other.`,
+            };
+            break;
+          }
+
+          // Check interior vertex containment OR identical/nested centroid overlap
+          const aVertsInsideB = rA.ring
+            .slice(0, -1)
+            .filter((pt) => pointInRing(pt, rB.ring)).length;
+          const bVertsInsideA = rB.ring
+            .slice(0, -1)
+            .filter((pt) => pointInRing(pt, rA.ring)).length;
+          const aCenterInB = pointInRing(rA.centroid, rB.ring);
+          const bCenterInA = pointInRing(rB.centroid, rA.ring);
+
+          if (aVertsInsideB > 0 || bVertsInsideA > 0 || aCenterInB || bCenterInA) {
+            const innerName =
+              aVertsInsideB > 0 || aCenterInB ? A.p.revision.alias : B.p.revision.alias;
+            const outerName =
+              aVertsInsideB > 0 || aCenterInB ? B.p.revision.alias : A.p.revision.alias;
+            found = {
+              parcelAId: A.p.id,
+              parcelAAlias: A.p.revision.alias,
+              parcelBId: B.p.id,
+              parcelBAlias: B.p.revision.alias,
+              kind: 'containment',
+              detail: `"${innerName}" overlaps inside "${outerName}". Adjust corners to prevent plot overlap.`,
+            };
             break;
           }
         }
       }
 
-      if (crosses) {
-        findings.push({
-          parcelAId: A.p.id,
-          parcelAAlias: A.p.revision.alias,
-          parcelBId: B.p.id,
-          parcelBAlias: B.p.revision.alias,
-          kind: 'edge-crossing',
-          detail: `Boundary edges of "${A.p.revision.alias}" and "${B.p.revision.alias}" cross and encroach on each other.`,
-        });
-        continue;
-      }
-
-      // Check interior vertex containment (one parcel inside another)
-      const aVertsInsideB = A.ring
-        .slice(0, -1)
-        .filter((pt) => pointInRing(pt, B.ring)).length;
-      const bVertsInsideA = B.ring
-        .slice(0, -1)
-        .filter((pt) => pointInRing(pt, A.ring)).length;
-      if (aVertsInsideB > 0 || bVertsInsideA > 0) {
-        findings.push({
-          parcelAId: A.p.id,
-          parcelAAlias: A.p.revision.alias,
-          parcelBId: B.p.id,
-          parcelBAlias: B.p.revision.alias,
-          kind: 'containment',
-          detail: `"${A.p.revision.alias}" overlaps inside "${B.p.revision.alias}" (${Math.max(aVertsInsideB, bVertsInsideA)} interior vertex matches).`,
-        });
-      }
+      if (found) findings.push(found);
     }
   }
   return findings;

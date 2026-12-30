@@ -390,6 +390,8 @@ export type WorkspaceRole =
   | 'field_surveyor'
   | 'client_viewer';
 
+export type WorkspaceExperience = 'personal' | 'professional';
+
 export type PermissionKey =
   | 'workspace.manage'
   | 'team.manage'
@@ -399,7 +401,10 @@ export type PermissionKey =
   | 'survey.edit'
   | 'survey.approve'
   | 'properties.manage'
+  | 'projects.read'
   | 'projects.manage'
+  | 'clients.read'
+  | 'financials.read'
   | 'sharing.manage'
   | 'billing.manage'
   | 'api_keys.manage'
@@ -411,6 +416,7 @@ export interface WorkspaceTenant {
   id: string;
   slug: string;
   name: string;
+  experience: WorkspaceExperience;
   tier: SaasTierId;
   country: string;
   defaultUnit: AreaUnit;
@@ -575,10 +581,12 @@ export interface SurveyProjectRecord {
   title: string;
   clientId: string;
   propertyId: string;
+  linkedParcelIds?: string[];
   status: 'planning' | 'fieldwork' | 'qa_review' | 'delivered';
   leadSurveyor: string;
   dueDate: string;
   budgetUsd: number;
+  archivedAtUtc?: string | null;
   tasks: { id: string; label: string; done: boolean }[];
 }
 
@@ -600,6 +608,9 @@ export interface ShareGrantRecord {
   clientName: string;
   parcelId: string;
   revisionId: string;
+  surveyId?: string | null;
+  deliverableId?: string | null;
+  projectId?: string | null;
   parcelAlias: string;
   scope: 'view_only' | 'view_and_download';
   status: 'active' | 'revoked';
@@ -615,6 +626,8 @@ export interface QualityReviewRecord {
   workspaceId?: string;
   parcelId: string;
   revisionId: string;
+  surveyId?: string | null;
+  projectId?: string | null;
   parcelAlias: string;
   status: 'approved' | 'changes_requested' | 'overridden';
   automatedChecksPassed: boolean;
@@ -705,6 +718,9 @@ export interface SurveyPointRecord {
   id: string;
   workspaceId: string;
   parcelId: string;
+  surveyId?: string | null;
+  surveyRevisionId?: string | null;
+  sharedReference?: boolean;
   code: string;
   name: string;
   pointType: SurveyPointType;
@@ -750,7 +766,14 @@ export interface MapLayerRecord {
 export interface WorkspaceDocumentRecord {
   id: string;
   workspaceId: string;
-  entityType: 'property' | 'parcel' | 'project' | 'client' | 'workspace';
+  entityType:
+    | 'property'
+    | 'parcel'
+    | 'project'
+    | 'client'
+    | 'workspace'
+    | 'survey'
+    | 'survey_revision';
   entityId: string;
   entityLabel: string;
   category: PropertyDocumentCategory;
@@ -818,9 +841,126 @@ export interface AppNotificationItem {
   detail: string;
   tone: 'info' | 'warning' | 'success' | 'error';
   route?: string;
+  targetHash?: string;
   timestampUtc: string;
   read: boolean;
 }
+
+// ============================================================================
+// First-Class Survey, Deliverable & Sync Queue Records (Navigation & Workflows Spec)
+// ============================================================================
+export type SurveyType =
+  | 'boundary'
+  | 'area_measurement'
+  | 'traverse'
+  | 'subdivision'
+  | 'topographic'
+  | 'reconnaissance';
+
+export type SurveyStatus =
+  | 'draft'
+  | 'in_progress'
+  | 'submitted'
+  | 'in_review'
+  | 'changes_requested'
+  | 'approved'
+  | 'completed'
+  | 'archived';
+
+export type SyncState = 'local' | 'pending' | 'synced' | 'failed' | 'conflict';
+
+export interface SurveyRevisionDecision {
+  status: 'approved' | 'changes_requested';
+  reviewerName: string;
+  reviewerRole: WorkspaceRole;
+  reason: string;
+  decidedAtUtc: string;
+}
+
+export interface SurveyRevisionRecord {
+  revisionId: string;
+  versionNumber: number;
+  parentRevisionId: string | null;
+  frozen: boolean;
+  status: SurveyStatus;
+  savedAtUtc: string;
+  authorName: string;
+  parcelId: string | null;
+  parcelRevisionId: string | null;
+  geometry: ParcelGeometry | null;
+  metrics: ParcelMetrics | null;
+  methods: ParcelMethod[];
+  observationPointIds: string[];
+  notes: string;
+  submittedAtUtc?: string | null;
+  reviewDecision?: SurveyRevisionDecision | null;
+}
+
+export interface SurveyRecord {
+  id: string;
+  workspaceId: string;
+  experience: WorkspaceExperience;
+  projectId: string | null;
+  clientId: string | null;
+  parcelId: string | null;
+  parcelRevisionId: string | null;
+  jobId?: string | null;
+  title: string;
+  type: SurveyType;
+  status: SurveyStatus;
+  assigneeName: string;
+  assigneeEmail?: string;
+  crs: string;
+  method: ParcelMethod;
+  currentRevisionId: string;
+  revisions: SurveyRevisionRecord[];
+  syncState: SyncState;
+  notes?: string;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export type DeliverableFormat =
+  | 'deed_plan_pdf'
+  | 'coordinate_schedule_csv'
+  | 'geojson'
+  | 'shapefile_zip'
+  | 'dxf'
+  | 'boundary_package_json';
+
+export interface DeliverableRecord {
+  id: string;
+  workspaceId: string;
+  surveyId: string;
+  surveyRevisionId: string;
+  projectId: string | null;
+  clientId: string | null;
+  parcelId: string | null;
+  title: string;
+  format: DeliverableFormat;
+  fileVersion: number;
+  status: 'draft' | 'ready' | 'shared' | 'withdrawn' | 'expired';
+  watermarked: boolean;
+  generatedBy: string;
+  generatedAtUtc: string;
+  checksumSha256?: string;
+}
+
+export interface SyncQueueItem {
+  id: string;
+  idempotencyKey: string;
+  workspaceId: string;
+  entityType: 'survey' | 'parcel' | 'point' | 'document';
+  entityId: string;
+  label: string;
+  ownerRole: WorkspaceRole;
+  ownerName: string;
+  status: SyncState;
+  attempts: number;
+  lastError?: string | null;
+  updatedAtUtc: string;
+}
+
 
 
 

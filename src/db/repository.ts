@@ -4,6 +4,7 @@ import {
   apiTokens,
   auditLogs,
   clients,
+  deliverables,
   documents,
   invoices,
   jobs,
@@ -14,6 +15,7 @@ import {
   qualityReviews,
   shareGrants,
   surveyPoints,
+  surveys,
   users,
   webhookDeliveries,
   webhookSubscriptions,
@@ -63,6 +65,7 @@ export async function ensureWorkspaceExists(ws: {
   id: string;
   slug: string;
   name: string;
+  experience?: string;
   tier?: string;
   country?: string;
   defaultUnit?: string;
@@ -84,6 +87,7 @@ export async function ensureWorkspaceExists(ws: {
         id: ws.id,
         slug: ws.slug,
         name: ws.name,
+        experience: ws.experience ?? (ws.tier === 'personal' ? 'personal' : 'professional'),
         tier: ws.tier ?? 'business',
         country: ws.country ?? 'Uganda',
         defaultUnit: ws.defaultUnit ?? 'acres',
@@ -102,6 +106,7 @@ export async function ensureWorkspaceExists(ws: {
         target: workspaces.id,
         set: {
           name: ws.name,
+          experience: ws.experience ?? (ws.tier === 'personal' ? 'personal' : 'professional'),
           tier: ws.tier ?? 'business',
           country: ws.country ?? 'Uganda',
           defaultUnit: ws.defaultUnit ?? 'acres',
@@ -419,6 +424,8 @@ export async function loadWorkspaceBundleDb(workspaceId: string) {
       docRows,
       clientRows,
       projectRows,
+      surveyRows,
+      deliverableRows,
       grantRows,
       qaRows,
       jobRows,
@@ -434,6 +441,8 @@ export async function loadWorkspaceBundleDb(workspaceId: string) {
       db.select().from(documents).where(eq(documents.workspaceId, workspaceId)),
       db.select().from(clients).where(eq(clients.workspaceId, workspaceId)),
       db.select().from(projects).where(eq(projects.workspaceId, workspaceId)),
+      db.select().from(surveys).where(eq(surveys.workspaceId, workspaceId)),
+      db.select().from(deliverables).where(eq(deliverables.workspaceId, workspaceId)),
       db.select().from(shareGrants).where(eq(shareGrants.workspaceId, workspaceId)),
       db.select().from(qualityReviews).where(eq(qualityReviews.workspaceId, workspaceId)),
       db.select().from(jobs).where(eq(jobs.workspaceId, workspaceId)),
@@ -456,6 +465,8 @@ export async function loadWorkspaceBundleDb(workspaceId: string) {
       documents: docRows,
       clients: clientRows,
       projects: projectRows,
+      surveys: surveyRows,
+      deliverables: deliverableRows,
       shareGrants: grantRows,
       qualityReviews: qaRows,
       jobs: jobRows,
@@ -467,11 +478,133 @@ export async function loadWorkspaceBundleDb(workspaceId: string) {
   }
 }
 
+export async function listSurveysDb(workspaceId: string) {
+  if (!isPostgresConfigured()) return [];
+  try {
+    return await db
+      .select()
+      .from(surveys)
+      .where(eq(surveys.workspaceId, workspaceId))
+      .orderBy(desc(surveys.updatedAt));
+  } catch (error) {
+    wrapDbError('listSurveysDb', error);
+  }
+}
+
+export async function upsertSurveyDb(rec: {
+  id: string;
+  workspaceId: string;
+  experience: string;
+  projectId?: string | null;
+  clientId?: string | null;
+  parcelId?: string | null;
+  parcelRevisionId?: string | null;
+  jobId?: string | null;
+  title: string;
+  type: string;
+  status: string;
+  assigneeName: string;
+  assigneeEmail?: string;
+  crs: string;
+  method: string;
+  currentRevisionId: string;
+  revisionsJson: unknown;
+  syncState: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .insert(surveys)
+      .values({
+        ...rec,
+        projectId: rec.projectId ?? null,
+        clientId: rec.clientId ?? null,
+        parcelId: rec.parcelId ?? null,
+        parcelRevisionId: rec.parcelRevisionId ?? null,
+        jobId: rec.jobId ?? null,
+        assigneeEmail: rec.assigneeEmail ?? '',
+        notes: rec.notes ?? '',
+      })
+      .onConflictDoUpdate({
+        target: surveys.id,
+        set: {
+          projectId: rec.projectId ?? null,
+          clientId: rec.clientId ?? null,
+          parcelId: rec.parcelId ?? null,
+          parcelRevisionId: rec.parcelRevisionId ?? null,
+          title: rec.title,
+          type: rec.type,
+          status: rec.status,
+          assigneeName: rec.assigneeName,
+          assigneeEmail: rec.assigneeEmail ?? '',
+          crs: rec.crs,
+          method: rec.method,
+          currentRevisionId: rec.currentRevisionId,
+          revisionsJson: rec.revisionsJson,
+          syncState: rec.syncState,
+          notes: rec.notes ?? '',
+          updatedAt: rec.updatedAt,
+        },
+      })
+      .returning();
+    return row;
+  } catch (error) {
+    wrapDbError('upsertSurveyDb', error);
+  }
+}
+
+export async function upsertDeliverableDb(rec: {
+  id: string;
+  workspaceId: string;
+  surveyId: string;
+  surveyRevisionId: string;
+  projectId?: string | null;
+  clientId?: string | null;
+  parcelId?: string | null;
+  title: string;
+  format: string;
+  fileVersion: number;
+  status: string;
+  watermarked: boolean;
+  generatedBy: string;
+  generatedAt: string;
+  checksumSha256?: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .insert(deliverables)
+      .values({
+        ...rec,
+        projectId: rec.projectId ?? null,
+        clientId: rec.clientId ?? null,
+        parcelId: rec.parcelId ?? null,
+        checksumSha256: rec.checksumSha256 ?? '',
+      })
+      .onConflictDoUpdate({
+        target: deliverables.id,
+        set: {
+          status: rec.status,
+          watermarked: rec.watermarked,
+          fileVersion: rec.fileVersion,
+        },
+      })
+      .returning();
+    return row;
+  } catch (error) {
+    wrapDbError('upsertDeliverableDb', error);
+  }
+}
+
 export interface WorkspaceSyncPushPayload {
   workspace: {
     id: string;
     slug: string;
     name: string;
+    experience?: string;
     tier: string;
     country: string;
     defaultUnit: string;
@@ -508,6 +641,8 @@ export interface WorkspaceSyncPushPayload {
   surveyPoints?: Array<{
     id: string;
     parcelId?: string;
+    surveyId?: string | null;
+    surveyRevisionId?: string | null;
     code: string;
     name: string;
     pointType: string;
@@ -577,11 +712,51 @@ export interface WorkspaceSyncPushPayload {
     title: string;
     clientId?: string;
     propertyId?: string;
+    linkedParcelIdsJson?: unknown;
+    archivedAt?: string | null;
     status: string;
     leadSurveyor?: string;
     dueDate?: string;
     budgetUsd?: number;
     tasksJson: unknown;
+  }>;
+  surveys?: Array<{
+    id: string;
+    experience: string;
+    projectId?: string | null;
+    clientId?: string | null;
+    parcelId?: string | null;
+    parcelRevisionId?: string | null;
+    jobId?: string | null;
+    title: string;
+    type: string;
+    status: string;
+    assigneeName: string;
+    assigneeEmail?: string;
+    crs: string;
+    method: string;
+    currentRevisionId: string;
+    revisionsJson: unknown;
+    syncState: string;
+    notes?: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  deliverables?: Array<{
+    id: string;
+    surveyId: string;
+    surveyRevisionId: string;
+    projectId?: string | null;
+    clientId?: string | null;
+    parcelId?: string | null;
+    title: string;
+    format: string;
+    fileVersion: number;
+    status: string;
+    watermarked: boolean;
+    generatedBy: string;
+    generatedAt: string;
+    checksumSha256?: string;
   }>;
   shareGrants?: Array<{
     id: string;
@@ -589,6 +764,9 @@ export interface WorkspaceSyncPushPayload {
     clientName: string;
     parcelId: string;
     revisionId: string;
+    surveyId?: string | null;
+    deliverableId?: string | null;
+    projectId?: string | null;
     parcelAlias: string;
     scope: string;
     status: string;
@@ -602,6 +780,8 @@ export interface WorkspaceSyncPushPayload {
     id: string;
     parcelId: string;
     revisionId: string;
+    surveyId?: string | null;
+    projectId?: string | null;
     parcelAlias: string;
     status: string;
     automatedChecksPassed: boolean;
@@ -1103,6 +1283,18 @@ export async function syncWorkspaceToDb(
       }
     }
 
+    if (payload.surveys?.length) {
+      for (const s of payload.surveys) {
+        await upsertSurveyDb({ ...s, workspaceId: wsId });
+      }
+    }
+
+    if (payload.deliverables?.length) {
+      for (const d of payload.deliverables) {
+        await upsertDeliverableDb({ ...d, workspaceId: wsId });
+      }
+    }
+
     return {
       persisted: true,
       conflicts,
@@ -1115,6 +1307,8 @@ export async function syncWorkspaceToDb(
         documents: payload.documents?.length ?? 0,
         clients: payload.clients?.length ?? 0,
         projects: payload.projects?.length ?? 0,
+        surveys: payload.surveys?.length ?? 0,
+        deliverables: payload.deliverables?.length ?? 0,
         shareGrants: payload.shareGrants?.length ?? 0,
         qualityReviews: payload.qualityReviews?.length ?? 0,
         jobs: payload.jobs?.length ?? 0,

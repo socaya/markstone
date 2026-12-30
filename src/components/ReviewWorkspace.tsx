@@ -328,13 +328,25 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         </div>
 
         {/* Vector Boundary Drawing */}
-        <div className="border border-[#cbd2d9] bg-white relative">
+        <div className="bg-white relative">
           <svg
             viewBox={`0 0 ${svg.W} ${svg.H}`}
             className="w-full h-auto block"
             role="img"
             aria-label={`Printable vector boundary drawing for ${rev.alias}`}
           >
+            <defs>
+              <pattern
+                id={`printHatch-${sheetIdx}`}
+                width="8"
+                height="8"
+                patternTransform="rotate(45 0 0)"
+                patternUnits="userSpaceOnUse"
+              >
+                <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(161, 88, 16, 0.35)" strokeWidth="1.4" />
+              </pattern>
+            </defs>
+            <rect x={0.5} y={0.5} width={svg.W - 1} height={svg.H - 1} fill="none" stroke="#cbd2d9" strokeWidth={1} />
             {svg.parts.map((poly, pIdx) => {
               const pathD = poly
                 .map((ring) => {
@@ -348,9 +360,9 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 <g key={pIdx}>
                   <path
                     d={pathD}
-                    fill="rgba(36, 81, 166, 0.10)"
+                    fill="rgba(36, 81, 166, 0.08)"
                     fillRule="evenodd"
-                    stroke="#1f242b"
+                    stroke="#141c27"
                     strokeWidth={2}
                   />
                   {poly.slice(1).map((hole, hIdx) => {
@@ -361,7 +373,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                       <path
                         key={hIdx}
                         d={d}
-                        fill="none"
+                        fill={`url(#printHatch-${sheetIdx})`}
                         stroke="#a15810"
                         strokeWidth={1.5}
                         strokeDasharray="6 3"
@@ -372,35 +384,79 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               );
             })}
             {sheetAnalysis.edges.map((e) => {
-              const [vx, vy] = svg.proj([e.longitude, e.latitude]);
+              const [x1, y1] = svg.proj([e.longitude, e.latitude]);
+              const [x2, y2] = svg.proj([e.nextLongitude, e.nextLatitude]);
+              const segPx = Math.hypot(x2 - x1, y2 - y1);
+              if (segPx < 64) return null;
+              const nx = -(y2 - y1) / segPx;
+              const ny = (x2 - x1) / segPx;
+              const off = e.ringKind === 'hole' ? -11 : 12;
+              const mx = (x1 + x2) / 2 + nx * off;
+              const my = (y1 + y2) / 2 + ny * off;
               return (
-                <g key={e.id}>
-                  <circle cx={vx} cy={vy} r={7} fill="#ffffff" stroke="#1f242b" strokeWidth={1.5} />
-                  <text
-                    x={vx}
-                    y={vy + 3}
-                    textAnchor="middle"
-                    fontSize={8.5}
-                    fontWeight={600}
-                    fill="#1f242b"
-                    className="font-mono"
-                  >
-                    {e.sequence}
-                  </text>
-                </g>
+                <text
+                  key={`dim-${e.id}`}
+                  x={mx}
+                  y={my + 3}
+                  textAnchor="middle"
+                  fontSize={8.5}
+                  fontWeight={600}
+                  fill="#334155"
+                >
+                  {formatLength(e.outgoingLengthM, lengthUnit)}
+                </text>
               );
             })}
+            {(() => {
+              const multi =
+                sheetAnalysis.parts.length > 1 ||
+                sheetAnalysis.parts.some((p) => p.holes.length > 0);
+              return sheetAnalysis.edges.map((e) => {
+                const [vx, vy] = svg.proj([e.longitude, e.latitude]);
+                const lbl = multi
+                  ? e.ringKind === 'hole'
+                    ? `H${e.ringIndex}·${e.sequence}`
+                    : `P${e.partIndex}·${e.sequence}`
+                  : String(e.sequence);
+                const w = multi ? 26 : 15;
+                return (
+                  <g key={e.id}>
+                    <rect
+                      x={vx - w / 2}
+                      y={vy - 7.5}
+                      width={w}
+                      height={15}
+                      fill="#ffffff"
+                      stroke={e.ringKind === 'hole' ? '#a15810' : '#141c27'}
+                      strokeWidth={1.25}
+                    />
+                    <text
+                      x={vx}
+                      y={vy + 3}
+                      textAnchor="middle"
+                      fontSize={8}
+                      fontWeight={700}
+                      fill="#141c27"
+                    >
+                      {lbl}
+                    </text>
+                  </g>
+                );
+              });
+            })()}
           </svg>
 
-          <div className="absolute top-2.5 right-2.5 px-2 py-1 bg-white border border-[#cbd2d9] text-[10px] font-mono flex items-center gap-1">
+          <div className="absolute top-2.5 right-2.5 px-2 py-1 bg-white/95 text-[10px] font-semibold flex items-center gap-1 text-[#141c27]">
             <Compass className="w-3 h-3" /> True North (WGS84)
           </div>
-          <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 bg-white border border-[#cbd2d9] text-[10px] font-mono">
-            Scale 1:{svg.effectiveScaleDenom.toLocaleString()} · Bar = {svg.barMetres.toFixed(1)} m
-            <div className="mt-1 flex w-[120px] h-1.5 border border-[#1f242b]">
-              <div className="w-1/2 bg-[#1f242b]" />
-              <div className="w-1/2 bg-white" />
+          <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 bg-white/95 text-[10px] text-[#141c27]">
+            <div className="font-semibold">
+              Scale 1:{svg.effectiveScaleDenom.toLocaleString()} · Bar = {svg.barMetres.toFixed(1)} m
             </div>
+            <svg width={120} height={8} className="mt-1 block" aria-hidden="true">
+              <rect x={0.5} y={1} width={119} height={6} fill="#ffffff" stroke="#141c27" strokeWidth={1} />
+              <rect x={0.5} y={1} width={60} height={6} fill="#141c27" />
+            </svg>
           </div>
         </div>
 
