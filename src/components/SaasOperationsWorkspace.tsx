@@ -934,6 +934,8 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
 
             <Table<SurveyJobCard>
               dense
+              tableId="saasops.jobs"
+              columnVisibilityToggle
               rows={filteredJobs}
               rowKey={(job) => job.id}
               isRowSelected={(job) => activeJob?.id === job.id}
@@ -1422,6 +1424,8 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
               </div>
               <Table<SurveyInvoice>
                 dense
+                tableId="saasops.invoices"
+                columnVisibilityToggle
                 rows={invoices}
                 rowKey={(inv) => inv.id}
                 isRowSelected={(inv) => selectedInvoice?.id === inv.id}

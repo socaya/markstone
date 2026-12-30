@@ -471,6 +471,81 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
     setFeedback(`Deleted survey point ${pt.code}.`);
   };
 
+  const [selectedPointKeys, setSelectedPointKeys] = useState<Set<string>>(new Set());
+  const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState<SurveyPointRecord[] | null>(null);
+
+  const handleBulkUpdateStatus = (
+    rows: SurveyPointRecord[],
+    status: SurveyPointRecord['status']
+  ) => {
+    if (rows.length === 0) return;
+    const ids = new Set(rows.map((r) => r.id));
+    const nextPts = platform.surveyPoints.map((x) =>
+      ids.has(x.id) ? { ...x, status } : x
+    );
+    onUpdatePlatform({ ...platform, surveyPoints: nextPts });
+    setFeedback(`Marked ${rows.length} station${rows.length === 1 ? '' : 's'} as ${status}.`);
+    setSelectedPointKeys(new Set());
+  };
+
+  const handleBulkExportGeoJson = (rows: SurveyPointRecord[]) => {
+    if (rows.length === 0) return;
+    const fc = {
+      type: 'FeatureCollection',
+      features: rows.map((pt) => ({
+        type: 'Feature',
+        id: pt.id,
+        properties: {
+          code: pt.code,
+          name: pt.name,
+          pointType: pt.pointType,
+          monumentType: pt.monumentType,
+          isOfficialPrimary: Boolean(pt.isOfficialPrimary),
+          controlOrder: pt.controlOrder ?? null,
+          authority: pt.authority ?? null,
+          datum: pt.datum ?? null,
+          elevationM: pt.elevationM,
+          status: pt.status,
+        },
+        geometry: {
+          type: 'Point',
+          coordinates:
+            pt.elevationM != null ? [pt.lon, pt.lat, pt.elevationM] : [pt.lon, pt.lat],
+        },
+      })),
+    };
+    const blob = new Blob([JSON.stringify(fc, null, 2)], { type: 'application/geo+json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `survey_points_${rows.length}.geojson`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setFeedback(
+      `Exported ${rows.length} station${rows.length === 1 ? '' : 's'} to GeoJSON.`
+    );
+    setSelectedPointKeys(new Set());
+  };
+
+  const handleBulkDelete = (rows: SurveyPointRecord[]) => {
+    if (rows.length === 0) return;
+    setBulkDeleteConfirm(rows);
+  };
+
+  const confirmBulkDelete = () => {
+    if (!bulkDeleteConfirm) return;
+    const ids = new Set(bulkDeleteConfirm.map((r) => r.id));
+    onUpdatePlatform({
+      ...platform,
+      surveyPoints: platform.surveyPoints.filter((x) => !ids.has(x.id)),
+    });
+    setFeedback(
+      `Deleted ${bulkDeleteConfirm.length} survey station${bulkDeleteConfirm.length === 1 ? '' : 's'}.`
+    );
+    setBulkDeleteConfirm(null);
+    setSelectedPointKeys(new Set());
+  };
+
   const buildPointContextItems = (pt: SurveyPointRecord): ContextMenuItem[] => [
     {
       id: 'edit',
@@ -947,6 +1022,46 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
           />
         ) : (
           <Table<SurveyPointRecord>
+            tableId="surveypoints.markstones"
+            columnVisibilityToggle
+            selectable
+            selection={selectedPointKeys}
+            onSelectionChange={setSelectedPointKeys}
+            bulkActions={(_keys, selectedRows) => (
+              <>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => handleBulkExportGeoJson(selectedRows)}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Export GeoJSON ({selectedRows.length})
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleBulkUpdateStatus(selectedRows, 'verified')}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Mark Verified
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleBulkUpdateStatus(selectedRows, 'observed')}
+                >
+                  Mark Observed
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => handleBulkDelete(selectedRows)}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete
+                </Button>
+              </>
+            )}
             rows={filtered}
             rowKey={(pt) => pt.id}
             columns={[
@@ -1096,6 +1211,39 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
       </SectionCard>
 
       {rowContextMenu}
+
+      {bulkDeleteConfirm && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-40 px-4 pb-4 pointer-events-none"
+          role="alertdialog"
+          aria-live="assertive"
+          aria-labelledby="bulk-delete-heading"
+        >
+          <div className="pointer-events-auto mx-auto max-w-xl bg-ms-surface border border-ms-border shadow-md p-3.5 space-y-2">
+            <div id="bulk-delete-heading" className="text-[13px] font-semibold text-ms-ink">
+              Delete {bulkDeleteConfirm.length} survey station
+              {bulkDeleteConfirm.length === 1 ? '' : 's'}?
+            </div>
+            <div className="text-[11.5px] text-ms-secondary">
+              {bulkDeleteConfirm
+                .slice(0, 5)
+                .map((p) => p.code)
+                .join(', ')}
+              {bulkDeleteConfirm.length > 5 ? `, +${bulkDeleteConfirm.length - 5} more` : ''}.
+              This action cannot be undone.
+            </div>
+            <div className="flex items-center justify-end gap-1.5">
+              <Button size="sm" variant="outline" onClick={() => setBulkDeleteConfirm(null)}>
+                Cancel
+              </Button>
+              <Button size="sm" variant="destructive" onClick={confirmBulkDelete}>
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete {bulkDeleteConfirm.length}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {photoPreviewUrl && (
         <div
