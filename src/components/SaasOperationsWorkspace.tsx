@@ -46,6 +46,7 @@ import type {
   WorkspaceSettings,
 } from '../types/parcel';
 import { Badge, Button, NoticeBanner, PageHeader } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface SaasOperationsWorkspaceProps {
   workspaceId: string;
@@ -931,76 +932,94 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
               </form>
             )}
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-ms-surface-secondary text-ms-secondary">
-                    <th className="py-2 px-3 font-medium">Job Code</th>
-                    <th className="py-2 px-3 font-medium">Assignment &amp; Client</th>
-                    <th className="py-2 px-3 font-medium">Service</th>
-                    <th className="py-2 px-3 font-medium text-right">Area</th>
-                    <th className="py-2 px-3 font-medium">Due</th>
-                    <th className="py-2 px-3 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ms-surface-secondary">
-                  {filteredJobs.map((job) => {
-                    const isSel = activeJob?.id === job.id;
-                    return (
-                      <tr
-                        key={job.id}
-                        onClick={() => setSelectedJobId(job.id)}
-                        className={`cursor-pointer ${
-                          isSel ? 'bg-ms-brand-subtle' : 'hover:bg-ms-surface-hover'
-                        }`}
-                      >
-                        <td className="py-2 px-3 font-mono font-semibold text-ms-ink whitespace-nowrap">
-                          {job.jobCode}
-                        </td>
-                        <td className="py-2 px-3">
-                          <div className="font-medium text-ms-ink">{job.title}</div>
-                          <div className="text-[11px] text-ms-muted">
-                            {job.clientName} · {job.surveyorLead}
-                          </div>
-                        </td>
-                        <td className="py-2 px-3 text-ms-secondary whitespace-nowrap">
-                          {SERVICE_LABELS[job.serviceType]}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums text-ms-ink whitespace-nowrap">
-                          {formatArea(job.estimatedAreaM2, areaUnit)}
-                        </td>
-                        <td className="py-2 px-3 font-mono tabular-nums text-ms-secondary whitespace-nowrap">
-                          {job.dueDate}
-                        </td>
-                        <td className="py-2 px-3 whitespace-nowrap font-medium">
-                          <Badge
-                            tone={
-                              job.status === 'completed'
-                                ? 'success'
-                                : job.status === 'qa-review'
-                                  ? 'brand'
-                                  : job.status === 'in-progress'
-                                    ? 'warning'
-                                    : 'neutral'
-                            }
-                          >
-                            {JOB_STATUS_LABELS[job.status]}
-                          </Badge>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {filteredJobs.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="py-8 text-center text-ms-muted">
-                        No job cards in this workspace yet. Click &ldquo;New Job Card&rdquo; to
-                        schedule field work.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <Table<SurveyJobCard>
+              dense
+              rows={filteredJobs}
+              rowKey={(job) => job.id}
+              isRowSelected={(job) => activeJob?.id === job.id}
+              onRowClick={(job) => setSelectedJobId(job.id)}
+              empty={
+                <>No job cards in this workspace yet. Click &ldquo;New Job Card&rdquo; to schedule field work.</>
+              }
+              columns={[
+                {
+                  id: 'jobCode',
+                  header: 'Job Code',
+                  sortable: true,
+                  sortKey: (j) => j.jobCode,
+                  cell: (j) => (
+                    <span className="font-mono font-semibold whitespace-nowrap">{j.jobCode}</span>
+                  ),
+                },
+                {
+                  id: 'assignment',
+                  header: 'Assignment & Client',
+                  sortable: true,
+                  sortKey: (j) => j.title,
+                  cell: (j) => (
+                    <>
+                      <div className="font-medium text-ms-ink">{j.title}</div>
+                      <div className="text-[11px] text-ms-muted">
+                        {j.clientName} · {j.surveyorLead}
+                      </div>
+                    </>
+                  ),
+                },
+                {
+                  id: 'service',
+                  header: 'Service',
+                  sortable: true,
+                  sortKey: (j) => SERVICE_LABELS[j.serviceType],
+                  cell: (j) => (
+                    <span className="text-ms-secondary whitespace-nowrap">
+                      {SERVICE_LABELS[j.serviceType]}
+                    </span>
+                  ),
+                },
+                {
+                  id: 'area',
+                  header: 'Area',
+                  numeric: true,
+                  sortable: true,
+                  sortKey: (j) => j.estimatedAreaM2,
+                  cell: (j) => (
+                    <span className="whitespace-nowrap">{formatArea(j.estimatedAreaM2, areaUnit)}</span>
+                  ),
+                },
+                {
+                  id: 'due',
+                  header: 'Due',
+                  sortable: true,
+                  sortKey: (j) => j.dueDate,
+                  cell: (j) => (
+                    <span className="font-mono tabular-nums text-ms-secondary whitespace-nowrap">
+                      {j.dueDate}
+                    </span>
+                  ),
+                },
+                {
+                  id: 'status',
+                  header: 'Status',
+                  sortable: true,
+                  sortKey: (j) => JOB_STATUS_LABELS[j.status],
+                  cell: (j) => (
+                    <Badge
+                      tone={
+                        j.status === 'completed'
+                          ? 'success'
+                          : j.status === 'qa-review'
+                            ? 'brand'
+                            : j.status === 'in-progress'
+                              ? 'warning'
+                              : 'neutral'
+                      }
+                    >
+                      {JOB_STATUS_LABELS[j.status]}
+                    </Badge>
+                  ),
+                },
+              ]}
+            />
           </div>
 
           {/* Right: Job Card Inspector */}
@@ -1401,64 +1420,76 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   Export CSV
                 </Button>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-ms-surface-secondary text-ms-secondary">
-                      <th className="py-2 px-3 font-medium">Invoice #</th>
-                      <th className="py-2 px-3 font-medium">Client</th>
-                      <th className="py-2 px-3 font-medium">Issued</th>
-                      <th className="py-2 px-3 font-medium">Status</th>
-                      <th className="py-2 px-3 font-medium text-right">Paid / Total</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-ms-surface-secondary">
-                    {invoices.map((inv) => {
-                      const paid = inv.amountPaid ?? (inv.status === 'paid' ? inv.grandTotal : 0);
+              <Table<SurveyInvoice>
+                dense
+                rows={invoices}
+                rowKey={(inv) => inv.id}
+                isRowSelected={(inv) => selectedInvoice?.id === inv.id}
+                onRowClick={(inv) => setSelectedInvoiceId(inv.id)}
+                empty={<>No invoices issued yet.</>}
+                columns={[
+                  {
+                    id: 'invoiceNumber',
+                    header: 'Invoice #',
+                    sortable: true,
+                    sortKey: (i) => i.invoiceNumber,
+                    cell: (i) => (
+                      <span className="font-mono font-semibold">{i.invoiceNumber}</span>
+                    ),
+                  },
+                  {
+                    id: 'client',
+                    header: 'Client',
+                    sortable: true,
+                    sortKey: (i) => i.clientName,
+                    cell: (i) => i.clientName,
+                  },
+                  {
+                    id: 'issued',
+                    header: 'Issued',
+                    sortable: true,
+                    sortKey: (i) => i.issuedDate,
+                    cell: (i) => (
+                      <span className="font-mono tabular-nums text-ms-secondary">{i.issuedDate}</span>
+                    ),
+                  },
+                  {
+                    id: 'status',
+                    header: 'Status',
+                    sortable: true,
+                    sortKey: (i) => i.status,
+                    cell: (i) => (
+                      <Badge
+                        tone={
+                          i.status === 'paid'
+                            ? 'success'
+                            : i.status === 'overdue'
+                              ? 'error'
+                              : 'warning'
+                        }
+                      >
+                        {i.status}
+                      </Badge>
+                    ),
+                  },
+                  {
+                    id: 'paidTotal',
+                    header: 'Paid / Total',
+                    numeric: true,
+                    sortable: true,
+                    sortKey: (i) => i.grandTotal,
+                    cell: (i) => {
+                      const paid = i.amountPaid ?? (i.status === 'paid' ? i.grandTotal : 0);
                       return (
-                        <tr
-                          key={inv.id}
-                          onClick={() => setSelectedInvoiceId(inv.id)}
-                          className={`cursor-pointer ${
-                            selectedInvoice?.id === inv.id
-                              ? 'bg-ms-brand-subtle'
-                              : 'hover:bg-ms-surface-hover'
-                          }`}
-                        >
-                          <td className="py-2 px-3 font-mono font-semibold text-ms-ink">
-                            {inv.invoiceNumber}
-                          </td>
-                          <td className="py-2 px-3 text-ms-ink">{inv.clientName}</td>
-                          <td className="py-2 px-3 font-mono tabular-nums text-ms-secondary">
-                            {inv.issuedDate}
-                          </td>
-                          <td className="py-2 px-3 capitalize">
-                            <Badge
-                              tone={
-                                inv.status === 'paid'
-                                  ? 'success'
-                                  : inv.status === 'overdue'
-                                    ? 'error'
-                                    : 'warning'
-                              }
-                            >
-                              {inv.status}
-                            </Badge>
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums text-ms-ink">
-                            <span className="text-ms-muted">
-                              {fmtMoney(paid, inv.currency)} /{' '}
-                            </span>
-                            <span className="font-semibold">
-                              {fmtMoney(inv.grandTotal, inv.currency)}
-                            </span>
-                          </td>
-                        </tr>
+                        <>
+                          <span className="text-ms-muted">{fmtMoney(paid, i.currency)} / </span>
+                          <span className="font-semibold">{fmtMoney(i.grandTotal, i.currency)}</span>
+                        </>
                       );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                    },
+                  },
+                ]}
+              />
             </div>
 
             {selectedInvoice && (() => {
@@ -1529,32 +1560,48 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                     </div>
                   </div>
 
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-ms-surface-secondary text-ms-secondary">
-                        <th className="py-2 px-3 font-medium">Description</th>
-                        <th className="py-2 px-3 font-medium text-right">Qty</th>
-                        <th className="py-2 px-3 font-medium text-right">Rate</th>
-                        <th className="py-2 px-3 font-medium text-right">Line Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-ms-surface-secondary">
-                      {selectedInvoice.items.map((item) => (
-                        <tr key={item.id}>
-                          <td className="py-2 px-3 text-ms-ink">{item.description}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums text-ms-secondary">
+                  <Table<(typeof selectedInvoice.items)[number]>
+                    dense
+                    rows={selectedInvoice.items}
+                    rowKey={(item) => item.id}
+                    columns={[
+                      {
+                        id: 'description',
+                        header: 'Description',
+                        cell: (item) => item.description,
+                      },
+                      {
+                        id: 'qty',
+                        header: 'Qty',
+                        numeric: true,
+                        cell: (item) => (
+                          <span className="text-ms-secondary">
                             {item.quantity} {item.unit}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums text-ms-secondary">
+                          </span>
+                        ),
+                      },
+                      {
+                        id: 'rate',
+                        header: 'Rate',
+                        numeric: true,
+                        cell: (item) => (
+                          <span className="text-ms-secondary">
                             {fmtMoney(item.unitPrice, selectedInvoice.currency)}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono font-medium tabular-nums text-ms-ink">
+                          </span>
+                        ),
+                      },
+                      {
+                        id: 'total',
+                        header: 'Line Total',
+                        numeric: true,
+                        cell: (item) => (
+                          <span className="font-medium">
                             {fmtMoney(item.total, selectedInvoice.currency)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          </span>
+                        ),
+                      },
+                    ]}
+                  />
 
                   <div className="flex justify-end">
                     <dl className="w-72 space-y-1 font-mono tabular-nums bg-ms-surface-secondary/50 p-3">
@@ -1808,32 +1855,49 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
               <FileText className="w-3.5 h-3.5 text-ms-brand" />
               Subscription Billing Ledger
             </div>
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-ms-surface-secondary text-ms-secondary">
-                  <th className="py-2 px-3 font-medium">Date</th>
-                  <th className="py-2 px-3 font-medium">Description</th>
-                  <th className="py-2 px-3 font-medium">Status</th>
-                  <th className="py-2 px-3 font-medium text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ms-surface-secondary">
-                {subscription.billingHistory.map((row) => (
-                  <tr key={row.id}>
-                    <td className="py-2 px-3 font-mono tabular-nums text-ms-secondary">
-                      {row.date}
-                    </td>
-                    <td className="py-2 px-3 text-ms-ink">{row.description}</td>
-                    <td className="py-2 px-3 capitalize font-medium text-ms-secondary">
-                      {row.status}
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono font-semibold tabular-nums text-ms-ink">
-                      ${row.amountUsd.toFixed(2)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <Table<(typeof subscription.billingHistory)[number]>
+              dense
+              rows={subscription.billingHistory}
+              rowKey={(row) => row.id}
+              empty={<>No billing history yet.</>}
+              columns={[
+                {
+                  id: 'date',
+                  header: 'Date',
+                  sortable: true,
+                  sortKey: (r) => r.date,
+                  cell: (r) => (
+                    <span className="font-mono tabular-nums text-ms-secondary">{r.date}</span>
+                  ),
+                },
+                {
+                  id: 'description',
+                  header: 'Description',
+                  sortable: true,
+                  sortKey: (r) => r.description,
+                  cell: (r) => r.description,
+                },
+                {
+                  id: 'status',
+                  header: 'Status',
+                  sortable: true,
+                  sortKey: (r) => r.status,
+                  cell: (r) => (
+                    <span className="capitalize font-medium text-ms-secondary">{r.status}</span>
+                  ),
+                },
+                {
+                  id: 'amount',
+                  header: 'Amount',
+                  numeric: true,
+                  sortable: true,
+                  sortKey: (r) => r.amountUsd,
+                  cell: (r) => (
+                    <span className="font-semibold">${r.amountUsd.toFixed(2)}</span>
+                  ),
+                },
+              ]}
+            />
           </div>
         </div>
       )}
