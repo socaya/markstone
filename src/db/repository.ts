@@ -1,21 +1,34 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { db, isPostgresConfigured } from './index.ts';
 import {
+  assertVertexLocksPreserved,
+  type PersistedVertexLockMeta,
+} from '../engine/boundaryEditor.ts';
+import { normalizeGeometryToParts } from '../engine/surveyEngine.ts';
+import type { ParcelGeometry } from '../types/parcel.ts';
+import {
   apiTokens,
   auditLogs,
+  cataloguePackages,
   clients,
+  deliverableArtifacts,
   deliverables,
+  developerApps,
   documents,
+  evidenceBlobs,
   invoices,
   jobs,
   mapLayers,
   parcels,
+  priceVersions,
   projects,
   properties,
   qualityReviews,
   shareGrants,
+  subscriptionEvents,
   surveyPoints,
   surveys,
+  syncOperationLogs,
   users,
   webhookDeliveries,
   webhookSubscriptions,
@@ -87,8 +100,10 @@ export async function ensureWorkspaceExists(ws: {
         id: ws.id,
         slug: ws.slug,
         name: ws.name,
-        experience: ws.experience ?? (ws.tier === 'personal' ? 'personal' : 'professional'),
-        tier: ws.tier ?? 'business',
+        experience:
+          ws.experience ??
+          (ws.tier === 'personal' || ws.id === 'ws-personal' ? 'personal' : 'professional'),
+        tier: ws.tier ?? (ws.id === 'ws-personal' ? 'personal' : 'business'),
         country: ws.country ?? 'Uganda',
         defaultUnit: ws.defaultUnit ?? 'acres',
         currency: ws.currency ?? 'USD',
@@ -106,8 +121,10 @@ export async function ensureWorkspaceExists(ws: {
         target: workspaces.id,
         set: {
           name: ws.name,
-          experience: ws.experience ?? (ws.tier === 'personal' ? 'personal' : 'professional'),
-          tier: ws.tier ?? 'business',
+          experience:
+            ws.experience ??
+            (ws.tier === 'personal' || ws.id === 'ws-personal' ? 'personal' : 'professional'),
+          tier: ws.tier ?? (ws.id === 'ws-personal' ? 'personal' : 'business'),
           country: ws.country ?? 'Uganda',
           defaultUnit: ws.defaultUnit ?? 'acres',
           currency: ws.currency ?? 'USD',
@@ -134,6 +151,48 @@ export async function listWorkspacesDb() {
     return await db.select().from(workspaces).orderBy(workspaces.name);
   } catch (error) {
     wrapDbError('listWorkspacesDb', error);
+  }
+}
+
+export async function getWorkspaceByIdDb(workspaceId: string) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const rows = await db
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    wrapDbError('getWorkspaceByIdDb', error);
+  }
+}
+
+export async function getProjectByIdDb(workspaceId: string, projectId: string) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const rows = await db
+      .select()
+      .from(projects)
+      .where(and(eq(projects.workspaceId, workspaceId), eq(projects.id, projectId)))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    wrapDbError('getProjectByIdDb', error);
+  }
+}
+
+export async function getClientByIdDb(workspaceId: string, clientId: string) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const rows = await db
+      .select()
+      .from(clients)
+      .where(and(eq(clients.workspaceId, workspaceId), eq(clients.id, clientId)))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    wrapDbError('getClientByIdDb', error);
   }
 }
 
@@ -491,6 +550,20 @@ export async function listSurveysDb(workspaceId: string) {
   }
 }
 
+export async function getSurveyByIdDb(workspaceId: string, surveyId: string) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const rows = await db
+      .select()
+      .from(surveys)
+      .where(and(eq(surveys.workspaceId, workspaceId), eq(surveys.id, surveyId)))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    wrapDbError('getSurveyByIdDb', error);
+  }
+}
+
 export async function upsertSurveyDb(rec: {
   id: string;
   workspaceId: string;
@@ -503,6 +576,8 @@ export async function upsertSurveyDb(rec: {
   title: string;
   type: string;
   status: string;
+  assigneeMemberId?: string | null;
+  assignmentId?: string | null;
   assigneeName: string;
   assigneeEmail?: string;
   crs: string;
@@ -525,6 +600,8 @@ export async function upsertSurveyDb(rec: {
         parcelId: rec.parcelId ?? null,
         parcelRevisionId: rec.parcelRevisionId ?? null,
         jobId: rec.jobId ?? null,
+        assigneeMemberId: rec.assigneeMemberId ?? null,
+        assignmentId: rec.assignmentId ?? null,
         assigneeEmail: rec.assigneeEmail ?? '',
         notes: rec.notes ?? '',
       })
@@ -538,6 +615,8 @@ export async function upsertSurveyDb(rec: {
           title: rec.title,
           type: rec.type,
           status: rec.status,
+          assigneeMemberId: rec.assigneeMemberId ?? null,
+          assignmentId: rec.assignmentId ?? null,
           assigneeName: rec.assigneeName,
           assigneeEmail: rec.assigneeEmail ?? '',
           crs: rec.crs,
@@ -572,6 +651,11 @@ export async function upsertDeliverableDb(rec: {
   generatedBy: string;
   generatedAt: string;
   checksumSha256?: string;
+  byteLength?: number;
+  generatorVersion?: string;
+  blobRef?: string;
+  fileName?: string;
+  mimeType?: string;
 }) {
   if (!isPostgresConfigured()) return null;
   try {
@@ -583,6 +667,11 @@ export async function upsertDeliverableDb(rec: {
         clientId: rec.clientId ?? null,
         parcelId: rec.parcelId ?? null,
         checksumSha256: rec.checksumSha256 ?? '',
+        byteLength: rec.byteLength ?? 0,
+        generatorVersion: rec.generatorVersion ?? 'markstone-deliverables-v2.0',
+        blobRef: rec.blobRef ?? '',
+        fileName: rec.fileName ?? '',
+        mimeType: rec.mimeType ?? '',
       })
       .onConflictDoUpdate({
         target: deliverables.id,
@@ -590,12 +679,270 @@ export async function upsertDeliverableDb(rec: {
           status: rec.status,
           watermarked: rec.watermarked,
           fileVersion: rec.fileVersion,
+          checksumSha256: rec.checksumSha256 ?? '',
+          byteLength: rec.byteLength ?? 0,
+          generatorVersion: rec.generatorVersion ?? 'markstone-deliverables-v2.0',
+          blobRef: rec.blobRef ?? '',
+          fileName: rec.fileName ?? '',
+          mimeType: rec.mimeType ?? '',
         },
       })
       .returning();
     return row;
   } catch (error) {
     wrapDbError('upsertDeliverableDb', error);
+  }
+}
+
+export async function saveEvidenceBlobDb(rec: {
+  id: string;
+  workspaceId: string;
+  documentId: string;
+  surveyId?: string | null;
+  surveyRevisionId?: string | null;
+  fileName: string;
+  mimeType: string;
+  byteLength: number;
+  sha256: string;
+  contentBase64: string;
+  uploadedBy: string;
+  uploadedAt: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .insert(evidenceBlobs)
+      .values({
+        ...rec,
+        surveyId: rec.surveyId ?? null,
+        surveyRevisionId: rec.surveyRevisionId ?? null,
+      })
+      .onConflictDoUpdate({
+        target: evidenceBlobs.id,
+        set: {
+          fileName: rec.fileName,
+          mimeType: rec.mimeType,
+          byteLength: rec.byteLength,
+          sha256: rec.sha256,
+          contentBase64: rec.contentBase64,
+        },
+      })
+      .returning();
+    return row;
+  } catch (error) {
+    wrapDbError('saveEvidenceBlobDb', error);
+  }
+}
+
+export async function getEvidenceBlobDb(workspaceId: string, blobId: string) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const rows = await db
+      .select()
+      .from(evidenceBlobs)
+      .where(and(eq(evidenceBlobs.workspaceId, workspaceId), eq(evidenceBlobs.id, blobId)))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    wrapDbError('getEvidenceBlobDb', error);
+  }
+}
+
+export async function saveDeliverableArtifactDb(rec: {
+  deliverableId: string;
+  workspaceId: string;
+  fileName: string;
+  mimeType: string;
+  byteLength: number;
+  sha256: string;
+  contentBase64: string;
+  createdAt: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .insert(deliverableArtifacts)
+      .values(rec)
+      .onConflictDoUpdate({
+        target: deliverableArtifacts.deliverableId,
+        set: {
+          fileName: rec.fileName,
+          mimeType: rec.mimeType,
+          byteLength: rec.byteLength,
+          sha256: rec.sha256,
+          contentBase64: rec.contentBase64,
+        },
+      })
+      .returning();
+    return row;
+  } catch (error) {
+    wrapDbError('saveDeliverableArtifactDb', error);
+  }
+}
+
+export async function getDeliverableArtifactDb(workspaceId: string, deliverableId: string) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const rows = await db
+      .select()
+      .from(deliverableArtifacts)
+      .where(
+        and(
+          eq(deliverableArtifacts.workspaceId, workspaceId),
+          eq(deliverableArtifacts.deliverableId, deliverableId)
+        )
+      )
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    wrapDbError('getDeliverableArtifactDb', error);
+  }
+}
+
+export async function listDeveloperAppsDb(workspaceId: string) {
+  if (!isPostgresConfigured()) return [];
+  try {
+    return await db
+      .select()
+      .from(developerApps)
+      .where(eq(developerApps.workspaceId, workspaceId))
+      .orderBy(desc(developerApps.updatedAt));
+  } catch (error) {
+    wrapDbError('listDeveloperAppsDb', error);
+  }
+}
+
+export async function upsertDeveloperAppDb(rec: {
+  id: string;
+  workspaceId: string;
+  name: string;
+  description: string;
+  environment: string;
+  scopesJson: string[];
+  status: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .insert(developerApps)
+      .values(rec)
+      .onConflictDoUpdate({
+        target: developerApps.id,
+        set: {
+          name: rec.name,
+          description: rec.description,
+          environment: rec.environment,
+          scopesJson: rec.scopesJson,
+          status: rec.status,
+          updatedAt: rec.updatedAt,
+        },
+      })
+      .returning();
+    return row;
+  } catch (error) {
+    wrapDbError('upsertDeveloperAppDb', error);
+  }
+}
+
+export async function deleteDeveloperAppDb(workspaceId: string, appId: string) {
+  if (!isPostgresConfigured()) return false;
+  try {
+    const rows = await db
+      .delete(developerApps)
+      .where(and(eq(developerApps.workspaceId, workspaceId), eq(developerApps.id, appId)))
+      .returning();
+    return rows.length > 0;
+  } catch (error) {
+    wrapDbError('deleteDeveloperAppDb', error);
+  }
+}
+
+export async function listCataloguePackagesDb() {
+  if (!isPostgresConfigured()) return [];
+  try {
+    return await db.select().from(cataloguePackages);
+  } catch (error) {
+    wrapDbError('listCataloguePackagesDb', error);
+  }
+}
+
+export async function listPriceVersionsDb() {
+  if (!isPostgresConfigured()) return [];
+  try {
+    return await db.select().from(priceVersions).orderBy(desc(priceVersions.createdAt));
+  } catch (error) {
+    wrapDbError('listPriceVersionsDb', error);
+  }
+}
+
+export async function upsertPriceVersionDb(rec: {
+  id: string;
+  packageCode: string;
+  versionNumber: number;
+  currency: string;
+  minorUnitExponent: number;
+  monthlyMinorUnits: number;
+  annualTotalMinorUnits: number;
+  status: string;
+  effectiveFromUtc: string;
+  effectiveToUtc?: string | null;
+  taxDisplayMode: string;
+  approvedBy?: string | null;
+  approvedAtUtc?: string | null;
+  notes?: string;
+  createdAt: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .insert(priceVersions)
+      .values({
+        ...rec,
+        effectiveToUtc: rec.effectiveToUtc ?? null,
+        approvedBy: rec.approvedBy ?? null,
+        approvedAtUtc: rec.approvedAtUtc ?? null,
+        notes: rec.notes ?? '',
+      })
+      .onConflictDoUpdate({
+        target: priceVersions.id,
+        set: {
+          status: rec.status,
+          effectiveFromUtc: rec.effectiveFromUtc,
+          effectiveToUtc: rec.effectiveToUtc ?? null,
+          approvedBy: rec.approvedBy ?? null,
+          approvedAtUtc: rec.approvedAtUtc ?? null,
+          notes: rec.notes ?? '',
+        },
+      })
+      .returning();
+    return row;
+  } catch (error) {
+    wrapDbError('upsertPriceVersionDb', error);
+  }
+}
+
+export async function recordSubscriptionEventIdempotentDb(rec: {
+  id: string;
+  eventId: string;
+  workspaceId: string;
+  provider: string;
+  eventType: string;
+  payloadJson: unknown;
+  processedAt: string;
+}): Promise<{ duplicate: boolean }> {
+  if (!isPostgresConfigured()) return { duplicate: false };
+  try {
+    const inserted = await db
+      .insert(subscriptionEvents)
+      .values(rec)
+      .onConflictDoNothing({ target: subscriptionEvents.eventId })
+      .returning();
+    return { duplicate: inserted.length === 0 };
+  } catch (error) {
+    wrapDbError('recordSubscriptionEventIdempotentDb', error);
   }
 }
 
@@ -625,6 +972,7 @@ export interface WorkspaceSyncPushPayload {
     licenseNumber?: string;
     department?: string;
     status: string;
+    developerAccess?: boolean;
     invitedBy?: string;
   }>;
   parcels?: Array<{
@@ -643,6 +991,7 @@ export interface WorkspaceSyncPushPayload {
     parcelId?: string;
     surveyId?: string | null;
     surveyRevisionId?: string | null;
+    sharedReference?: boolean;
     code: string;
     name: string;
     pointType: string;
@@ -731,6 +1080,8 @@ export interface WorkspaceSyncPushPayload {
     title: string;
     type: string;
     status: string;
+    assigneeMemberId?: string | null;
+    assignmentId?: string | null;
     assigneeName: string;
     assigneeEmail?: string;
     crs: string;
@@ -757,6 +1108,11 @@ export interface WorkspaceSyncPushPayload {
     generatedBy: string;
     generatedAt: string;
     checksumSha256?: string;
+    byteLength?: number;
+    generatorVersion?: string;
+    blobRef?: string;
+    fileName?: string;
+    mimeType?: string;
   }>;
   shareGrants?: Array<{
     id: string;
@@ -839,6 +1195,23 @@ export interface WorkspaceSyncPushPayload {
     notes?: string;
   }>;
   forceOverwriteParcelIds?: string[];
+  operations?: Array<{
+    operationId: string;
+    idempotencyKey: string;
+    entityType: 'survey' | 'parcel' | 'point' | 'document';
+    entityId: string;
+    capturedVersion?: string | null;
+  }>;
+}
+
+export interface SyncOperationAck {
+  operationId: string;
+  idempotencyKey: string;
+  entityType: 'survey' | 'parcel' | 'point' | 'document';
+  entityId: string;
+  status: 'synced' | 'conflict' | 'rejected' | 'retryable_error';
+  serverVersion?: string | null;
+  error?: string | null;
 }
 
 export async function syncWorkspaceToDb(
@@ -850,6 +1223,14 @@ export async function syncWorkspaceToDb(
     return {
       persisted: false,
       conflicts: [],
+      operationResults: (payload.operations ?? []).map<SyncOperationAck>((op) => ({
+        operationId: op.operationId,
+        idempotencyKey: op.idempotencyKey,
+        entityType: op.entityType,
+        entityId: op.entityId,
+        status: 'retryable_error',
+        error: 'PostgreSQL is not configured in this runtime.',
+      })),
       syncedCounts: {},
     };
   }
@@ -898,6 +1279,40 @@ export async function syncWorkspaceToDb(
           });
           continue;
         }
+        if (existing && !forceSet.has(p.id)) {
+          const existingMetaObj = (existing.metadataJson ?? {}) as {
+            vertexMeta?: PersistedVertexLockMeta[];
+          };
+          const incomingMetaObj = (p.metadataJson ?? {}) as {
+            vertexMeta?: PersistedVertexLockMeta[];
+          };
+          const existingVertexMeta = Array.isArray(existingMetaObj.vertexMeta)
+            ? existingMetaObj.vertexMeta
+            : [];
+          if (existingVertexMeta.some((m) => m.locked)) {
+            const incomingRev = p.revisionJson as { geometry?: ParcelGeometry } | undefined;
+            if (incomingRev?.geometry) {
+              const lockCheck = assertVertexLocksPreserved({
+                existingMeta: existingVertexMeta,
+                candidateParts: normalizeGeometryToParts(incomingRev.geometry),
+                candidateMeta: Array.isArray(incomingMetaObj.vertexMeta)
+                  ? incomingMetaObj.vertexMeta
+                  : undefined,
+              });
+              if (!lockCheck.ok) {
+                conflicts.push({
+                  parcelId: p.id,
+                  parcelAlias: `${p.alias} (${lockCheck.error})`,
+                  localRevisionId: p.currentRevisionId,
+                  serverRevisionId: existing.currentRevisionId,
+                  serverRevision: existing.revisionJson,
+                  localRevision: p.revisionJson,
+                });
+                continue;
+              }
+            }
+          }
+        }
         await upsertParcelDb({
           id: p.id,
           workspaceId: wsId,
@@ -927,6 +1342,7 @@ export async function syncWorkspaceToDb(
             licenseNumber: m.licenseNumber ?? '',
             department: m.department ?? 'Field Survey',
             status: m.status,
+            developerAccess: Boolean(m.developerAccess),
             invitedBy: m.invitedBy ?? actorEmail,
           })
           .onConflictDoUpdate({
@@ -937,6 +1353,7 @@ export async function syncWorkspaceToDb(
               licenseNumber: m.licenseNumber ?? '',
               department: m.department ?? 'Field Survey',
               status: m.status,
+              developerAccess: Boolean(m.developerAccess),
             },
           });
       }
@@ -950,6 +1367,9 @@ export async function syncWorkspaceToDb(
             id: pt.id,
             workspaceId: wsId,
             parcelId: pt.parcelId ?? '',
+            surveyId: pt.surveyId ?? null,
+            surveyRevisionId: pt.surveyRevisionId ?? null,
+            sharedReference: Boolean(pt.sharedReference),
             code: pt.code,
             name: pt.name,
             pointType: pt.pointType,
@@ -966,6 +1386,10 @@ export async function syncWorkspaceToDb(
           .onConflictDoUpdate({
             target: surveyPoints.id,
             set: {
+              parcelId: pt.parcelId ?? '',
+              surveyId: pt.surveyId ?? null,
+              surveyRevisionId: pt.surveyRevisionId ?? null,
+              sharedReference: Boolean(pt.sharedReference),
               name: pt.name,
               pointType: pt.pointType,
               monumentType: pt.monumentType,
@@ -1116,6 +1540,8 @@ export async function syncWorkspaceToDb(
             title: pr.title,
             clientId: pr.clientId ?? '',
             propertyId: pr.propertyId ?? '',
+            linkedParcelIdsJson: pr.linkedParcelIdsJson ?? [],
+            archivedAt: pr.archivedAt ?? null,
             status: pr.status,
             leadSurveyor: pr.leadSurveyor ?? '',
             dueDate: pr.dueDate ?? '',
@@ -1126,6 +1552,10 @@ export async function syncWorkspaceToDb(
             target: projects.id,
             set: {
               title: pr.title,
+              clientId: pr.clientId ?? '',
+              propertyId: pr.propertyId ?? '',
+              linkedParcelIdsJson: pr.linkedParcelIdsJson ?? [],
+              archivedAt: pr.archivedAt ?? null,
               status: pr.status,
               leadSurveyor: pr.leadSurveyor ?? '',
               dueDate: pr.dueDate ?? '',
@@ -1147,6 +1577,9 @@ export async function syncWorkspaceToDb(
             clientName: g.clientName,
             parcelId: g.parcelId,
             revisionId: g.revisionId,
+            surveyId: g.surveyId ?? null,
+            deliverableId: g.deliverableId ?? null,
+            projectId: g.projectId ?? null,
             parcelAlias: g.parcelAlias,
             scope: g.scope,
             status: g.status,
@@ -1159,6 +1592,9 @@ export async function syncWorkspaceToDb(
           .onConflictDoUpdate({
             target: shareGrants.id,
             set: {
+              surveyId: g.surveyId ?? null,
+              deliverableId: g.deliverableId ?? null,
+              projectId: g.projectId ?? null,
               status: g.status,
               scope: g.scope,
               revokedAt: g.revokedAt ?? null,
@@ -1178,6 +1614,8 @@ export async function syncWorkspaceToDb(
             workspaceId: wsId,
             parcelId: q.parcelId,
             revisionId: q.revisionId,
+            surveyId: q.surveyId ?? null,
+            projectId: q.projectId ?? null,
             parcelAlias: q.parcelAlias,
             status: q.status,
             automatedChecksPassed: q.automatedChecksPassed,
@@ -1191,6 +1629,8 @@ export async function syncWorkspaceToDb(
           .onConflictDoUpdate({
             target: qualityReviews.id,
             set: {
+              surveyId: q.surveyId ?? null,
+              projectId: q.projectId ?? null,
               status: q.status,
               notes: q.notes ?? '',
               overrideReason: q.overrideReason ?? null,
@@ -1283,9 +1723,24 @@ export async function syncWorkspaceToDb(
       }
     }
 
+    const syncedSurveyIds = new Set<string>();
+    const syncedSurveyVersions = new Map<string, string>();
+    const rejectedSurveyErrors = new Map<string, string>();
+
     if (payload.surveys?.length) {
       for (const s of payload.surveys) {
-        await upsertSurveyDb({ ...s, workspaceId: wsId });
+        // R06: Enforce professional workspace survey project requirement inside sync too
+        const wsExp = payload.workspace.experience === 'personal' ? 'personal' : 'professional';
+        if (wsExp === 'professional' && !s.projectId) {
+          rejectedSurveyErrors.set(
+            s.id,
+            'Professional surveys require a valid projectId before syncing.'
+          );
+          continue;
+        }
+        await upsertSurveyDb({ ...s, workspaceId: wsId, experience: wsExp });
+        syncedSurveyIds.add(s.id);
+        syncedSurveyVersions.set(s.id, s.currentRevisionId);
       }
     }
 
@@ -1295,9 +1750,139 @@ export async function syncWorkspaceToDb(
       }
     }
 
+    // R08: Produce explicit per-operation acknowledgements (never bulk-mark on one boolean)
+    const conflictByParcelId = new Map(conflicts.map((c) => [c.parcelId, c]));
+    const syncedParcelMap = new Map(
+      (payload.parcels ?? [])
+        .filter((p) => !conflictByParcelId.has(p.id))
+        .map((p) => [p.id, p.currentRevisionId])
+    );
+    const syncedPointIds = new Set((payload.surveyPoints ?? []).map((pt) => pt.id));
+    const syncedDocIds = new Set((payload.documents ?? []).map((d) => d.id));
+    const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+    const operationResults: SyncOperationAck[] = [];
+    for (const op of payload.operations ?? []) {
+      let ack: SyncOperationAck;
+      if (op.entityType === 'parcel') {
+        const conflict = conflictByParcelId.get(op.entityId);
+        if (conflict) {
+          ack = {
+            operationId: op.operationId,
+            idempotencyKey: op.idempotencyKey,
+            entityType: op.entityType,
+            entityId: op.entityId,
+            status: 'conflict',
+            serverVersion: conflict.serverRevisionId,
+            error: `Revision conflict: server holds ${conflict.serverRevisionId}.`,
+          };
+        } else if (syncedParcelMap.has(op.entityId)) {
+          ack = {
+            operationId: op.operationId,
+            idempotencyKey: op.idempotencyKey,
+            entityType: op.entityType,
+            entityId: op.entityId,
+            status: 'synced',
+            serverVersion: syncedParcelMap.get(op.entityId) ?? null,
+          };
+        } else {
+          ack = {
+            operationId: op.operationId,
+            idempotencyKey: op.idempotencyKey,
+            entityType: op.entityType,
+            entityId: op.entityId,
+            status: 'rejected',
+            error: 'Parcel was not present in workspace sync payload.',
+          };
+        }
+      } else if (op.entityType === 'survey') {
+        if (rejectedSurveyErrors.has(op.entityId)) {
+          ack = {
+            operationId: op.operationId,
+            idempotencyKey: op.idempotencyKey,
+            entityType: op.entityType,
+            entityId: op.entityId,
+            status: 'rejected',
+            error: rejectedSurveyErrors.get(op.entityId) ?? 'Survey rejected by server validation.',
+          };
+        } else if (syncedSurveyIds.has(op.entityId)) {
+          ack = {
+            operationId: op.operationId,
+            idempotencyKey: op.idempotencyKey,
+            entityType: op.entityType,
+            entityId: op.entityId,
+            status: 'synced',
+            serverVersion: syncedSurveyVersions.get(op.entityId) ?? null,
+          };
+        } else {
+          ack = {
+            operationId: op.operationId,
+            idempotencyKey: op.idempotencyKey,
+            entityType: op.entityType,
+            entityId: op.entityId,
+            status: 'rejected',
+            error: 'Survey was not present in workspace sync payload.',
+          };
+        }
+      } else if (op.entityType === 'point') {
+        ack = syncedPointIds.has(op.entityId)
+          ? {
+              operationId: op.operationId,
+              idempotencyKey: op.idempotencyKey,
+              entityType: op.entityType,
+              entityId: op.entityId,
+              status: 'synced',
+            }
+          : {
+              operationId: op.operationId,
+              idempotencyKey: op.idempotencyKey,
+              entityType: op.entityType,
+              entityId: op.entityId,
+              status: 'rejected',
+              error: 'Survey point not found in sync payload.',
+            };
+      } else {
+        ack = syncedDocIds.has(op.entityId)
+          ? {
+              operationId: op.operationId,
+              idempotencyKey: op.idempotencyKey,
+              entityType: op.entityType,
+              entityId: op.entityId,
+              status: 'synced',
+            }
+          : {
+              operationId: op.operationId,
+              idempotencyKey: op.idempotencyKey,
+              entityType: op.entityType,
+              entityId: op.entityId,
+              status: 'rejected',
+              error: 'Document not found in sync payload.',
+            };
+      }
+      operationResults.push(ack);
+      await db
+        .insert(syncOperationLogs)
+        .values({
+          id: `oplog-${op.operationId}-${Date.now().toString(36)}`,
+          workspaceId: wsId,
+          operationId: op.operationId,
+          idempotencyKey: op.idempotencyKey,
+          entityType: op.entityType,
+          entityId: op.entityId,
+          capturedVersion: op.capturedVersion ?? null,
+          status: ack.status,
+          serverVersion: ack.serverVersion ?? null,
+          errorMessage: ack.error ?? null,
+          processedAt: nowIso,
+        })
+        .onConflictDoNothing()
+        .catch(() => null);
+    }
+
     return {
       persisted: true,
       conflicts,
+      operationResults,
       syncedCounts: {
         parcels: syncedParcels,
         members: payload.members?.length ?? 0,
@@ -1307,7 +1892,7 @@ export async function syncWorkspaceToDb(
         documents: payload.documents?.length ?? 0,
         clients: payload.clients?.length ?? 0,
         projects: payload.projects?.length ?? 0,
-        surveys: payload.surveys?.length ?? 0,
+        surveys: syncedSurveyIds.size,
         deliverables: payload.deliverables?.length ?? 0,
         shareGrants: payload.shareGrants?.length ?? 0,
         qualityReviews: payload.qualityReviews?.length ?? 0,

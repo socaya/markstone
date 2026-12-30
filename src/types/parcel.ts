@@ -54,6 +54,15 @@ export interface PropertyMetadata {
   tenure?: 'Customary' | 'Freehold' | 'Mailo' | 'Leasehold' | 'Other' | '';
   notes?: string;
   archived?: boolean;
+  vertexMeta?: Array<{
+    vertexId: string;
+    partIndex: number;
+    ringIndex: number;
+    vertexIndex: number;
+    locked: boolean;
+    lon?: number;
+    lat?: number;
+  }>;
 }
 
 export interface LocalParcelRecord {
@@ -408,6 +417,10 @@ export type PermissionKey =
   | 'sharing.manage'
   | 'billing.manage'
   | 'api_keys.manage'
+  | 'developer.read'
+  | 'developer.apps.manage'
+  | 'developer.sandbox.use'
+  | 'webhooks.manage'
   | 'audit.read';
 
 export type SaasTierId = 'personal' | 'professional' | 'business' | 'enterprise';
@@ -696,6 +709,7 @@ export interface WorkspaceMemberRecord {
   licenseNumber: string;
   department: string;
   status: 'active' | 'invited' | 'suspended';
+  developerAccess?: boolean;
   invitedBy: string;
   createdAtUtc: string;
 }
@@ -908,6 +922,8 @@ export interface SurveyRecord {
   title: string;
   type: SurveyType;
   status: SurveyStatus;
+  assigneeMemberId?: string | null;
+  assignmentId?: string | null;
   assigneeName: string;
   assigneeEmail?: string;
   crs: string;
@@ -944,6 +960,11 @@ export interface DeliverableRecord {
   generatedBy: string;
   generatedAtUtc: string;
   checksumSha256?: string;
+  byteLength?: number;
+  generatorVersion?: string;
+  blobRef?: string;
+  fileName?: string;
+  mimeType?: string;
 }
 
 export interface SyncQueueItem {
@@ -957,6 +978,8 @@ export interface SyncQueueItem {
   ownerName: string;
   status: SyncState;
   attempts: number;
+  capturedVersion?: string | null;
+  lastServerStatus?: 'synced' | 'conflict' | 'rejected' | 'retryable_error' | null;
   lastError?: string | null;
   updatedAtUtc: string;
 }

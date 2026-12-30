@@ -1,4 +1,10 @@
 import { SYNTHETIC_PARCELS } from '../data/fixtures';
+import {
+  AUTHORITATIVE_PACKAGES,
+  DEFAULT_PRICE_VERSIONS,
+  computePriceSummary,
+  getActivePriceVersion,
+} from './commercialCatalogue';
 import type {
   InvoiceLineItem,
   InvoicePaymentRecord,
@@ -19,6 +25,39 @@ const P_ESTATE = SYNTHETIC_PARCELS[0]?.id ?? 'estate-456';
 const P_EAST = SYNTHETIC_PARCELS[1]?.id ?? '10ac1111-2222-4333-8444-555555555550';
 const P_V15 = SYNTHETIC_PARCELS[3]?.id ?? 'v15-benchmark';
 
+function buildAuthoritativePlan(
+  code: SubscriptionPlanId
+): {
+  id: SubscriptionPlanId;
+  name: string;
+  tagline: string;
+  monthlyUsd: number;
+  annualUsd: number;
+  annualTotalUsd: number;
+  annualSavingsUsd: number;
+  seatLimit: number;
+  parcelLimitLabel: string;
+  apiQuotaLabel: string;
+  highlights: string[];
+} {
+  const pkg = AUTHORITATIVE_PACKAGES.find((p) => p.code === code) ?? AUTHORITATIVE_PACKAGES[1];
+  const pv = getActivePriceVersion(DEFAULT_PRICE_VERSIONS, code, 'USD');
+  const summary = pv ? computePriceSummary(pv) : null;
+  return {
+    id: code,
+    name: pkg.name,
+    tagline: pkg.tagline,
+    monthlyUsd: summary ? summary.monthlyMinorUnits / 100 : 0,
+    annualUsd: summary ? summary.annualMonthlyEquivalentMinorUnits / 100 : 0,
+    annualTotalUsd: summary ? summary.annualTotalMinorUnits / 100 : 0,
+    annualSavingsUsd: summary ? summary.annualSavingsMinorUnits / 100 : 0,
+    seatLimit: pkg.seatLimit,
+    parcelLimitLabel: pkg.parcelLimitLabel,
+    apiQuotaLabel: pkg.apiQuotaLabel,
+    highlights: [...pkg.highlights],
+  };
+}
+
 export const SUBSCRIPTION_PLANS: Record<
   SubscriptionPlanId,
   {
@@ -27,60 +66,17 @@ export const SUBSCRIPTION_PLANS: Record<
     tagline: string;
     monthlyUsd: number;
     annualUsd: number;
+    annualTotalUsd: number;
+    annualSavingsUsd: number;
     seatLimit: number;
     parcelLimitLabel: string;
     apiQuotaLabel: string;
     highlights: string[];
   }
 > = {
-  solo: {
-    id: 'solo',
-    name: 'Solo Surveyor',
-    tagline: 'Independent land surveyors and small plot boundary capture',
-    monthlyUsd: 29,
-    annualUsd: 24,
-    seatLimit: 1,
-    parcelLimitLabel: 'Up to 150 parcels',
-    apiQuotaLabel: '1,000 API calls / mo',
-    highlights: [
-      'WGS84 geodesic plot & traverse calculator',
-      'Satellite GIS overlay & KML/GeoJSON exports',
-      'PDF/Print survey sheets & fencing estimator',
-      'Offline-first local capture + PostgreSQL sync',
-    ],
-  },
-  practice: {
-    id: 'practice',
-    name: 'Survey Practice',
-    tagline: 'Active geomatics firms handling subdivisions, clients & CAD handoff',
-    monthlyUsd: 99,
-    annualUsd: 79,
-    seatLimit: 12,
-    parcelLimitLabel: 'Unlimited parcels & estates',
-    apiQuotaLabel: '25,000 API calls / mo',
-    highlights: [
-      'Universal road-access subdivision planner',
-      'ESRI Shapefile + AutoCAD DXF + Arc 1960 CRS',
-      'Job cards, client-linked invoicing & partial receipts',
-      'Signed Boundary Package REST API + persistent webhooks',
-    ],
-  },
-  enterprise: {
-    id: 'enterprise',
-    name: 'Enterprise Geomatics & Estate API',
-    tagline: 'Multi-team cadastral agencies, developers & infrastructure operators',
-    monthlyUsd: 299,
-    annualUsd: 249,
-    seatLimit: 50,
-    parcelLimitLabel: 'Unlimited multi-workspace estates',
-    apiQuotaLabel: '250,000 API calls / mo',
-    highlights: [
-      'Dedicated PostgreSQL multi-tenant isolation & audit SLA',
-      'Scoped Bearer API tokens & HMAC secret rotation',
-      'Batch subdivision deed-plan booklets & custom seals',
-      'Client portal sign-off & operator console controls',
-    ],
-  },
+  solo: buildAuthoritativePlan('solo'),
+  practice: buildAuthoritativePlan('practice'),
+  enterprise: buildAuthoritativePlan('enterprise'),
 };
 
 export const DEFAULT_RATE_CARD: PricingRateCard = {

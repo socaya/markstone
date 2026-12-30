@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Download,
   FileArchive,
   FileOutput,
   FileText,
   Printer,
   Share2,
 } from 'lucide-react';
+import { resolveAndDownloadDeliverable } from '../engine/deliverableGenerator';
 import type { CanonicalLocation } from '../engine/navigationRouter';
 import { hasPermission } from '../engine/platformStore';
 import { validateAndAnalyzeRevision } from '../engine/surveyEngine';
@@ -31,6 +33,7 @@ import {
   Badge,
   Button,
   EmptyState,
+  NoticeBanner,
   PageHeader,
   StatusIndicator,
 } from './ui/DesignSystem';
@@ -94,6 +97,28 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
   const canReadClients = hasPermission(role, 'clients.read');
   const canReadProjects = hasPermission(role, 'projects.read');
   const canManageSharing = hasPermission(role, 'sharing.manage');
+  const [downloadNotice, setDownloadNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+
+  const handleDownloadDeliverable = async (d: DeliverableRecord) => {
+    const surv = surveys.find((s) => s.id === d.surveyId) ?? null;
+    const fallbackParcel = surv?.parcelId ? parcels.find((p) => p.id === surv.parcelId) ?? null : null;
+    const res = await resolveAndDownloadDeliverable({
+      deliverable: d,
+      survey: surv,
+      workspace,
+      fallbackParcel,
+      areaUnit,
+    });
+    if (!res.ok) {
+      setDownloadNotice({ tone: 'error', text: res.error });
+      return;
+    }
+    setDownloadNotice({
+      tone: 'success',
+      text: `Downloaded ${res.fileName} (${res.byteLength.toLocaleString()} bytes · SHA-256 ${res.sha256.slice(0, 12)}…).`,
+    });
+    onAudit('deliverable.downloaded', 'deliverable', d.id, `Downloaded ${res.fileName} (${res.byteLength} bytes).`);
+  };
 
   const currentTab: ReportsTab = useMemo(() => {
     if (activeTab === 'print') return 'print';
@@ -229,6 +254,14 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
             </span>
           </div>
 
+          {downloadNotice && (
+            <div className="px-3 pt-2">
+              <NoticeBanner tone={downloadNotice.tone} onDismiss={() => setDownloadNotice(null)}>
+                {downloadNotice.text}
+              </NoticeBanner>
+            </div>
+          )}
+
           {filteredDeliverables.length === 0 ? (
             <EmptyState
               icon={<FileOutput className="w-5 h-5" />}
@@ -244,8 +277,9 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
                     <th className="py-2 px-3 font-medium">Source Survey &amp; Revision</th>
                     {!isPersonal && canReadProjects && <th className="py-2 px-3 font-medium">Project</th>}
                     {!isPersonal && canReadClients && <th className="py-2 px-3 font-medium">Client</th>}
-                    <th className="py-2 px-3 font-medium">Format</th>
+                    <th className="py-2 px-3 font-medium">Format &amp; Integrity</th>
                     <th className="py-2 px-3 font-medium">Status</th>
+                    <th className="py-2 px-3 font-medium text-right">Download</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ms-border">
@@ -256,9 +290,16 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
                     return (
                       <tr key={d.id} className="hover:bg-ms-surface-hover">
                         <td className="py-2 px-3">
-                          <div className="font-medium text-ms-ink">{d.title}</div>
+                          <div className="font-medium text-ms-ink">
+                            {d.title}{' '}
+                            {d.watermarked && (
+                              <span className="text-[11px] font-normal text-ms-warning">
+                                (DRAFT — UNAPPROVED)
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[11px] font-mono text-ms-muted">
-                            {d.id} · {d.generatedAtUtc.slice(0, 10)}
+                            {d.id} · v{d.fileVersion} · {d.generatedAtUtc.slice(0, 10)}
                           </div>
                         </td>
                         <td className="py-2 px-3">
@@ -295,9 +336,25 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
                             {cli?.name ?? '—'}
                           </td>
                         )}
-                        <td className="py-2 px-3 uppercase font-mono text-[11px]">{d.format}</td>
+                        <td className="py-2 px-3">
+                          <div className="uppercase font-mono text-[11px] text-ms-ink">{d.format}</div>
+                          <div className="text-[10.5px] font-mono text-ms-muted">
+                            {d.byteLength ? `${d.byteLength.toLocaleString()} B` : 'On-demand'}
+                            {d.checksumSha256 ? ` · ${d.checksumSha256.slice(0, 10)}…` : ''}
+                          </div>
+                        </td>
                         <td className="py-2 px-3">
                           <Badge tone={d.status === 'shared' ? 'brand' : 'neutral'}>{d.status}</Badge>
+                        </td>
+                        <td className="py-2 px-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handleDownloadDeliverable(d)}
+                          >
+                            <Download className="w-3 h-3" />
+                            Download
+                          </Button>
                         </td>
                       </tr>
                     );

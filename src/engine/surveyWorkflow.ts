@@ -59,11 +59,36 @@ export interface CreateSurveyInput {
   projects?: SurveyProjectRecord[];
   parcelId?: string | null;
   parcels?: LocalParcelRecord[];
+  assigneeMemberId?: string | null;
+  assignmentId?: string | null;
   assigneeName: string;
   assigneeEmail?: string;
   crs?: string;
   notes?: string;
   actorName: string;
+}
+
+/**
+ * R01: Stable assignment matching by explicit member ID — NEVER by display-name substrings.
+ * Returns only surveys explicitly assigned to activeMemberId when role is field_surveyor.
+ */
+export function resolveAssignedSurveyIds(params: {
+  surveys: SurveyRecord[];
+  role: WorkspaceRole;
+  activeMemberId: string | null | undefined;
+}): Set<string> {
+  if (params.role !== 'field_surveyor') {
+    return new Set(params.surveys.map((s) => s.id));
+  }
+  const memberId = (params.activeMemberId ?? '').trim();
+  if (!memberId) return new Set();
+  const matched = new Set<string>();
+  for (const s of params.surveys) {
+    if (s.assigneeMemberId && s.assigneeMemberId === memberId) {
+      matched.add(s.id);
+    }
+  }
+  return matched;
 }
 
 export type CreateSurveyResult =
@@ -162,6 +187,8 @@ export function createSurveyRecord(input: CreateSurveyInput): CreateSurveyResult
     title: cleanTitle,
     type: input.type,
     status: 'draft',
+    assigneeMemberId: input.assigneeMemberId ?? null,
+    assignmentId: input.assignmentId ?? (input.assigneeMemberId ? makeId('asg') : null),
     assigneeName: input.assigneeName,
     assigneeEmail: input.assigneeEmail,
     crs: input.crs ?? 'EPSG:4326 / UTM 36N',
@@ -559,6 +586,12 @@ export function generateDeliverableFromSurvey(params: {
   title?: string;
   actorName: string;
   existingDeliverables: DeliverableRecord[];
+  checksumSha256?: string;
+  byteLength?: number;
+  generatorVersion?: string;
+  blobRef?: string;
+  fileName?: string;
+  mimeType?: string;
 }): { ok: true; deliverable: DeliverableRecord } | { ok: false; error: string } {
   const { survey, surveyRevisionId, format, title, actorName, existingDeliverables } = params;
   const rev = survey.revisions.find((r) => r.revisionId === surveyRevisionId);
@@ -591,6 +624,12 @@ export function generateDeliverableFromSurvey(params: {
     watermarked: !isApproved,
     generatedBy: actorName,
     generatedAtUtc: nowUtc(),
+    checksumSha256: params.checksumSha256,
+    byteLength: params.byteLength,
+    generatorVersion: params.generatorVersion ?? 'markstone-deliverables-v2.0',
+    blobRef: params.blobRef,
+    fileName: params.fileName,
+    mimeType: params.mimeType,
   };
 
   return { ok: true, deliverable };

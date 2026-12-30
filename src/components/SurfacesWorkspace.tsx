@@ -18,6 +18,21 @@ import {
   Users,
 } from 'lucide-react';
 import { buildBoundaryExportPackage } from '../engine/boundaryPackage';
+import { fetchWithSession } from '../engine/apiSession';
+import {
+  AUTHORITATIVE_PACKAGES,
+  CURRENCY_META,
+  computePriceSummary,
+  createDraftPriceVersion,
+  getActivePriceVersion,
+  loadAuthoritativePriceVersions,
+  saveAuthoritativePriceVersions,
+  transitionPriceVersion,
+  type CommercialPackageDefinition,
+  type PriceVersionRecord,
+  type PriceVersionStatus,
+  type SupportedCurrency,
+} from '../engine/commercialCatalogue';
 import { exportParcelsToDxf } from '../engine/geodesyTools';
 import {
   defaultSettingsFor,
@@ -47,6 +62,7 @@ import {
   Badge,
   Button,
   EmptyState,
+  InfoHint,
   MarkstoneLogo,
   NoticeBanner,
   PageHeader,
@@ -532,11 +548,11 @@ interface PlatformOperatorSurfaceProps {
   onReturnToWorkspace: () => void;
 }
 
-const TIER_MONTHLY_MRR: Record<SaasTierId, number> = {
-  personal: 0,
-  professional: 49,
-  business: 149,
-  enterprise: 399,
+const TIER_TO_PACKAGE_CODE: Record<SaasTierId, CommercialPackageDefinition['code']> = {
+  personal: 'personal',
+  professional: 'solo',
+  business: 'practice',
+  enterprise: 'enterprise',
 };
 
 export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = ({
@@ -558,6 +574,21 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
   const [wsTier, setWsTier] = useState<SaasTierId>('professional');
   const [healthResult, setHealthResult] = useState<string | null>(null);
 
+  // Section 6: Product Catalogue -> Price Settings state
+  const [priceVersions, setPriceVersions] = useState<PriceVersionRecord[]>(() =>
+    loadAuthoritativePriceVersions()
+  );
+  const [pvPackage, setPvPackage] = useState<CommercialPackageDefinition['code']>('solo');
+  const [pvCurrency, setPvCurrency] = useState<SupportedCurrency>('USD');
+  const [pvMonthlyMajor, setPvMonthlyMajor] = useState('29');
+  const [pvAnnualTotalMajor, setPvAnnualTotalMajor] = useState('288');
+  const [pvEffectiveFrom, setPvEffectiveFrom] = useState('2027-01-01T00:00:00Z');
+  const [pvNotes, setPvNotes] = useState('');
+  const [pvNotice, setPvNotice] = useState<string | null>(null);
+  const [pvError, setPvError] = useState<string | null>(null);
+  const [billingEventId, setBillingEventId] = useState('evt-sandbox-001');
+  const [billingResult, setBillingResult] = useState<string | null>(null);
+
   if (!isPlatformOperator(currentRole)) {
     return (
       <div className="bg-ms-surface p-10 text-center space-y-3">
@@ -578,9 +609,107 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
     );
   }
 
+  const getTierMonthlyUsd = (tier: SaasTierId): number => {
+    const pv = getActivePriceVersion(priceVersions, TIER_TO_PACKAGE_CODE[tier], 'USD');
+    return pv ? pv.monthlyMinorUnits / 100 : 0;
+  };
+
   const totalMrr = workspaces
     .filter((w) => w.status === 'active')
-    .reduce((sum, w) => sum + (TIER_MONTHLY_MRR[w.tier] ?? 0), 0);
+    .reduce((sum, w) => sum + getTierMonthlyUsd(w.tier), 0);
+
+  const handleCreateDraftPrice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPvError(null);
+    setPvNotice(null);
+    const meta = CURRENCY_META[pvCurrency];
+    const mult = Math.pow(10, meta.minorUnitExponent);
+    const monthlyMinorUnits = Math.round(Number(pvMonthlyMajor) * mult);
+    const annualTotalMinorUnits = Math.round(Number(pvAnnualTotalMajor) * mult);
+
+    const created = createDraftPriceVersion({
+      versions: priceVersions,
+      packageCode: pvPackage,
+      currency: pvCurrency,
+      monthlyMinorUnits,
+      annualTotalMinorUnits,
+      effectiveFromUtc: pvEffectiveFrom.trim(),
+      notes: pvNotes.trim(),
+    });
+    if (!created.ok) {
+      setPvError(created.error);
+      return;
+    }
+    setPriceVersions(created.versions);
+    saveAuthoritativePriceVersions(created.versions);
+    setPvNotes('');
+    setPvNotice(`Created Draft Price Version ${created.version.id} (${pvPackage} · ${pvCurrency}).`);
+
+    // Mirror to backend when server is reachable
+    void fetchWithSession('/api/v1/operator/price-versions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        packageCode: pvPackage,
+        currency: pvCurrency,
+        monthlyMinorUnits,
+        annualTotalMinorUnits,
+        effectiveFromUtc: pvEffectiveFrom.trim(),
+        notes: pvNotes.trim(),
+      }),
+    }).catch(() => {});
+  };
+
+  const handleTransitionPrice = (versionId: string, nextStatus: PriceVersionStatus) => {
+    setPvError(null);
+    const res = transitionPriceVersion({
+      versions: priceVersions,
+      versionId,
+      nextStatus,
+      actorName: 'Platform Operator',
+    });
+    if (!res.ok) {
+      setPvError(res.error);
+      return;
+    }
+    setPriceVersions(res.versions);
+    saveAuthoritativePriceVersions(res.versions);
+    setPvNotice(`Price version ${res.updated.id} transitioned to "${nextStatus}".`);
+  };
+
+  const handleSendSandboxBillingEvent = async () => {
+    setBillingResult(null);
+    try {
+      const res = await fetchWithSession('/api/v1/billing/webhook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventId: billingEventId.trim() || `evt-${Date.now().toString(36)}`,
+          workspaceId: workspaces[0]?.id ?? 'ws-meridian',
+          provider: 'sandbox',
+          eventType: 'subscription.renewed',
+          payload: { source: 'operator-console-sandbox' },
+        }),
+      });
+      const data = (await res.json()) as {
+        eventId?: string;
+        duplicate?: boolean;
+        applied?: boolean;
+        message?: string;
+      };
+      if (!res.ok) {
+        setBillingResult(data.message ?? 'Billing webhook failed.');
+      } else {
+        setBillingResult(
+          data.duplicate
+            ? `Idempotent replay detected: event "${data.eventId}" was already processed and ignored.`
+            : `Processed sandbox subscription event "${data.eventId}" (isolated from client surveying invoices).`
+        );
+      }
+    } catch {
+      setBillingResult('Billing webhook endpoint unreachable in offline browser mode.');
+    }
+  };
 
   const handleAddWorkspace = (e: React.FormEvent) => {
     e.preventDefault();
@@ -766,10 +895,10 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
                       }
                       className="h-7 px-2 text-xs text-ms-ink capitalize"
                     >
-                      <option value="personal">Personal ($0)</option>
-                      <option value="professional">Professional ($49)</option>
-                      <option value="business">Business ($149)</option>
-                      <option value="enterprise">Enterprise ($399)</option>
+                      <option value="personal">Personal (${getTierMonthlyUsd('personal')})</option>
+                      <option value="professional">Solo / Professional (${getTierMonthlyUsd('professional')})</option>
+                      <option value="business">Practice / Business (${getTierMonthlyUsd('business')})</option>
+                      <option value="enterprise">Enterprise (${getTierMonthlyUsd('enterprise')})</option>
                     </select>
                   </td>
                   <td className="py-2 px-3 text-right">
@@ -787,6 +916,224 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
               ))}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      {/* Product Catalogue -> Price Settings (Authoritative Versioned Tariffs) */}
+      <section className="bg-ms-surface overflow-hidden">
+        <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+          <span className="font-semibold text-ms-ink inline-flex items-center gap-2">
+            <Receipt className="w-4 h-4 text-ms-brand" />
+            Product Catalogue — Price Settings ({priceVersions.length} versions)
+            <InfoHint
+              label="Staged tariff governance"
+              content="Prices are stored in exact integer minor units. Seeded USD 0/49/149/399 defaults reconcile prior 29/99/299 draft proposals but require explicit commercial sign-off and live payment credentials before production billing activation."
+            />
+          </span>
+          <span className="text-[11px] text-ms-muted">
+            Draft → Approved → Scheduled → Active → Retired · Sandbox billing only
+          </span>
+        </div>
+
+        <div className="p-4 space-y-3 text-xs">
+          {pvNotice && (
+            <NoticeBanner tone="success" onDismiss={() => setPvNotice(null)}>
+              {pvNotice}
+            </NoticeBanner>
+          )}
+          {pvError && (
+            <NoticeBanner tone="error" onDismiss={() => setPvError(null)}>
+              {pvError}
+            </NoticeBanner>
+          )}
+
+          <form
+            onSubmit={(e) => void handleCreateDraftPrice(e)}
+            className="bg-ms-surface-secondary p-3 grid grid-cols-1 md:grid-cols-6 gap-2 items-end"
+          >
+            <label className="space-y-1">
+              <span className="text-[11px] text-ms-secondary">Package</span>
+              <select
+                value={pvPackage}
+                onChange={(e) => setPvPackage(e.target.value as CommercialPackageDefinition['code'])}
+                className="w-full h-8 px-2 text-ms-ink bg-ms-surface!"
+              >
+                {AUTHORITATIVE_PACKAGES.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-ms-secondary">Currency</span>
+              <select
+                value={pvCurrency}
+                onChange={(e) => setPvCurrency(e.target.value as SupportedCurrency)}
+                className="w-full h-8 px-2 text-ms-ink bg-ms-surface!"
+              >
+                {Object.values(CURRENCY_META).map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} ({c.minorUnitExponent} dec)
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-ms-secondary">Monthly ({pvCurrency})</span>
+              <input
+                type="number"
+                min="0"
+                step={CURRENCY_META[pvCurrency].minorUnitExponent === 0 ? '1' : '0.01'}
+                value={pvMonthlyMajor}
+                onChange={(e) => setPvMonthlyMajor(e.target.value)}
+                className="w-full h-8 px-2 font-mono text-ms-ink bg-ms-surface!"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-ms-secondary">Annual Total ({pvCurrency})</span>
+              <input
+                type="number"
+                min="0"
+                step={CURRENCY_META[pvCurrency].minorUnitExponent === 0 ? '1' : '0.01'}
+                value={pvAnnualTotalMajor}
+                onChange={(e) => setPvAnnualTotalMajor(e.target.value)}
+                className="w-full h-8 px-2 font-mono text-ms-ink bg-ms-surface!"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-ms-secondary">Effective From (UTC)</span>
+              <input
+                value={pvEffectiveFrom}
+                onChange={(e) => setPvEffectiveFrom(e.target.value)}
+                className="w-full h-8 px-2 font-mono text-[11px] text-ms-ink bg-ms-surface!"
+              />
+            </label>
+            <Button type="submit" size="sm" variant="primary" className="h-8">
+              <Plus className="w-3.5 h-3.5" />
+              Create Draft
+            </Button>
+          </form>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-ms-surface-secondary text-ms-secondary">
+                  <th className="py-2 px-3 font-medium">Version</th>
+                  <th className="py-2 px-3 font-medium">Package</th>
+                  <th className="py-2 px-3 font-medium">Monthly</th>
+                  <th className="py-2 px-3 font-medium">Annual Total</th>
+                  <th className="py-2 px-3 font-medium">Equiv / Savings</th>
+                  <th className="py-2 px-3 font-medium">Status</th>
+                  <th className="py-2 px-3 font-medium text-right">Lifecycle</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ms-surface-secondary">
+                {priceVersions.map((v) => {
+                  const summary = computePriceSummary(v);
+                  return (
+                    <tr key={v.id} className="hover:bg-ms-surface-hover">
+                      <td className="py-2 px-3 font-mono text-[11px] text-ms-muted">
+                        v{v.versionNumber} · {v.currency}
+                      </td>
+                      <td className="py-2 px-3 font-medium text-ms-ink capitalize">{v.packageCode}</td>
+                      <td className="py-2 px-3 font-mono">{summary.monthlyFormatted}</td>
+                      <td className="py-2 px-3 font-mono">{summary.annualTotalFormatted}/yr</td>
+                      <td className="py-2 px-3 text-[11px] text-ms-secondary">
+                        {summary.annualMonthlyEquivalentFormatted}/mo · saves {summary.annualSavingsFormatted} ({summary.annualDiscountPct}%)
+                      </td>
+                      <td className="py-2 px-3">
+                        <Badge
+                          tone={
+                            v.status === 'active'
+                              ? 'success'
+                              : v.status === 'retired'
+                                ? 'neutral'
+                                : 'brand'
+                          }
+                        >
+                          {v.status}
+                        </Badge>
+                      </td>
+                      <td className="py-2 px-3 text-right space-x-1 whitespace-nowrap">
+                        {v.status === 'draft' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleTransitionPrice(v.id, 'approved')}
+                          >
+                            Approve
+                          </Button>
+                        )}
+                        {v.status === 'approved' && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleTransitionPrice(v.id, 'scheduled')}
+                            >
+                              Schedule
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => handleTransitionPrice(v.id, 'active')}
+                            >
+                              Activate
+                            </Button>
+                          </>
+                        )}
+                        {v.status === 'scheduled' && (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => handleTransitionPrice(v.id, 'active')}
+                          >
+                            Activate
+                          </Button>
+                        )}
+                        {v.status === 'active' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleTransitionPrice(v.id, 'retired')}
+                          >
+                            Retire
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Sandbox Billing Webhook Idempotency Tester */}
+          <div className="bg-ms-surface-secondary p-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className="font-semibold text-ms-ink">
+                Sandbox Subscription Billing Webhook (Idempotency Check)
+              </div>
+              <div className="text-[11px] text-ms-secondary">
+                Platform subscription billing events are strictly isolated from client surveying invoices.
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                value={billingEventId}
+                onChange={(e) => setBillingEventId(e.target.value)}
+                placeholder="Event ID"
+                className="h-7 px-2 font-mono text-[11px] bg-ms-surface! text-ms-ink w-44"
+              />
+              <Button size="sm" variant="outline" onClick={() => void handleSendSandboxBillingEvent()}>
+                Send / Replay Sandbox Event
+              </Button>
+            </div>
+            {billingResult && (
+              <div className="w-full text-[11.5px] font-mono text-ms-ink pt-1">{billingResult}</div>
+            )}
+          </div>
         </div>
       </section>
 

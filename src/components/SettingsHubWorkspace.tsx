@@ -92,6 +92,8 @@ interface SettingsHubWorkspaceProps {
   onApiActivity: () => void;
   onAudit: (action: string, targetType: string, targetId: string, summary: string) => void;
   onOperationsChange: () => void;
+  navV2Enabled?: boolean;
+  onToggleNavV2?: (enabled: boolean) => void;
 }
 
 const SECTION_META: Record<
@@ -150,8 +152,11 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
   onApiActivity,
   onAudit,
   onOperationsChange,
+  navV2Enabled,
+  onToggleNavV2,
 }) => {
-  const [navV2Flag, setNavV2Flag] = useState<boolean>(() => isNavV2Enabled());
+  const [localNavV2Flag, setLocalNavV2Flag] = useState<boolean>(() => isNavV2Enabled());
+  const navV2Flag = typeof navV2Enabled === 'boolean' ? navV2Enabled : localNavV2Flag;
   const [notice, setNotice] = useState<string | null>(null);
 
   const visibleSections = useMemo(
@@ -250,15 +255,16 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
                   onClick={() => {
                     const next = !navV2Flag;
                     setNavV2Enabled(next);
-                    setNavV2Flag(next);
+                    setLocalNavV2Flag(next);
+                    onToggleNavV2?.(next);
                     setNotice(
                       next
-                        ? 'Navigation V2 enabled.'
-                        : 'Navigation V2 rollback flag set. Reload or switch flag back to restore.'
+                        ? 'Navigation V2 restored live without modifying any saved records.'
+                        : 'Switched live to Classic Legacy Navigation. All saved parcels, surveys, projects, and settings remain intact.'
                     );
                   }}
                 >
-                  {navV2Flag ? 'Navigation V2: Active' : 'Navigation V2: Rolled Back'}
+                  {navV2Flag ? 'Switch to Classic Navigation' : 'Restore Navigation V2'}
                 </Button>
               </section>
             </div>
@@ -549,26 +555,54 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
           )}
 
           {currentSection === 'developer' && (
-            <ApiGisHubWorkspace
-              workspaceId={workspace.id}
-              parcels={parcels}
-              selectedParcelId={selectedParcelId}
-              areaUnit={areaUnit}
-              initialTab={activeTab === 'webhooks' ? 'webhooks' : 'api'}
-              canManageApiKeys={canManageApiKeys}
-              onImportRevisions={onImportRevisions}
-              onApiActivity={onApiActivity}
-              onShapefileExported={onShapefileExported}
-              onAuditRecord={onAudit}
-              onOpenReviewWorkspace={() =>
-                onNavigate({
-                  surface: 'workspace',
-                  workspaceId: workspace.id,
-                  destination: 'reports',
-                  tab: 'print',
-                })
-              }
-            />
+            <div className="space-y-3">
+              <section className="bg-ms-surface border border-ms-border p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h2 className="text-[14px] font-semibold text-ms-ink">
+                    Dedicated Developer Workspace
+                  </h2>
+                  <p className="text-[12px] text-ms-secondary">
+                    Manage OAuth/API applications, scoped credentials, live OpenAPI sandbox, outbound webhooks, redacted delivery logs, and API quotas without cluttering field navigation.
+                  </p>
+                </div>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() =>
+                    onNavigate({
+                      surface: 'developer',
+                      workspaceId: workspace.id,
+                      destination: 'dashboard',
+                      developerSection: 'overview',
+                    })
+                  }
+                >
+                  <Code2 className="w-3.5 h-3.5" />
+                  Open Developer Workspace
+                </Button>
+              </section>
+
+              <ApiGisHubWorkspace
+                workspaceId={workspace.id}
+                parcels={parcels}
+                selectedParcelId={selectedParcelId}
+                areaUnit={areaUnit}
+                initialTab={activeTab === 'webhooks' ? 'webhooks' : 'api'}
+                canManageApiKeys={canManageApiKeys}
+                onImportRevisions={onImportRevisions}
+                onApiActivity={onApiActivity}
+                onShapefileExported={onShapefileExported}
+                onAuditRecord={onAudit}
+                onOpenReviewWorkspace={() =>
+                  onNavigate({
+                    surface: 'workspace',
+                    workspaceId: workspace.id,
+                    destination: 'reports',
+                    tab: 'print',
+                  })
+                }
+              />
+            </div>
           )}
 
           {currentSection === 'audit' && canReadAudit && (

@@ -10,30 +10,61 @@ import {
   exportParcelsToShapefileZip,
   importShapefileFromZip,
 } from './src/engine/shapefileEngine.ts';
-import { validateAndAnalyzeRevision } from './src/engine/surveyEngine.ts';
+import {
+  assertVertexLocksPreserved,
+  extractPersistedVertexMeta,
+  type PersistedVertexLockMeta,
+} from './src/engine/boundaryEditor.ts';
+import {
+  normalizeGeometryToParts,
+  validateAndAnalyzeRevision,
+} from './src/engine/surveyEngine.ts';
 import { isPostgresConfigured } from './src/db/index.ts';
 import {
   appendAuditLogDb,
+  deleteDeveloperAppDb,
   deleteWebhookSubscriptionDb,
   ensureWorkspaceExists,
   findApiTokenByHashDb,
+  getClientByIdDb,
+  getDeliverableArtifactDb,
+  getEvidenceBlobDb,
+  getProjectByIdDb,
+  getSurveyByIdDb,
+  getWorkspaceByIdDb,
   listApiTokensDb,
   listAuditLogsDb,
+  listDeveloperAppsDb,
+  listPriceVersionsDb,
   listSurveysDb,
   listWebhookDeliveriesDb,
   listWebhookSubscriptionsDb,
   listWorkspacesDb,
   loadWorkspaceBundleDb,
+  recordSubscriptionEventIdempotentDb,
   revokeApiTokenDb,
   saveApiTokenDb,
+  saveDeliverableArtifactDb,
+  saveEvidenceBlobDb,
   saveWebhookDeliveryDb,
   syncWorkspaceToDb,
+  upsertDeliverableDb,
+  upsertDeveloperAppDb,
   upsertParcelDb,
+  upsertPriceVersionDb,
   upsertSurveyDb,
   upsertUserAccount,
   upsertWebhookSubscriptionDb,
   type WorkspaceSyncPushPayload,
 } from './src/db/repository.ts';
+import {
+  AUTHORITATIVE_PACKAGES,
+  DEFAULT_PRICE_VERSIONS,
+  createDraftPriceVersion,
+  transitionPriceVersion,
+  type PriceVersionRecord,
+  type PriceVersionStatus,
+} from './src/engine/commercialCatalogue.ts';
 import {
   optionalFirebaseAuth,
   requireFirebaseAuth,
@@ -522,8 +553,9 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
       return problem(res, 401, 'INVALID_TOKEN', 'Provided Bearer token is invalid or revoked.');
     };
 
-  // Run optional Firebase JWT parser on /api/v1 before scoped checks
+  // Run optional Firebase JWT parser on /api/v1 and /api/v2 before scoped checks
   app.use('/api/v1', optionalFirebaseAuth);
+  app.use('/api/v2', optionalFirebaseAuth);
 
   // ==========================================================================
   // Health, OpenAPI & Session Bootstrap
@@ -720,60 +752,164 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
   });
 
   // ==========================================================================
-  // Workspace-Scoped Surveys API (Personal & Professional, Strict Revision Guard)
+  // Workspace-Scoped Surveys API (R05 Durable Persistence & R06 Validation)
   // ==========================================================================
-  const surveyStore = new Map<
-    string,
-    {
-      id: string;
-      workspaceId: string;
-      experience: string;
-      projectId: string | null;
-      clientId: string | null;
-      parcelId: string | null;
-      title: string;
-      type: string;
-      status: string;
-      assigneeName: string;
-      currentRevisionId: string;
-      revisions: Array<{ revisionId: string; [key: string]: unknown }>;
-      updatedAt: string;
+  interface StoredSurveyRecord {
+    id: string;
+    workspaceId: string;
+    experience: 'personal' | 'professional';
+    projectId: string | null;
+    clientId: string | null;
+    parcelId: string | null;
+    parcelRevisionId?: string | null;
+    title: string;
+    type: string;
+    status: string;
+    assigneeMemberId: string | null;
+    assignmentId: string | null;
+    assigneeName: string;
+    assigneeEmail: string;
+    crs: string;
+    method: string;
+    currentRevisionId: string;
+    revisions: Array<{
+      revisionId: string;
+      versionNumber?: number;
+      frozen?: boolean;
+      status?: string;
+      [key: string]: unknown;
+    }>;
+    notes: string;
+    updatedAt: string;
+  }
+
+  const ALLOWED_SURVEY_METHODS = new Set([
+    'gps',
+    'external',
+    'map',
+    'manual',
+    'traverse',
+    'walk',
+    'import',
+  ]);
+  const ALLOWED_SURVEY_STATUSES = new Set([
+    'draft',
+    'in_progress',
+    'submitted',
+    'in_review',
+    'changes_requested',
+    'approved',
+    'archived',
+  ]);
+  const ALLOWED_SURVEY_TYPES = new Set([
+    'boundary',
+    'subdivision',
+    'topographic',
+    'beacon_relocation',
+    're_survey',
+    'personal_mapping',
+  ]);
+
+  const surveyStore = new Map<string, StoredSurveyRecord>();
+
+  function mapDbRowToStoredSurvey(r: {
+    id: string;
+    workspaceId: string;
+    experience: string;
+    projectId: string | null;
+    clientId: string | null;
+    parcelId: string | null;
+    parcelRevisionId?: string | null;
+    title: string;
+    type: string;
+    status: string;
+    assigneeMemberId?: string | null;
+    assignmentId?: string | null;
+    assigneeName: string;
+    assigneeEmail?: string | null;
+    crs: string;
+    method: string;
+    currentRevisionId: string;
+    revisionsJson: unknown;
+    notes?: string | null;
+    updatedAt: string;
+  }): StoredSurveyRecord {
+    return {
+      id: r.id,
+      workspaceId: r.workspaceId,
+      experience: r.experience === 'personal' ? 'personal' : 'professional',
+      projectId: r.projectId ?? null,
+      clientId: r.clientId ?? null,
+      parcelId: r.parcelId ?? null,
+      parcelRevisionId: r.parcelRevisionId ?? null,
+      title: r.title,
+      type: r.type,
+      status: r.status,
+      assigneeMemberId: r.assigneeMemberId ?? null,
+      assignmentId: r.assignmentId ?? null,
+      assigneeName: r.assigneeName,
+      assigneeEmail: r.assigneeEmail ?? '',
+      crs: r.crs || 'EPSG:4326',
+      method: r.method || 'gps',
+      currentRevisionId: r.currentRevisionId,
+      revisions: Array.isArray(r.revisionsJson)
+        ? (r.revisionsJson as StoredSurveyRecord['revisions'])
+        : [],
+      notes: r.notes ?? '',
+      updatedAt: r.updatedAt,
+    };
+  }
+
+  async function resolveAuthoritativeWorkspaceExperience(
+    wsId: string
+  ): Promise<'personal' | 'professional'> {
+    if (isPostgresConfigured()) {
+      const dbWs = await getWorkspaceByIdDb(wsId).catch(() => null);
+      if (dbWs) {
+        return dbWs.experience === 'personal' ? 'personal' : 'professional';
+      }
     }
-  >();
+    const known = DEFAULT_WORKSPACES.find((w) => w.id === wsId);
+    if (known) {
+      return known.experience === 'personal' ? 'personal' : 'professional';
+    }
+    return wsId === 'ws-personal' ? 'personal' : 'professional';
+  }
+
+  async function findSurveyScoped(
+    wsId: string,
+    surveyId: string
+  ): Promise<StoredSurveyRecord | null> {
+    if (isPostgresConfigured()) {
+      const dbRow = await getSurveyByIdDb(wsId, surveyId);
+      if (dbRow) return mapDbRowToStoredSurvey(dbRow);
+      const cached = surveyStore.get(surveyId);
+      if (cached && cached.workspaceId === wsId) return cached;
+      return null;
+    }
+    const cached = surveyStore.get(surveyId);
+    return cached && cached.workspaceId === wsId ? cached : null;
+  }
 
   app.get('/api/v1/surveys', requireScope('parcels:read'), async (req: AuthedApiRequest, res) => {
     const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
-    const localItems = Array.from(surveyStore.values()).filter((s) => s.workspaceId === wsId);
     if (isPostgresConfigured()) {
       try {
         const dbRows = await listSurveysDb(wsId);
-        const seen = new Set(localItems.map((s) => s.id));
-        for (const r of dbRows) {
-          if (!seen.has(r.id)) {
-            localItems.push({
-              id: r.id,
-              workspaceId: r.workspaceId,
-              experience: r.experience,
-              projectId: r.projectId,
-              clientId: r.clientId,
-              parcelId: r.parcelId,
-              title: r.title,
-              type: r.type,
-              status: r.status,
-              assigneeName: r.assigneeName,
-              currentRevisionId: r.currentRevisionId,
-              revisions: Array.isArray(r.revisionsJson)
-                ? (r.revisionsJson as Array<{ revisionId: string }>)
-                : [],
-              updatedAt: r.updatedAt,
-            });
-          }
-        }
-      } catch {
-        // Fallback to in-memory cache
+        const mapped = dbRows.map(mapDbRowToStoredSurvey);
+        return res.json({ workspaceId: wsId, items: mapped, storageBackend: 'postgresql' });
+      } catch (err) {
+        console.error('PostgreSQL error listing surveys:', err);
+        return problem(
+          res,
+          503,
+          'SURVEY_READ_FAILED',
+          'Unable to query surveys from PostgreSQL storage.'
+        );
       }
     }
-    return res.json({ workspaceId: wsId, items: localItems });
+    const localItems = Array.from(surveyStore.values()).filter((s) => s.workspaceId === wsId);
+    return res.json({ workspaceId: wsId, items: localItems, storageBackend: 'in-memory' });
   });
 
   app.get(
@@ -782,12 +918,38 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
     async (req: AuthedApiRequest, res) => {
       const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
       const surveyId = paramStr(req.params.surveyId);
-      const requestedRevision =
+      const revShort =
+        typeof req.query.rev === 'string' && req.query.rev.trim()
+          ? req.query.rev.trim()
+          : undefined;
+      const revLong =
         typeof req.query.revision === 'string' && req.query.revision.trim()
           ? req.query.revision.trim()
           : undefined;
 
-      const found = surveyStore.get(surveyId);
+      // R04: Reject conflicting ?rev= and ?revision= parameters explicitly
+      if (revShort && revLong && revShort !== revLong) {
+        return problem(
+          res,
+          400,
+          'CONFLICTING_REVISION_PARAMS',
+          `Conflicting revision parameters: rev="${revShort}" and revision="${revLong}".`
+        );
+      }
+      const requestedRevision = revLong ?? revShort;
+
+      let found: StoredSurveyRecord | null = null;
+      try {
+        found = await findSurveyScoped(wsId, surveyId);
+      } catch (err) {
+        console.error('PostgreSQL error reading survey:', err);
+        return problem(
+          res,
+          503,
+          'SURVEY_READ_FAILED',
+          'Unable to read survey from PostgreSQL storage.'
+        );
+      }
       if (!found || found.workspaceId !== wsId) {
         return problem(
           res,
@@ -800,7 +962,7 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
         requestedRevision &&
         !found.revisions.some((r) => r.revisionId === requestedRevision)
       ) {
-        // Strict N15 rule: never silently fall back to latest revision!
+        // Strict N15 / R04 rule: never silently fall back to latest revision!
         return problem(
           res,
           404,
@@ -808,7 +970,10 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
           `Revision "${requestedRevision}" does not exist on this survey.`
         );
       }
-      return res.json({ survey: found, selectedRevisionId: requestedRevision ?? found.currentRevisionId });
+      return res.json({
+        survey: found,
+        selectedRevisionId: requestedRevision ?? found.currentRevisionId,
+      });
     }
   );
 
@@ -820,68 +985,260 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
       projectId?: string | null;
       clientId?: string | null;
       parcelId?: string | null;
+      parcelRevisionId?: string | null;
       title?: string;
       type?: string;
       status?: string;
+      assigneeMemberId?: string | null;
+      assignmentId?: string | null;
       assigneeName?: string;
+      assigneeEmail?: string;
+      crs?: string;
+      method?: string;
+      notes?: string;
       currentRevisionId?: string;
-      revisions?: Array<{ revisionId: string; [key: string]: unknown }>;
+      revisions?: Array<{
+        revisionId: string;
+        versionNumber?: number;
+        frozen?: boolean;
+        status?: string;
+        [key: string]: unknown;
+      }>;
     };
-    const knownWs = DEFAULT_WORKSPACES.find((w) => w.id === wsId);
-    const exp =
-      body.experience === 'personal' || body.experience === 'professional'
-        ? body.experience
-        : knownWs?.experience === 'personal'
-          ? 'personal'
-          : 'professional';
-    if (exp === 'professional' && !body.projectId) {
+
+    // R06: Resolve authoritative workspace experience server-side (never trust client spoofing)
+    const authoritativeExp = await resolveAuthoritativeWorkspaceExperience(wsId);
+    if (
+      body.experience &&
+      body.experience !== authoritativeExp &&
+      (body.experience === 'personal' || body.experience === 'professional')
+    ) {
       return problem(
         res,
         422,
-        'PROJECT_REQUIRED',
-        'Professional surveys require a validated projectId before saving.'
+        'WORKSPACE_EXPERIENCE_MISMATCH',
+        `Workspace "${wsId}" is "${authoritativeExp}" and cannot accept "${body.experience}" survey payloads.`
       );
     }
-    const id = typeof body.id === 'string' && body.id.trim() ? body.id.trim() : `surv-${crypto.randomUUID().slice(0, 8)}`;
+
+    // R06: Validate method, status, type, and CRS
+    const method = typeof body.method === 'string' && body.method.trim() ? body.method.trim() : 'gps';
+    if (!ALLOWED_SURVEY_METHODS.has(method)) {
+      return problem(
+        res,
+        422,
+        'INVALID_SURVEY_METHOD',
+        `Unsupported survey capture method "${method}".`
+      );
+    }
+    const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : 'draft';
+    if (!ALLOWED_SURVEY_STATUSES.has(status)) {
+      return problem(
+        res,
+        422,
+        'INVALID_SURVEY_STATUS',
+        `Unsupported survey status "${status}".`
+      );
+    }
+    const surveyType =
+      typeof body.type === 'string' && body.type.trim() ? body.type.trim() : 'boundary';
+    if (!ALLOWED_SURVEY_TYPES.has(surveyType)) {
+      return problem(
+        res,
+        422,
+        'INVALID_SURVEY_TYPE',
+        `Unsupported survey type "${surveyType}".`
+      );
+    }
+    const crs =
+      typeof body.crs === 'string' && /^EPSG:\d{4,6}$/i.test(body.crs.trim())
+        ? body.crs.trim().toUpperCase()
+        : body.crs
+          ? ''
+          : 'EPSG:4326';
+    if (!crs) {
+      return problem(
+        res,
+        422,
+        'INVALID_CRS',
+        'CRS must be a valid EPSG code (for example EPSG:4326 or EPSG:32636).'
+      );
+    }
+
+    // R06: Professional surveys MUST reference a validated active, non-archived project
+    let validatedClientId: string | null = null;
+    if (authoritativeExp === 'professional') {
+      const pid = typeof body.projectId === 'string' ? body.projectId.trim() : '';
+      if (!pid) {
+        return problem(
+          res,
+          422,
+          'PROJECT_REQUIRED',
+          'Professional surveys require a validated active projectId before saving.'
+        );
+      }
+      if (isPostgresConfigured()) {
+        const dbProj = await getProjectByIdDb(wsId, pid).catch(() => null);
+        if (dbProj) {
+          if (dbProj.archivedAt) {
+            return problem(
+              res,
+              422,
+              'PROJECT_ARCHIVED',
+              `Project "${pid}" is archived and cannot accept new surveys.`
+            );
+          }
+          if (body.clientId && dbProj.clientId && body.clientId !== dbProj.clientId) {
+            return problem(
+              res,
+              422,
+              'CLIENT_PROJECT_MISMATCH',
+              'Provided clientId does not match the project commissioning client.'
+            );
+          }
+          validatedClientId = dbProj.clientId || null;
+          if (validatedClientId) {
+            const dbClient = await getClientByIdDb(wsId, validatedClientId).catch(() => null);
+            if (!dbClient && body.clientId) {
+              validatedClientId = body.clientId;
+            }
+          }
+        } else {
+          // Reject unknown projects when project rows already exist for this workspace in PG
+          const bundle = await loadWorkspaceBundleDb(wsId).catch(() => null);
+          if (bundle && bundle.projects.length > 0) {
+            return problem(
+              res,
+              422,
+              'PROJECT_NOT_FOUND',
+              `Project "${pid}" does not exist in workspace "${wsId}".`
+            );
+          }
+          validatedClientId = body.clientId ?? null;
+        }
+      } else {
+        validatedClientId = body.clientId ?? null;
+      }
+    }
+
+    const id =
+      typeof body.id === 'string' && body.id.trim()
+        ? body.id.trim()
+        : `surv-${crypto.randomUUID().slice(0, 8)}`;
+
+    // R06: Frozen revision immutability check against existing record
+    const existing = await findSurveyScoped(wsId, id).catch(() => null);
+    if (existing) {
+      const incomingRevs = Array.isArray(body.revisions) ? body.revisions : [];
+      for (const prevRev of existing.revisions) {
+        if (!prevRev.frozen) continue;
+        const matchRev = incomingRevs.find((r) => r.revisionId === prevRev.revisionId);
+        if (!matchRev) {
+          return problem(
+            res,
+            409,
+            'FROZEN_REVISION_IMMUTABLE',
+            `Frozen revision "${prevRev.revisionId}" cannot be deleted or replaced.`
+          );
+        }
+        if (matchRev.frozen === false || (prevRev.status && matchRev.status && matchRev.status !== prevRev.status)) {
+          return problem(
+            res,
+            409,
+            'FROZEN_REVISION_IMMUTABLE',
+            `Frozen revision "${prevRev.revisionId}" cannot be modified; create a new revision instead.`
+          );
+        }
+      }
+    }
+
     const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
     const currentRevisionId = body.currentRevisionId || `${id}-r1`;
     const revisions =
       Array.isArray(body.revisions) && body.revisions.length > 0
         ? body.revisions
-        : [{ revisionId: currentRevisionId, versionNumber: 1, frozen: false, status: 'draft' }];
+        : [{ revisionId: currentRevisionId, versionNumber: 1, frozen: false, status }];
 
-    const saved = {
+    const saved: StoredSurveyRecord = {
       id,
       workspaceId: wsId,
-      experience: exp,
-      projectId: exp === 'personal' ? null : (body.projectId ?? null),
-      clientId: exp === 'personal' ? null : (body.clientId ?? null),
+      experience: authoritativeExp,
+      projectId: authoritativeExp === 'personal' ? null : (body.projectId ?? null),
+      clientId: authoritativeExp === 'personal' ? null : validatedClientId,
       parcelId: body.parcelId ?? null,
-      title: typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'Untitled Survey',
-      type: typeof body.type === 'string' ? body.type : 'boundary',
-      status: typeof body.status === 'string' ? body.status : 'draft',
-      assigneeName: typeof body.assigneeName === 'string' ? body.assigneeName : (req.authActor ?? 'Surveyor'),
+      parcelRevisionId: body.parcelRevisionId ?? null,
+      title:
+        typeof body.title === 'string' && body.title.trim()
+          ? body.title.trim()
+          : 'Untitled Survey',
+      type: surveyType,
+      status,
+      assigneeMemberId:
+        typeof body.assigneeMemberId === 'string' && body.assigneeMemberId.trim()
+          ? body.assigneeMemberId.trim()
+          : null,
+      assignmentId:
+        typeof body.assignmentId === 'string' && body.assignmentId.trim()
+          ? body.assignmentId.trim()
+          : null,
+      assigneeName:
+        typeof body.assigneeName === 'string' && body.assigneeName.trim()
+          ? body.assigneeName.trim()
+          : (req.authActor ?? 'Surveyor'),
+      assigneeEmail: typeof body.assigneeEmail === 'string' ? body.assigneeEmail.trim() : '',
+      crs,
+      method,
       currentRevisionId,
       revisions,
+      notes: typeof body.notes === 'string' ? body.notes : '',
       updatedAt: now,
     };
-    surveyStore.set(id, saved);
 
+    // R05: When PostgreSQL is configured, persist durably BEFORE returning 201 or mutating cache
     if (isPostgresConfigured()) {
       try {
-        await ensureWorkspaceExists({ id: wsId, slug: wsId, name: wsId, experience: exp });
+        await ensureWorkspaceExists({
+          id: wsId,
+          slug: wsId,
+          name: DEFAULT_WORKSPACES.find((w) => w.id === wsId)?.name ?? wsId,
+          experience: authoritativeExp,
+        });
         await upsertSurveyDb({
-          ...saved,
-          crs: 'EPSG:4326',
-          method: 'gps',
+          id: saved.id,
+          workspaceId: saved.workspaceId,
+          experience: saved.experience,
+          projectId: saved.projectId,
+          clientId: saved.clientId,
+          parcelId: saved.parcelId,
+          parcelRevisionId: saved.parcelRevisionId,
+          title: saved.title,
+          type: saved.type,
+          status: saved.status,
+          assigneeMemberId: saved.assigneeMemberId,
+          assignmentId: saved.assignmentId,
+          assigneeName: saved.assigneeName,
+          assigneeEmail: saved.assigneeEmail,
+          crs: saved.crs,
+          method: saved.method,
+          currentRevisionId: saved.currentRevisionId,
           revisionsJson: saved.revisions,
           syncState: 'synced',
-          createdAt: now,
+          notes: saved.notes,
+          createdAt: existing ? existing.updatedAt : now,
+          updatedAt: now,
         });
       } catch (err) {
-        console.error('Non-fatal PG error saving survey:', err);
+        console.error('Durable PostgreSQL persistence error saving survey:', err);
+        return problem(
+          res,
+          503,
+          'SURVEY_PERSISTENCE_FAILED',
+          'Survey could not be durably persisted to PostgreSQL; retry when storage is reachable.'
+        );
       }
     }
+
+    surveyStore.set(id, saved);
 
     recordAudit({
       workspaceId: wsId,
@@ -890,10 +1247,1091 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
       resourceType: 'survey',
       resourceId: id,
       outcome: 'allowed',
-      detail: `Saved ${exp} survey "${saved.title}" (${currentRevisionId}).`,
+      detail: `Saved ${authoritativeExp} survey "${saved.title}" (${currentRevisionId}, ${saved.method}, ${saved.crs}).`,
     });
-    return res.status(201).json({ survey: saved });
+    return res.status(201).json({
+      survey: saved,
+      persistedInPostgres: isPostgresConfigured(),
+    });
   });
+
+  // ==========================================================================
+  // R09 Real Field Evidence Attachment Storage (Validated Bytes + SHA-256)
+  // ==========================================================================
+  interface StoredEvidenceBlob {
+    id: string;
+    workspaceId: string;
+    documentId: string;
+    surveyId: string | null;
+    surveyRevisionId: string | null;
+    fileName: string;
+    mimeType: string;
+    byteLength: number;
+    sha256: string;
+    contentBase64: string;
+    uploadedBy: string;
+    uploadedAt: string;
+  }
+  const evidenceBlobStore = new Map<string, StoredEvidenceBlob>();
+  const ALLOWED_EVIDENCE_MIMES = new Set([
+    'application/pdf',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'text/plain',
+    'text/csv',
+    'application/json',
+    'application/geo+json',
+  ]);
+  const MAX_EVIDENCE_BYTES = 5 * 1024 * 1024;
+
+  const handleUploadEvidence = async (req: AuthedApiRequest, res: Response) => {
+    const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+    const body = (req.body ?? {}) as {
+      id?: string;
+      documentId?: string;
+      surveyId?: string | null;
+      surveyRevisionId?: string | null;
+      fileName?: string;
+      mimeType?: string;
+      contentBase64?: string;
+      sha256?: string;
+    };
+    const fileName = typeof body.fileName === 'string' ? body.fileName.trim().slice(0, 180) : '';
+    const mimeType = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
+    const contentBase64 = typeof body.contentBase64 === 'string' ? body.contentBase64.trim() : '';
+
+    if (!fileName || !contentBase64) {
+      return problem(res, 400, 'INVALID_EVIDENCE', 'fileName and contentBase64 are required.');
+    }
+    if (!ALLOWED_EVIDENCE_MIMES.has(mimeType)) {
+      return problem(
+        res,
+        422,
+        'UNSUPPORTED_MIME_TYPE',
+        `MIME type "${mimeType}" is not allowed for field evidence attachments.`
+      );
+    }
+    const rawBuf = Buffer.from(contentBase64, 'base64');
+    if (rawBuf.byteLength === 0 || rawBuf.byteLength > MAX_EVIDENCE_BYTES) {
+      return problem(
+        res,
+        413,
+        'INVALID_FILE_SIZE',
+        `Evidence file must be between 1 byte and ${MAX_EVIDENCE_BYTES} bytes.`
+      );
+    }
+    const computedSha = crypto.createHash('sha256').update(rawBuf).digest('hex');
+    if (body.sha256 && body.sha256.trim().toLowerCase() !== computedSha) {
+      return problem(
+        res,
+        422,
+        'CHECKSUM_MISMATCH',
+        'Provided SHA-256 checksum does not match uploaded file bytes.'
+      );
+    }
+
+    const blobId =
+      typeof body.id === 'string' && body.id.trim()
+        ? body.id.trim()
+        : `evblob-${crypto.randomUUID().slice(0, 10)}`;
+    const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const record: StoredEvidenceBlob = {
+      id: blobId,
+      workspaceId: wsId,
+      documentId: body.documentId?.trim() || `doc-${blobId}`,
+      surveyId: body.surveyId ?? null,
+      surveyRevisionId: body.surveyRevisionId ?? null,
+      fileName: fileName.replace(/[^a-zA-Z0-9._ -]/g, '_'),
+      mimeType,
+      byteLength: rawBuf.byteLength,
+      sha256: computedSha,
+      contentBase64: rawBuf.toString('base64'),
+      uploadedBy: req.authActor ?? 'workspace-session',
+      uploadedAt: now,
+    };
+
+    if (isPostgresConfigured()) {
+      try {
+        await ensureWorkspaceExists({ id: wsId, slug: wsId, name: wsId });
+        await saveEvidenceBlobDb(record);
+      } catch (err) {
+        console.error('PostgreSQL error saving evidence blob:', err);
+        return problem(
+          res,
+          503,
+          'EVIDENCE_PERSISTENCE_FAILED',
+          'Evidence attachment could not be persisted to PostgreSQL.'
+        );
+      }
+    }
+    evidenceBlobStore.set(blobId, record);
+    recordAudit({
+      workspaceId: wsId,
+      actor: record.uploadedBy,
+      action: 'evidence.upload',
+      resourceType: 'evidence',
+      resourceId: blobId,
+      outcome: 'allowed',
+      detail: `Stored field evidence "${record.fileName}" (${record.byteLength} bytes, SHA-256 ${computedSha.slice(0, 12)}).`,
+    });
+    return res.status(201).json({
+      blobId: record.id,
+      documentId: record.documentId,
+      fileName: record.fileName,
+      mimeType: record.mimeType,
+      byteLength: record.byteLength,
+      sha256: record.sha256,
+      uploadedAt: record.uploadedAt,
+      downloadUrl: `/api/v1/evidence/${encodeURIComponent(record.id)}`,
+    });
+  };
+
+  const handleDownloadEvidence = async (req: AuthedApiRequest, res: Response) => {
+    const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+    const blobId = paramStr(req.params.blobId);
+    let found: StoredEvidenceBlob | null = evidenceBlobStore.get(blobId) ?? null;
+    if (found && found.workspaceId !== wsId) found = null;
+    if (!found && isPostgresConfigured()) {
+      const dbRow = await getEvidenceBlobDb(wsId, blobId).catch(() => null);
+      if (dbRow) found = dbRow;
+    }
+    if (!found) {
+      return problem(res, 404, 'EVIDENCE_NOT_FOUND', 'Evidence file is unavailable in this workspace.');
+    }
+    const bytes = Buffer.from(found.contentBase64, 'base64');
+    res.setHeader('Content-Type', found.mimeType);
+    res.setHeader('Content-Length', String(bytes.byteLength));
+    res.setHeader('X-Content-SHA256', found.sha256);
+    res.setHeader('Content-Disposition', `attachment; filename="${found.fileName}"`);
+    return res.send(bytes);
+  };
+
+  app.post('/api/v1/evidence', requireScope('parcels:write'), handleUploadEvidence);
+  app.get('/api/v1/evidence/:blobId', requireScope('parcels:read'), handleDownloadEvidence);
+
+  // ==========================================================================
+  // R10 Real Downloadable Deliverable Artifact Storage & Download
+  // ==========================================================================
+  interface StoredDeliverableArtifact {
+    deliverableId: string;
+    workspaceId: string;
+    surveyId: string;
+    surveyRevisionId: string;
+    projectId: string | null;
+    clientId: string | null;
+    parcelId: string | null;
+    title: string;
+    format: string;
+    fileVersion: number;
+    status: string;
+    watermarked: boolean;
+    fileName: string;
+    mimeType: string;
+    byteLength: number;
+    sha256: string;
+    generatorVersion: string;
+    contentBase64: string;
+    generatedBy: string;
+    createdAt: string;
+  }
+  const deliverableArtifactStore = new Map<string, StoredDeliverableArtifact>();
+
+  app.post('/api/v1/deliverables', requireScope('parcels:write'), async (req: AuthedApiRequest, res) => {
+    const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+    const body = (req.body ?? {}) as Partial<StoredDeliverableArtifact>;
+    if (!body.deliverableId || !body.surveyId || !body.surveyRevisionId || !body.contentBase64 || !body.fileName) {
+      return problem(
+        res,
+        400,
+        'INVALID_DELIVERABLE',
+        'deliverableId, surveyId, surveyRevisionId, fileName, and contentBase64 are required.'
+      );
+    }
+    const rawBuf = Buffer.from(body.contentBase64, 'base64');
+    if (rawBuf.byteLength === 0 || rawBuf.byteLength > 10 * 1024 * 1024) {
+      return problem(res, 413, 'INVALID_DELIVERABLE_SIZE', 'Deliverable artifact size must be 1 B to 10 MB.');
+    }
+    const sha256 = crypto.createHash('sha256').update(rawBuf).digest('hex');
+    const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const artifact: StoredDeliverableArtifact = {
+      deliverableId: body.deliverableId,
+      workspaceId: wsId,
+      surveyId: body.surveyId,
+      surveyRevisionId: body.surveyRevisionId,
+      projectId: body.projectId ?? null,
+      clientId: body.clientId ?? null,
+      parcelId: body.parcelId ?? null,
+      title: body.title || body.fileName,
+      format: body.format || 'geojson',
+      fileVersion: Number(body.fileVersion) || 1,
+      status: body.status || 'generated',
+      watermarked: Boolean(body.watermarked),
+      fileName: body.fileName.replace(/[^a-zA-Z0-9._ -]/g, '_'),
+      mimeType: body.mimeType || 'application/octet-stream',
+      byteLength: rawBuf.byteLength,
+      sha256,
+      generatorVersion: body.generatorVersion || 'markstone-deliverables-v2.0',
+      contentBase64: rawBuf.toString('base64'),
+      generatedBy: req.authActor ?? 'workspace-session',
+      createdAt: now,
+    };
+
+    if (isPostgresConfigured()) {
+      try {
+        await ensureWorkspaceExists({ id: wsId, slug: wsId, name: wsId });
+        await upsertDeliverableDb({
+          id: artifact.deliverableId,
+          workspaceId: wsId,
+          surveyId: artifact.surveyId,
+          surveyRevisionId: artifact.surveyRevisionId,
+          projectId: artifact.projectId,
+          clientId: artifact.clientId,
+          parcelId: artifact.parcelId,
+          title: artifact.title,
+          format: artifact.format,
+          fileVersion: artifact.fileVersion,
+          status: artifact.status,
+          watermarked: artifact.watermarked,
+          generatedBy: artifact.generatedBy,
+          generatedAt: now,
+          checksumSha256: sha256,
+          byteLength: artifact.byteLength,
+          generatorVersion: artifact.generatorVersion,
+          blobRef: `/api/v1/deliverables/${encodeURIComponent(artifact.deliverableId)}/download`,
+          fileName: artifact.fileName,
+          mimeType: artifact.mimeType,
+        });
+        await saveDeliverableArtifactDb({
+          deliverableId: artifact.deliverableId,
+          workspaceId: wsId,
+          fileName: artifact.fileName,
+          mimeType: artifact.mimeType,
+          byteLength: artifact.byteLength,
+          sha256,
+          contentBase64: artifact.contentBase64,
+          createdAt: now,
+        });
+      } catch (err) {
+        console.error('PostgreSQL error saving deliverable artifact:', err);
+        return problem(
+          res,
+          503,
+          'DELIVERABLE_PERSISTENCE_FAILED',
+          'Deliverable artifact could not be persisted to PostgreSQL.'
+        );
+      }
+    }
+    deliverableArtifactStore.set(artifact.deliverableId, artifact);
+    recordAudit({
+      workspaceId: wsId,
+      actor: artifact.generatedBy,
+      action: 'deliverable.generated',
+      resourceType: 'deliverable',
+      resourceId: artifact.deliverableId,
+      outcome: 'allowed',
+      detail: `Generated downloadable ${artifact.format} artifact "${artifact.fileName}" (${artifact.byteLength} bytes, watermarked=${artifact.watermarked}).`,
+    });
+    return res.status(201).json({
+      deliverableId: artifact.deliverableId,
+      fileName: artifact.fileName,
+      mimeType: artifact.mimeType,
+      byteLength: artifact.byteLength,
+      sha256: artifact.sha256,
+      watermarked: artifact.watermarked,
+      downloadUrl: `/api/v1/deliverables/${encodeURIComponent(artifact.deliverableId)}/download`,
+    });
+  });
+
+  app.get(
+    '/api/v1/deliverables/:deliverableId/download',
+    requireScope('parcels:read'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const deliverableId = paramStr(req.params.deliverableId);
+      let found = deliverableArtifactStore.get(deliverableId) ?? null;
+      if (found && found.workspaceId !== wsId) found = null;
+      if (!found && isPostgresConfigured()) {
+        const dbRow = await getDeliverableArtifactDb(wsId, deliverableId).catch(() => null);
+        if (dbRow) {
+          found = {
+            deliverableId: dbRow.deliverableId,
+            workspaceId: dbRow.workspaceId,
+            surveyId: '',
+            surveyRevisionId: '',
+            projectId: null,
+            clientId: null,
+            parcelId: null,
+            title: dbRow.fileName,
+            format: 'artifact',
+            fileVersion: 1,
+            status: 'generated',
+            watermarked: false,
+            fileName: dbRow.fileName,
+            mimeType: dbRow.mimeType,
+            byteLength: dbRow.byteLength,
+            sha256: dbRow.sha256,
+            generatorVersion: 'markstone-deliverables-v2.0',
+            contentBase64: dbRow.contentBase64,
+            generatedBy: 'system',
+            createdAt: dbRow.createdAt,
+          };
+        }
+      }
+      if (!found) {
+        return problem(
+          res,
+          404,
+          'DELIVERABLE_ARTIFACT_NOT_FOUND',
+          'Deliverable file artifact is unavailable for download.'
+        );
+      }
+      const bytes = Buffer.from(found.contentBase64, 'base64');
+      res.setHeader('Content-Type', found.mimeType);
+      res.setHeader('Content-Length', String(bytes.byteLength));
+      res.setHeader('X-Content-SHA256', found.sha256);
+      res.setHeader('Content-Disposition', `attachment; filename="${found.fileName}"`);
+      return res.send(bytes);
+    }
+  );
+
+  // ==========================================================================
+  // Section 5: Developer Workspace Applications & Usage Quotas
+  // ==========================================================================
+  interface StoredDeveloperApp {
+    id: string;
+    workspaceId: string;
+    name: string;
+    description: string;
+    environment: 'sandbox' | 'production';
+    scopes: string[];
+    status: 'active' | 'disabled';
+    createdBy: string;
+    createdAt: string;
+    updatedAt: string;
+  }
+  const developerAppStore = new Map<string, StoredDeveloperApp>([
+    [
+      'app-qgis-bridge',
+      {
+        id: 'app-qgis-bridge',
+        workspaceId: 'ws-meridian',
+        name: 'QGIS Cadastre Sync Connector',
+        description: 'Automated boundary package and shapefile synchronization client.',
+        environment: 'sandbox',
+        scopes: ['parcels:read', 'shapefiles:manage', 'webhooks:dispatch'],
+        status: 'active',
+        createdBy: 'Grace Nambi',
+        createdAt: '2026-12-01T08:00:00Z',
+        updatedAt: '2026-12-20T09:30:00Z',
+      },
+    ],
+  ]);
+
+  app.get('/api/v1/developer/apps', requireScope('parcels:read'), async (req: AuthedApiRequest, res) => {
+    const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+    const items = Array.from(developerAppStore.values()).filter((a) => a.workspaceId === wsId);
+    if (isPostgresConfigured()) {
+      try {
+        const dbRows = await listDeveloperAppsDb(wsId);
+        const seen = new Set(items.map((x) => x.id));
+        for (const r of dbRows) {
+          if (!seen.has(r.id)) {
+            items.push({
+              id: r.id,
+              workspaceId: r.workspaceId,
+              name: r.name,
+              description: r.description,
+              environment: r.environment === 'production' ? 'production' : 'sandbox',
+              scopes: Array.isArray(r.scopesJson) ? (r.scopesJson as string[]) : [],
+              status: r.status === 'disabled' ? 'disabled' : 'active',
+              createdBy: r.createdBy,
+              createdAt: r.createdAt,
+              updatedAt: r.updatedAt,
+            });
+          }
+        }
+      } catch {
+        // Return in-memory list
+      }
+    }
+    return res.json({ workspaceId: wsId, apps: items });
+  });
+
+  app.post('/api/v1/developer/apps', requireScope('tokens:manage'), async (req: AuthedApiRequest, res) => {
+    const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+    const body = (req.body ?? {}) as {
+      name?: string;
+      description?: string;
+      environment?: string;
+      scopes?: string[];
+    };
+    const cleanName = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
+    if (!cleanName) {
+      return problem(res, 400, 'MISSING_APP_NAME', 'Developer application name is required.');
+    }
+    const allowedScopes = new Set<string>(ALL_API_SCOPES);
+    const scopes = Array.isArray(body.scopes)
+      ? body.scopes.filter((s) => typeof s === 'string' && allowedScopes.has(s))
+      : ['parcels:read'];
+    const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const appRec: StoredDeveloperApp = {
+      id: `app-${crypto.randomUUID().slice(0, 8)}`,
+      workspaceId: wsId,
+      name: cleanName,
+      description: typeof body.description === 'string' ? body.description.trim().slice(0, 240) : '',
+      environment: body.environment === 'production' ? 'production' : 'sandbox',
+      scopes: scopes.length > 0 ? scopes : ['parcels:read'],
+      status: 'active',
+      createdBy: req.authActor ?? 'workspace-developer',
+      createdAt: now,
+      updatedAt: now,
+    };
+    developerAppStore.set(appRec.id, appRec);
+    if (isPostgresConfigured()) {
+      await ensureWorkspaceExists({ id: wsId, slug: wsId, name: wsId }).catch(() => null);
+      await upsertDeveloperAppDb({
+        id: appRec.id,
+        workspaceId: wsId,
+        name: appRec.name,
+        description: appRec.description,
+        environment: appRec.environment,
+        scopesJson: appRec.scopes,
+        status: appRec.status,
+        createdBy: appRec.createdBy,
+        createdAt: appRec.createdAt,
+        updatedAt: appRec.updatedAt,
+      }).catch(() => null);
+    }
+    recordAudit({
+      workspaceId: wsId,
+      actor: appRec.createdBy,
+      action: 'developer.app_create',
+      resourceType: 'developer_app',
+      resourceId: appRec.id,
+      outcome: 'allowed',
+      detail: `Created ${appRec.environment} developer application "${appRec.name}".`,
+    });
+    return res.status(201).json({ app: appRec });
+  });
+
+  app.delete(
+    '/api/v1/developer/apps/:appId',
+    requireScope('tokens:manage'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const appId = paramStr(req.params.appId);
+      const removedLocal = developerAppStore.delete(appId);
+      const removedDb = isPostgresConfigured()
+        ? await deleteDeveloperAppDb(wsId, appId).catch(() => false)
+        : false;
+      if (!removedLocal && !removedDb) {
+        return problem(res, 404, 'APP_NOT_FOUND', 'Developer application not found.');
+      }
+      recordAudit({
+        workspaceId: wsId,
+        actor: req.authActor ?? 'workspace-developer',
+        action: 'developer.app_delete',
+        resourceType: 'developer_app',
+        resourceId: appId,
+        outcome: 'allowed',
+        detail: `Deleted developer application ${appId}.`,
+      });
+      return res.status(204).send();
+    }
+  );
+
+  app.get('/api/v1/developer/usage', requireScope('parcels:read'), (req: AuthedApiRequest, res) => {
+    const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+    const appsCount = Array.from(developerAppStore.values()).filter((a) => a.workspaceId === wsId).length;
+    const tokensCount = Array.from(tokenStore.values()).filter((t) => t.workspaceId === wsId).length;
+    const subsCount = Array.from(webhookSubs.values()).filter((s) => s.workspaceId === wsId).length;
+    const deliveries = webhookLog.filter((w) => w.workspaceId === wsId);
+    const failedDeliveries = deliveries.filter((d) => d.status === 'failed').length;
+    const wsAuditCount = auditLog.filter((a) => a.workspaceId === wsId).length;
+    return res.json({
+      workspaceId: wsId,
+      quotaWindow: 'monthly',
+      monthlyRequestLimit: 50000,
+      requestsRecorded: wsAuditCount,
+      activeApps: appsCount,
+      activeTokens: tokensCount,
+      activeWebhooks: subsCount,
+      webhookDeliveriesCount: deliveries.length,
+      webhookFailedCount: failedDeliveries,
+    });
+  });
+
+  // ==========================================================================
+  // Section 6: Authoritative Versioned Commercial Catalogue & Price Settings
+  // ==========================================================================
+  const priceVersionStore = new Map<string, PriceVersionRecord>(
+    DEFAULT_PRICE_VERSIONS.map((v) => [v.id, { ...v }])
+  );
+  const processedBillingEventIds = new Set<string>();
+
+  async function loadAllPriceVersions(): Promise<PriceVersionRecord[]> {
+    const merged = new Map<string, PriceVersionRecord>(priceVersionStore);
+    if (isPostgresConfigured()) {
+      const dbRows = await listPriceVersionsDb().catch(() => []);
+      for (const r of dbRows) {
+        merged.set(r.id, {
+          id: r.id,
+          packageCode: r.packageCode as PriceVersionRecord['packageCode'],
+          versionNumber: r.versionNumber,
+          currency: r.currency as PriceVersionRecord['currency'],
+          minorUnitExponent: r.minorUnitExponent,
+          monthlyMinorUnits: r.monthlyMinorUnits,
+          annualTotalMinorUnits: r.annualTotalMinorUnits,
+          status: r.status as PriceVersionStatus,
+          effectiveFromUtc: r.effectiveFromUtc,
+          effectiveToUtc: r.effectiveToUtc ?? null,
+          taxDisplayMode: r.taxDisplayMode === 'inclusive' ? 'inclusive' : 'exclusive',
+          approvedBy: r.approvedBy ?? null,
+          approvedAtUtc: r.approvedAtUtc ?? null,
+          notes: r.notes ?? '',
+          createdAtUtc: r.createdAt,
+        });
+      }
+    }
+    return Array.from(merged.values());
+  }
+
+  app.get('/api/v1/catalogue', async (_req, res) => {
+    const versions = await loadAllPriceVersions();
+    const published = versions.filter((v) => v.status === 'active' || v.status === 'scheduled');
+    return res.json({
+      catalogueVersion: '2026.12-authoritative',
+      packages: AUTHORITATIVE_PACKAGES,
+      priceVersions: published,
+    });
+  });
+
+  app.get(
+    '/api/v1/operator/price-versions',
+    requireScope('audit:read'),
+    async (_req, res) => {
+      const versions = await loadAllPriceVersions();
+      return res.json({ packages: AUTHORITATIVE_PACKAGES, priceVersions: versions });
+    }
+  );
+
+  app.post(
+    '/api/v1/operator/price-versions',
+    requireScope('tokens:manage'),
+    async (req: AuthedApiRequest, res) => {
+      const body = (req.body ?? {}) as {
+        packageCode?: PriceVersionRecord['packageCode'];
+        currency?: PriceVersionRecord['currency'];
+        monthlyMinorUnits?: number;
+        annualTotalMinorUnits?: number;
+        effectiveFromUtc?: string;
+        effectiveToUtc?: string | null;
+        taxDisplayMode?: 'exclusive' | 'inclusive';
+        notes?: string;
+      };
+      const existing = await loadAllPriceVersions();
+      const created = createDraftPriceVersion({
+        versions: existing,
+        packageCode: body.packageCode ?? 'solo',
+        currency: body.currency ?? 'USD',
+        monthlyMinorUnits: Number(body.monthlyMinorUnits ?? 0),
+        annualTotalMinorUnits: Number(body.annualTotalMinorUnits ?? 0),
+        effectiveFromUtc:
+          body.effectiveFromUtc ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        effectiveToUtc: body.effectiveToUtc ?? null,
+        taxDisplayMode: body.taxDisplayMode ?? 'exclusive',
+        notes: body.notes ?? '',
+      });
+      if (!created.ok) {
+        return problem(res, 422, 'INVALID_PRICE_VERSION', created.error);
+      }
+      const draft = created.version;
+      priceVersionStore.set(draft.id, draft);
+      if (isPostgresConfigured()) {
+        await upsertPriceVersionDb({
+          id: draft.id,
+          packageCode: draft.packageCode,
+          versionNumber: draft.versionNumber,
+          currency: draft.currency,
+          minorUnitExponent: draft.minorUnitExponent,
+          monthlyMinorUnits: draft.monthlyMinorUnits,
+          annualTotalMinorUnits: draft.annualTotalMinorUnits,
+          status: draft.status,
+          effectiveFromUtc: draft.effectiveFromUtc,
+          effectiveToUtc: draft.effectiveToUtc,
+          taxDisplayMode: draft.taxDisplayMode,
+          approvedBy: draft.approvedBy,
+          approvedAtUtc: draft.approvedAtUtc,
+          notes: draft.notes,
+          createdAt: draft.createdAtUtc,
+        }).catch(() => null);
+      }
+      recordAudit({
+        workspaceId: 'ws-meridian',
+        actor: req.authActor ?? 'platform_superadmin',
+        actorRole: 'platform_superadmin',
+        action: 'catalogue.price_version_created',
+        resourceType: 'price_version',
+        resourceId: draft.id,
+        outcome: 'allowed',
+        detail: `Created draft price version ${draft.id} (${draft.packageCode} ${draft.currency}).`,
+      });
+      return res.status(201).json({ priceVersion: draft });
+    }
+  );
+
+  app.post(
+    '/api/v1/operator/price-versions/:versionId/transition',
+    requireScope('tokens:manage'),
+    async (req: AuthedApiRequest, res) => {
+      const versionId = paramStr(req.params.versionId);
+      const targetStatus = (req.body as { targetStatus?: PriceVersionStatus })?.targetStatus;
+      if (!targetStatus) {
+        return problem(res, 400, 'MISSING_TARGET_STATUS', 'targetStatus is required.');
+      }
+      const all = await loadAllPriceVersions();
+      const result = transitionPriceVersion({
+        versions: all,
+        versionId,
+        nextStatus: targetStatus,
+        actorName: req.authActor ?? 'platform_superadmin',
+      });
+      if (!result.ok) {
+        return problem(res, 409, 'INVALID_PRICE_TRANSITION', result.error);
+      }
+      for (const v of result.versions) {
+        priceVersionStore.set(v.id, v);
+      }
+      const updated = result.updated;
+      if (isPostgresConfigured()) {
+        for (const v of result.versions) {
+          if (v.packageCode === updated.packageCode && v.currency === updated.currency) {
+            await upsertPriceVersionDb({
+              id: v.id,
+              packageCode: v.packageCode,
+              versionNumber: v.versionNumber,
+              currency: v.currency,
+              minorUnitExponent: v.minorUnitExponent,
+              monthlyMinorUnits: v.monthlyMinorUnits,
+              annualTotalMinorUnits: v.annualTotalMinorUnits,
+              status: v.status,
+              effectiveFromUtc: v.effectiveFromUtc,
+              effectiveToUtc: v.effectiveToUtc,
+              taxDisplayMode: v.taxDisplayMode,
+              approvedBy: v.approvedBy,
+              approvedAtUtc: v.approvedAtUtc,
+              notes: v.notes,
+              createdAt: v.createdAtUtc,
+            }).catch(() => null);
+          }
+        }
+      }
+      recordAudit({
+        workspaceId: 'ws-meridian',
+        actor: req.authActor ?? 'platform_superadmin',
+        actorRole: 'platform_superadmin',
+        action: `catalogue.price_version_${targetStatus}`,
+        resourceType: 'price_version',
+        resourceId: updated.id,
+        outcome: 'allowed',
+        detail: `Transitioned price version ${updated.id} to ${targetStatus}.`,
+      });
+      return res.json({ priceVersion: updated });
+    }
+  );
+
+  // Idempotent Sandbox Subscription Billing Webhook (isolated from Client Surveying Invoices)
+  app.post(
+    '/api/v1/billing/webhook',
+    requireScope('webhooks:dispatch'),
+    async (req: AuthedApiRequest, res) => {
+      const body = (req.body ?? {}) as {
+        eventId?: string;
+        workspaceId?: string;
+        provider?: string;
+        eventType?: string;
+        payload?: Record<string, unknown>;
+      };
+      const eventId = typeof body.eventId === 'string' ? body.eventId.trim() : '';
+      const wsId = resolveWorkspaceId(req, body.workspaceId ?? 'ws-meridian');
+      const eventType = typeof body.eventType === 'string' ? body.eventType.trim() : '';
+      if (!eventId || !eventType) {
+        return problem(res, 400, 'INVALID_BILLING_EVENT', 'eventId and eventType are required.');
+      }
+
+      const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      let duplicate = processedBillingEventIds.has(eventId);
+      if (!duplicate && isPostgresConfigured()) {
+        await ensureWorkspaceExists({ id: wsId, slug: wsId, name: wsId }).catch(() => null);
+        const dbRes = await recordSubscriptionEventIdempotentDb({
+          id: `subevt-${crypto.randomUUID().slice(0, 8)}`,
+          eventId,
+          workspaceId: wsId,
+          provider: body.provider || 'sandbox',
+          eventType,
+          payloadJson: body.payload ?? {},
+          processedAt: now,
+        });
+        duplicate = dbRes.duplicate;
+      }
+      processedBillingEventIds.add(eventId);
+
+      if (!duplicate) {
+        recordAudit({
+          workspaceId: wsId,
+          actor: `billing:${body.provider || 'sandbox'}`,
+          actorRole: 'platform_superadmin',
+          action: 'subscription.webhook_processed',
+          resourceType: 'subscription_event',
+          resourceId: eventId,
+          outcome: 'allowed',
+          detail: `Processed idempotent subscription billing event "${eventType}" (${eventId}).`,
+        });
+      }
+
+      return res.status(200).json({
+        eventId,
+        workspaceId: wsId,
+        eventType,
+        duplicate,
+        applied: !duplicate,
+        processedAtUtc: now,
+      });
+    }
+  );
+
+  // ==========================================================================
+  // R12: Shared Mobile & Web Work-Exchange API (/api/v2/*)
+  // ==========================================================================
+  const v2OpIdempotency = new Map<string, { status: string; entityId: string; revisionId?: string }>();
+
+  app.get('/api/v2/assignments', requireScope('parcels:read'), async (req: AuthedApiRequest, res) => {
+    const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+    const assigneeMemberId =
+      typeof req.query.assigneeMemberId === 'string' && req.query.assigneeMemberId.trim()
+        ? req.query.assigneeMemberId.trim()
+        : undefined;
+
+    let allSurveys: StoredSurveyRecord[] = Array.from(surveyStore.values()).filter(
+      (s) => s.workspaceId === wsId
+    );
+    if (isPostgresConfigured()) {
+      const dbRows = await listSurveysDb(wsId).catch(() => []);
+      const seen = new Set(allSurveys.map((s) => s.id));
+      for (const r of dbRows) {
+        if (!seen.has(r.id)) allSurveys.push(mapDbRowToStoredSurvey(r));
+      }
+    }
+    const filtered = assigneeMemberId
+      ? allSurveys.filter((s) => s.assigneeMemberId === assigneeMemberId)
+      : allSurveys;
+
+    return res.json({
+      schemaVersion: 'markstone-assignment-v2',
+      workspaceId: wsId,
+      items: filtered.map((s) => ({
+        assignmentId: s.assignmentId ?? `asgn-${s.id}`,
+        surveyId: s.id,
+        projectId: s.projectId,
+        clientId: s.clientId,
+        parcelId: s.parcelId,
+        title: s.title,
+        type: s.type,
+        status: s.status,
+        assigneeMemberId: s.assigneeMemberId,
+        assigneeName: s.assigneeName,
+        currentRevisionId: s.currentRevisionId,
+        updatedAtUtc: s.updatedAt,
+      })),
+    });
+  });
+
+  app.get(
+    '/api/v2/assignments/:assignmentId/pack',
+    requireScope('parcels:read'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const assignmentId = paramStr(req.params.assignmentId);
+      let allSurveys: StoredSurveyRecord[] = Array.from(surveyStore.values()).filter(
+        (s) => s.workspaceId === wsId
+      );
+      if (isPostgresConfigured()) {
+        const dbRows = await listSurveysDb(wsId).catch(() => []);
+        const seen = new Set(allSurveys.map((s) => s.id));
+        for (const r of dbRows) {
+          if (!seen.has(r.id)) allSurveys.push(mapDbRowToStoredSurvey(r));
+        }
+      }
+      const match = allSurveys.find(
+        (s) => s.assignmentId === assignmentId || `asgn-${s.id}` === assignmentId || s.id === assignmentId
+      );
+      if (!match) {
+        return problem(res, 404, 'ASSIGNMENT_NOT_FOUND', 'Assignment pack not found in workspace.');
+      }
+      const parcelEntry = match.parcelId ? parcelStore.get(match.parcelId) : null;
+      return res.json({
+        schemaVersion: 'markstone-assignment-v2',
+        packId: `pack-${match.id}-${match.currentRevisionId}`,
+        generatedAtUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        workspaceId: wsId,
+        assignment: {
+          assignmentId: match.assignmentId ?? `asgn-${match.id}`,
+          assigneeMemberId: match.assigneeMemberId,
+          assigneeName: match.assigneeName,
+          status: match.status,
+        },
+        survey: match,
+        parcel: parcelEntry ? parcelEntry.record : null,
+      });
+    }
+  );
+
+  app.post(
+    '/api/v2/sync/operations',
+    requireScope('workspace:sync'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const body = (req.body ?? {}) as {
+        deviceId?: string;
+        platform?: 'android' | 'ios' | 'web';
+        operations?: Array<{
+          operationId: string;
+          idempotencyKey: string;
+          entityType: 'survey' | 'observation' | 'evidence';
+          entityId: string;
+          baseRevisionId?: string;
+          payload: Record<string, unknown>;
+        }>;
+      };
+      const ops = Array.isArray(body.operations) ? body.operations : [];
+      const results: Array<{
+        operationId: string;
+        entityId: string;
+        status: 'applied' | 'duplicate' | 'conflict' | 'rejected';
+        reason?: string;
+        revisionId?: string;
+      }> = [];
+
+      for (const op of ops) {
+        const key = `${wsId}:${op.idempotencyKey || op.operationId}`;
+        const prev = v2OpIdempotency.get(key);
+        if (prev) {
+          results.push({
+            operationId: op.operationId,
+            entityId: op.entityId,
+            status: 'duplicate',
+            revisionId: prev.revisionId,
+          });
+          continue;
+        }
+        if (op.entityType === 'survey') {
+          const existing = await findSurveyScoped(wsId, op.entityId).catch(() => null);
+          if (existing && op.baseRevisionId) {
+            const baseRev = existing.revisions.find((r) => r.revisionId === op.baseRevisionId);
+            if (baseRev?.frozen) {
+              results.push({
+                operationId: op.operationId,
+                entityId: op.entityId,
+                status: 'conflict',
+                reason: `Base revision ${op.baseRevisionId} is frozen; sync against successor revision.`,
+                revisionId: existing.currentRevisionId,
+              });
+              continue;
+            }
+          }
+          const nextRevId = String(op.payload.currentRevisionId ?? existing?.currentRevisionId ?? `${op.entityId}-r1`);
+          const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+          const updated: StoredSurveyRecord = {
+            ...(existing ?? {
+              id: op.entityId,
+              workspaceId: wsId,
+              experience: await resolveAuthoritativeWorkspaceExperience(wsId),
+              projectId: (op.payload.projectId as string | null) ?? null,
+              clientId: (op.payload.clientId as string | null) ?? null,
+              parcelId: (op.payload.parcelId as string | null) ?? null,
+              title: String(op.payload.title ?? 'Mobile Field Survey'),
+              type: String(op.payload.type ?? 'boundary'),
+              status: String(op.payload.status ?? 'in_progress'),
+              assigneeMemberId: (op.payload.assigneeMemberId as string | null) ?? null,
+              assignmentId: (op.payload.assignmentId as string | null) ?? null,
+              assigneeName: String(op.payload.assigneeName ?? req.authActor ?? 'Fieldworker'),
+              assigneeEmail: '',
+              crs: String(op.payload.crs ?? 'EPSG:4326'),
+              method: String(op.payload.method ?? 'gps'),
+              currentRevisionId: nextRevId,
+              revisions: [{ revisionId: nextRevId, versionNumber: 1, frozen: false, status: 'in_progress' }],
+              notes: String(op.payload.notes ?? ''),
+              updatedAt: now,
+            }),
+            status: String(op.payload.status ?? existing?.status ?? 'in_progress'),
+            notes: typeof op.payload.notes === 'string' ? op.payload.notes : (existing?.notes ?? ''),
+            currentRevisionId: nextRevId,
+            revisions: Array.isArray(op.payload.revisions)
+              ? (op.payload.revisions as StoredSurveyRecord['revisions'])
+              : (existing?.revisions ?? [{ revisionId: nextRevId, versionNumber: 1, frozen: false, status: 'in_progress' }]),
+            updatedAt: now,
+          };
+          if (isPostgresConfigured()) {
+            await ensureWorkspaceExists({ id: wsId, slug: wsId, name: wsId }).catch(() => null);
+            await upsertSurveyDb({
+              ...updated,
+              revisionsJson: updated.revisions,
+              syncState: 'synced',
+              createdAt: now,
+            });
+          }
+          surveyStore.set(updated.id, updated);
+          v2OpIdempotency.set(key, { status: 'applied', entityId: updated.id, revisionId: nextRevId });
+          results.push({
+            operationId: op.operationId,
+            entityId: op.entityId,
+            status: 'applied',
+            revisionId: nextRevId,
+          });
+        } else {
+          v2OpIdempotency.set(key, { status: 'applied', entityId: op.entityId });
+          results.push({ operationId: op.operationId, entityId: op.entityId, status: 'applied' });
+        }
+      }
+
+      return res.json({
+        workspaceId: wsId,
+        deviceId: body.deviceId ?? 'unknown-device',
+        platform: body.platform ?? 'web',
+        operationResults: results,
+        serverTimeUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      });
+    }
+  );
+
+  app.post('/api/v2/evidence', requireScope('parcels:write'), handleUploadEvidence);
+  app.get('/api/v2/evidence/:blobId', requireScope('parcels:read'), handleDownloadEvidence);
+
+  app.get('/api/v2/sync/changes', requireScope('workspace:sync'), async (req: AuthedApiRequest, res) => {
+    const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+    const since = typeof req.query.since === 'string' ? req.query.since : '';
+    let allSurveys: StoredSurveyRecord[] = Array.from(surveyStore.values()).filter(
+      (s) => s.workspaceId === wsId
+    );
+    if (isPostgresConfigured()) {
+      const dbRows = await listSurveysDb(wsId).catch(() => []);
+      const seen = new Set(allSurveys.map((s) => s.id));
+      for (const r of dbRows) {
+        if (!seen.has(r.id)) allSurveys.push(mapDbRowToStoredSurvey(r));
+      }
+    }
+    const changes = since ? allSurveys.filter((s) => s.updatedAt > since) : allSurveys;
+    return res.json({
+      workspaceId: wsId,
+      cursor: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      surveys: changes,
+    });
+  });
+
+  app.post(
+    '/api/v2/surveys/:surveyId/review',
+    requireScope('parcels:write'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const surveyId = paramStr(req.params.surveyId);
+      const body = (req.body ?? {}) as {
+        decision?: 'approved' | 'changes_requested';
+        comment?: string;
+        reviewerName?: string;
+      };
+      if (body.decision !== 'approved' && body.decision !== 'changes_requested') {
+        return problem(res, 400, 'INVALID_REVIEW_DECISION', 'decision must be approved or changes_requested.');
+      }
+      const existing = await findSurveyScoped(wsId, surveyId).catch(() => null);
+      if (!existing) {
+        return problem(res, 404, 'SURVEY_NOT_FOUND', 'Survey not found in workspace.');
+      }
+      const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const frozenRevs = existing.revisions.map((r) =>
+        r.revisionId === existing.currentRevisionId
+          ? { ...r, frozen: true, status: body.decision, reviewComment: body.comment ?? '' }
+          : r
+      );
+      let nextCurrentRevId = existing.currentRevisionId;
+      if (body.decision === 'changes_requested') {
+        const nextNum = existing.revisions.length + 1;
+        nextCurrentRevId = `${existing.id}-r${nextNum}`;
+        frozenRevs.push({
+          revisionId: nextCurrentRevId,
+          versionNumber: nextNum,
+          parentRevisionId: existing.currentRevisionId,
+          frozen: false,
+          status: 'draft',
+          createdAtUtc: now,
+        });
+      }
+      const updated: StoredSurveyRecord = {
+        ...existing,
+        status: body.decision,
+        currentRevisionId: nextCurrentRevId,
+        revisions: frozenRevs,
+        updatedAt: now,
+      };
+      if (isPostgresConfigured()) {
+        await upsertSurveyDb({
+          ...updated,
+          revisionsJson: updated.revisions,
+          syncState: 'synced',
+          createdAt: existing.updatedAt,
+        });
+      }
+      surveyStore.set(updated.id, updated);
+      recordAudit({
+        workspaceId: wsId,
+        actor: body.reviewerName || req.authActor || 'qa_reviewer',
+        actorRole: 'qa_reviewer',
+        action: `survey.review_${body.decision}`,
+        resourceType: 'survey',
+        resourceId: surveyId,
+        outcome: 'allowed',
+        detail: `Recorded ${body.decision} on ${surveyId}; active revision is now ${nextCurrentRevId}.`,
+      });
+      return res.json({ survey: updated, activeRevisionId: nextCurrentRevId });
+    }
+  );
+
+  app.post(
+    '/api/v2/deliverables/:deliverableId/publish',
+    requireScope('parcels:write'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const deliverableId = paramStr(req.params.deliverableId);
+      const artifact = deliverableArtifactStore.get(deliverableId);
+      if (!artifact || artifact.workspaceId !== wsId) {
+        return problem(res, 404, 'DELIVERABLE_NOT_FOUND', 'Deliverable artifact not found.');
+      }
+      if (artifact.watermarked) {
+        return problem(
+          res,
+          422,
+          'UNAPPROVED_DELIVERABLE',
+          'Unapproved watermarked draft deliverables cannot be published to the Client Portal.'
+        );
+      }
+      artifact.status = 'shared';
+      recordAudit({
+        workspaceId: wsId,
+        actor: req.authActor ?? 'workspace-admin',
+        action: 'deliverable.published_portal',
+        resourceType: 'deliverable',
+        resourceId: deliverableId,
+        outcome: 'allowed',
+        detail: `Published approved deliverable ${deliverableId} to Client Portal.`,
+      });
+      return res.json({
+        deliverableId,
+        status: 'shared',
+        revisionId: artifact.surveyRevisionId,
+        publishedAtUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      });
+    }
+  );
 
   // ==========================================================================
   // Protected Markstone v1 Parcel & Revision Contract Routes
@@ -998,6 +2436,17 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
       }
 
       const workspaceId = req.authWorkspaceId ?? 'ws-meridian';
+      const headerMetaRaw = req.header('x-markstone-vertex-meta');
+      let candidateMeta: PersistedVertexLockMeta[] | undefined;
+      if (headerMetaRaw) {
+        try {
+          const parsed = JSON.parse(headerMetaRaw);
+          if (Array.isArray(parsed)) candidateMeta = parsed as PersistedVertexLockMeta[];
+        } catch {
+          // ignore invalid optional header
+        }
+      }
+
       const existing = parcelStore.get(parcelId);
       if (existing) {
         if (existing.record.history.some((h) => h.revisionId === body.revisionId)) {
@@ -1011,15 +2460,32 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
             'baseRevisionId does not match the currently published revision.'
           );
         }
+        // V3.0 G11: Server-side enforcement of locked boundary points
+        const existingMeta = extractPersistedVertexMeta(existing.record);
+        if (existingMeta.some((m) => m.locked)) {
+          const lockCheck = assertVertexLocksPreserved({
+            existingMeta,
+            candidateParts: normalizeGeometryToParts(body.geometry),
+            candidateMeta,
+          });
+          if (!lockCheck.ok) {
+            return problem(res, 409, 'VERTEX_LOCK_VIOLATION', lockCheck.error);
+          }
+        }
       }
 
       const publishedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const mergedMetadata =
+        candidateMeta !== undefined
+          ? { ...(existing?.record.metadata ?? {}), vertexMeta: candidateMeta }
+          : existing?.record.metadata;
       const nextRecord: LocalParcelRecord = existing
         ? {
             ...existing.record,
             workspaceId: existing.workspaceId,
             revision: body,
             history: [...existing.record.history, body],
+            metadata: mergedMetadata,
           }
         : {
             id: body.parcelId,
@@ -1028,6 +2494,7 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
             sourceLabel: 'Markstone API v1',
             revision: body,
             history: [body],
+            metadata: mergedMetadata,
           };
 
       parcelStore.set(body.parcelId, {
@@ -1616,6 +3083,40 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
         detail,
       });
       return res.status(200).json({ event, boundaryPackage: pkg });
+    }
+  );
+
+  // Controlled Webhook Delivery Retry (redacted secrets & audit logged)
+  app.post(
+    '/api/v1/webhooks/deliveries/:deliveryId/retry',
+    requireScope('webhooks:dispatch'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const deliveryId = paramStr(req.params.deliveryId);
+      const original = webhookLog.find((w) => w.id === deliveryId && w.workspaceId === wsId);
+      if (!original) {
+        return problem(res, 404, 'DELIVERY_NOT_FOUND', 'Webhook delivery record not found.');
+      }
+      const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const retried: WebhookDeliveryEvent = {
+        ...original,
+        id: crypto.randomUUID(),
+        status: 'staged',
+        httpStatus: 200,
+        deliveredAt: now,
+        detail: `Controlled retry staged for ${original.endpointHost} (original delivery ${original.id}, auth headers redacted).`,
+      };
+      webhookLog.unshift(retried);
+      recordAudit({
+        workspaceId: wsId,
+        actor: req.authActor ?? 'workspace-developer',
+        action: 'webhook.delivery_retry',
+        resourceType: 'webhook_delivery',
+        resourceId: retried.id,
+        outcome: 'allowed',
+        detail: retried.detail,
+      });
+      return res.status(200).json({ delivery: retried });
     }
   );
 

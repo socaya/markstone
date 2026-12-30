@@ -37,7 +37,30 @@ export type NavRoute =
   | 'sync-audit'
   | 'ops-billing';
 
-export type AppSurface = 'workspace' | 'client-portal' | 'platform-operator' | 'public';
+export type AppSurface = 'workspace' | 'developer' | 'client-portal' | 'platform-operator' | 'public';
+
+export type DeveloperSection =
+  | 'overview'
+  | 'applications'
+  | 'api-reference'
+  | 'api-keys'
+  | 'sandbox'
+  | 'webhooks'
+  | 'deliveries'
+  | 'gis-packages'
+  | 'usage';
+
+export const ALL_DEVELOPER_SECTIONS: readonly DeveloperSection[] = [
+  'overview',
+  'applications',
+  'api-reference',
+  'api-keys',
+  'sandbox',
+  'webhooks',
+  'deliveries',
+  'gis-packages',
+  'usage',
+] as const;
 
 // ============================================================================
 // Canonical Destinations & Record Tabs (MARKSTONE-AI-STUDIO-NAVIGATION-AND-WORKFLOWS)
@@ -201,11 +224,13 @@ export interface CanonicalLocation {
   parcelId?: string;
   propertyId?: string;
   revisionId?: string;
+  conflictingRevisionParams?: boolean;
   tab?: string;
   view?: string;
   tool?: string;
   action?: string;
   settingsSection?: SettingsSection;
+  developerSection?: DeveloperSection;
   // Compatibility fields
   legacyRoute?: NavRoute;
   isLegacyAlias?: boolean;
@@ -659,6 +684,7 @@ export interface AccessContext {
   tier: SaasTierId;
   modules: ModuleRegistryItem[];
   hasAssignedSurveys?: boolean;
+  hasDeveloperAccess?: boolean;
 }
 
 export function isAnyModuleAvailable(
@@ -764,17 +790,22 @@ export function canAccessSettingsSection(
       }
       return { allowed: true };
     case 'developer':
-    case 'integrations':
-      if (ctx.experience !== 'professional') {
-        return { allowed: false, reason: 'Developer & Integrations apply to Professional workspaces.' };
+    case 'integrations': {
+      // Section 5: Developer access is independent of workspace kind, package, and operator privileges.
+      const allowedByPerm =
+        ctx.hasDeveloperAccess === true ||
+        hasPermission(ctx.role, 'developer.read') ||
+        hasPermission(ctx.role, 'api_keys.manage') ||
+        hasPermission(ctx.role, 'developer.apps.manage');
+      if (!allowedByPerm) {
+        return { allowed: false, reason: 'Requires developer or API key management permission.' };
       }
-      if (!hasPermission(ctx.role, 'api_keys.manage')) {
-        return { allowed: false, reason: 'Requires api_keys.manage permission.' };
-      }
-      if (!modEnabled('rest-api-webhooks')) {
-        return { allowed: false, reason: 'API & Webhooks module is disabled or unentitled.' };
+      const restMod = ctx.modules.find((x) => x.key === 'rest-api-webhooks');
+      if (restMod && !restMod.enabled) {
+        return { allowed: false, reason: 'Developer API & Webhooks module is disabled.' };
       }
       return { allowed: true };
+    }
     case 'subscription':
       if (ctx.experience === 'professional' && !hasPermission(ctx.role, 'billing.manage')) {
         return { allowed: false, reason: 'Requires billing.manage permission.' };
@@ -1024,13 +1055,21 @@ export function parseCanonicalHash(
   const surveyIdParam = params.get('survey') || undefined;
   const projectIdParam = params.get('project') || undefined;
   const clientIdParam = params.get('client') || undefined;
-  const revisionId = params.get('revision') || undefined;
+  // R04: Support both ?revision= and ?rev= aliases; detect conflicting values explicitly!
+  const revisionFullParam = params.get('revision') || undefined;
+  const revisionShortParam = params.get('rev') || undefined;
+  const conflictingRevisionParams = Boolean(
+    revisionFullParam && revisionShortParam && revisionFullParam !== revisionShortParam
+  );
+  const revisionId = conflictingRevisionParams
+    ? undefined
+    : (revisionFullParam ?? revisionShortParam);
   const tab = params.get('tab') || undefined;
   const view = params.get('view') || undefined;
   const tool = params.get('tool') || undefined;
   const action = params.get('action') || undefined;
 
-  // Separate application surfaces (N19)
+  // Separate application surfaces (N19 + Section 5 Developer Workspace)
   if (segments[0] === 'portal' || segments[0] === 'client-portal') {
     return { surface: 'client-portal', destination: 'dashboard', clientId: clientIdParam };
   }
@@ -1040,14 +1079,42 @@ export function parseCanonicalHash(
   if (segments[0] === 'public' || segments[0] === 'pricing' || segments[0] === 'landing') {
     return { surface: 'public', destination: 'dashboard' };
   }
+  if (segments[0] === 'developer') {
+    const devSec =
+      segments[1] && ALL_DEVELOPER_SECTIONS.includes(segments[1] as DeveloperSection)
+        ? (segments[1] as DeveloperSection)
+        : 'overview';
+    return {
+      surface: 'developer',
+      workspaceId: params.get('ws') || defaultWorkspaceId,
+      destination: 'settings',
+      developerSection: devSec,
+    };
+  }
 
-  // 1. Canonical V2 prefix: #/workspace/w/<workspaceId>/<destination>/...
-  if (segments[0] === 'workspace' && segments[1] === 'w' && segments[2]) {
-    const wsId = safeDecode(segments[2]) ?? defaultWorkspaceId;
-    const dest = segments[3] ?? 'dashboard';
-    const seg4 = safeDecode(segments[4]);
-    const seg5 = safeDecode(segments[5]);
-    const seg6 = safeDecode(segments[6]);
+  // 1. Canonical V2 prefix: #/workspace/w/<workspaceId>/<destination>/... (and #/w/<workspaceId>/... alias)
+  const isWorkspaceWPrefix = segments[0] === 'workspace' && segments[1] === 'w' && Boolean(segments[2]);
+  const isShortWPrefix = segments[0] === 'w' && Boolean(segments[1]);
+  if (isWorkspaceWPrefix || isShortWPrefix) {
+    const offset = isWorkspaceWPrefix ? 2 : 1;
+    const wsId = safeDecode(segments[offset]) ?? defaultWorkspaceId;
+    const dest = segments[offset + 1] ?? 'dashboard';
+    const seg4 = safeDecode(segments[offset + 2]);
+    const seg5 = safeDecode(segments[offset + 3]);
+    const seg6 = safeDecode(segments[offset + 4]);
+
+    if (dest === 'developer') {
+      const devSec =
+        seg4 && ALL_DEVELOPER_SECTIONS.includes(seg4 as DeveloperSection)
+          ? (seg4 as DeveloperSection)
+          : 'overview';
+      return {
+        surface: 'developer',
+        workspaceId: wsId,
+        destination: 'settings',
+        developerSection: devSec,
+      };
+    }
 
     switch (dest) {
       case 'dashboard':
@@ -1072,20 +1139,29 @@ export function parseCanonicalHash(
           workspaceId: wsId,
           destination: 'projects',
           projectId: seg4,
+          // R03: Preserve clientId on new-project URL (?view=new&client=C1)
+          clientId: !seg4 ? clientIdParam : undefined,
           tab: seg4 ? validTab : undefined,
           view,
         };
       }
       case 'surveys': {
+        // R04: Support both /surveys/<id>/<tab>?rev=R1 and /surveys/<id>?tab=review&rev=R1
+        const tabCandidate = seg5 ?? tab;
         const validTab =
-          seg5 && ALL_SURVEY_TABS.includes(seg5 as SurveyDetailTab) ? seg5 : 'overview';
+          tabCandidate && ALL_SURVEY_TABS.includes(tabCandidate as SurveyDetailTab)
+            ? tabCandidate
+            : 'overview';
         return {
           surface: 'workspace',
           workspaceId: wsId,
           destination: 'surveys',
           surveyId: seg4,
+          // R03: Preserve projectId and parcelId on new-survey URL (?view=new&project=P1&parcel=L1)
+          projectId: !seg4 ? projectIdParam : undefined,
           tab: seg4 ? validTab : undefined,
           revisionId,
+          conflictingRevisionParams: conflictingRevisionParams || undefined,
           parcelId,
           view,
           action,
@@ -1129,6 +1205,7 @@ export function parseCanonicalHash(
           tool: tool ?? 'cogo',
           surveyId: surveyIdParam,
           revisionId,
+          conflictingRevisionParams: conflictingRevisionParams || undefined,
           parcelId,
         };
       case 'reports':
@@ -1141,6 +1218,7 @@ export function parseCanonicalHash(
           surveyId: surveyIdParam,
           parcelId,
           revisionId,
+          conflictingRevisionParams: conflictingRevisionParams || undefined,
           tab: tab ?? 'outputs',
         };
       case 'settings': {
@@ -1185,6 +1263,11 @@ export function buildCanonicalHash(loc: CanonicalLocation, fallbackWorkspaceId =
   if (loc.surface === 'public') return '#/public';
 
   const wsId = safeEncode(loc.workspaceId || fallbackWorkspaceId);
+  if (loc.surface === 'developer') {
+    const devSec = loc.developerSection || 'overview';
+    return `#/workspace/w/${wsId}/developer/${devSec}`;
+  }
+
   const params = new URLSearchParams();
   let path = `#/workspace/w/${wsId}/${loc.destination}`;
 
@@ -1201,8 +1284,10 @@ export function buildCanonicalHash(loc: CanonicalLocation, fallbackWorkspaceId =
     case 'projects':
       if (loc.projectId) {
         path = `#/workspace/w/${wsId}/projects/${safeEncode(loc.projectId)}/${loc.tab || 'overview'}`;
-      } else if (loc.view) {
-        params.set('view', loc.view);
+      } else {
+        if (loc.view) params.set('view', loc.view);
+        // R03: Preserve clientId on new-project URL
+        if (loc.clientId) params.set('client', loc.clientId);
       }
       break;
     case 'surveys':
@@ -1212,6 +1297,8 @@ export function buildCanonicalHash(loc: CanonicalLocation, fallbackWorkspaceId =
       } else {
         if (loc.view) params.set('view', loc.view);
         if (loc.action) params.set('action', loc.action);
+        // R03: Preserve projectId and parcelId on new-survey URL
+        if (loc.projectId) params.set('project', loc.projectId);
         if (loc.parcelId) params.set('parcel', loc.parcelId);
       }
       break;
@@ -1483,7 +1570,33 @@ export function validateScopedLocation(params: {
     }
   }
 
-  if (location.destination === 'land' && location.parcelId) {
+  // R04: Reject conflicting rev & revision query params explicitly — never fall back silently!
+  if (location.conflictingRevisionParams) {
+    return {
+      valid: false,
+      errorTitle: 'Conflicting revision parameters',
+      errorDetail:
+        'The URL specifies two different revision identifiers (?rev= and ?revision=). Specify one exact revision identifier.',
+      safeReturn: location.surveyId
+        ? {
+            surface: 'workspace',
+            workspaceId: activeWorkspaceId,
+            destination: 'surveys',
+            surveyId: location.surveyId,
+            tab: 'history',
+          }
+        : fallbackDash,
+    };
+  }
+
+  // R04: Explicit parcelId on land, map, reports, or tools must resolve inside active workspace — never silently substitute parcel[0]!
+  if (
+    location.parcelId &&
+    (location.destination === 'land' ||
+      location.destination === 'map' ||
+      location.destination === 'reports' ||
+      location.destination === 'tools')
+  ) {
     const found = parcels.find(
       (p) =>
         p.id === location.parcelId &&

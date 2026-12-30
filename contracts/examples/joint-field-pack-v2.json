@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "markstone-work-exchange-v2",
+  "workspaceId": "ws-meridian",
+  "experience": "professional",
+  "assignmentId": "asgn-syn-joint-01",
+  "assigneeMemberId": "mem-mer-04",
+  "assigneeEmail": "field@meridiansurvey.example",
+  "exportedAtUtc": "2026-12-30T08:00:00Z",
+  "unassignedReferenceMember": {
+    "memberId": "mem-mer-02",
+    "email": "surveyor@meridiansurvey.example",
+    "role": "licensed_surveyor",
+    "expectedAccess": "unassigned_in_field_scope_only_assigned_member_sees_assignment"
+  },
+  "project": {
+    "id": "prj-syn-joint-01",
+    "code": "MS-PRJ-SYN-01",
+    "title": "Synthetic Entebbe Ridge Two-Survey Fixture",
+    "clientId": "cli-001",
+    "status": "fieldwork",
+    "archivedAtUtc": null
+  },
+  "survey": {
+    "id": "surv-syn-joint-01",
+    "workspaceId": "ws-meridian",
+    "projectId": "prj-syn-joint-01",
+    "parcelId": "pcl-syn-multipoly-01",
+    "title": "Synthetic Perimeter & Exclusion Survey A",
+    "type": "boundary",
+    "method": "gps",
+    "status": "draft",
+    "crs": "EPSG:4326",
+    "assigneeMemberId": "mem-mer-04",
+    "assigneeEmail": "field@meridiansurvey.example",
+    "assigneeName": "Samuel Otim",
+    "assignmentId": "asgn-syn-joint-01",
+    "currentRevisionId": "srev-syn-01-r1",
+    "revisions": [
+      {
+        "revisionId": "srev-syn-01-r1",
+        "parentRevisionId": null,
+        "versionNumber": 1,
+        "status": "draft",
+        "savedAtUtc": "2026-12-30T08:05:00Z",
+        "savedBy": "Samuel Otim",
+        "geometry": {
+          "type": "MultiPolygon",
+          "coordinates": [
+            [
+              [
+                [32.5600, 0.3100],
+                [32.5620, 0.3100],
+                [32.5620, 0.3120],
+                [32.5600, 0.3120],
+                [32.5600, 0.3100]
+              ],
+              [
+                [32.5606, 0.3106],
+                [32.5606, 0.3112],
+                [32.5612, 0.3112],
+                [32.5612, 0.3106],
+                [32.5606, 0.3106]
+              ]
+            ],
+            [
+              [
+                [32.5630, 0.3102],
+                [32.5638, 0.3102],
+                [32.5638, 0.3110],
+                [32.5630, 0.3110],
+                [32.5630, 0.3102]
+              ]
+            ]
+          ]
+        },
+        "methods": ["gps"],
+        "frozen": false
+      }
+    ]
+  },
+  "secondIndependentSurveyOnSameParcel": {
+    "id": "surv-syn-joint-02",
+    "workspaceId": "ws-meridian",
+    "projectId": "prj-syn-joint-01",
+    "parcelId": "pcl-syn-multipoly-01",
+    "title": "Synthetic Check-Traverse Survey B (Independent)",
+    "type": "traverse",
+    "method": "traverse",
+    "status": "draft",
+    "crs": "EPSG:4326",
+    "assigneeMemberId": "mem-mer-02",
+    "assigneeEmail": "surveyor@meridiansurvey.example",
+    "assigneeName": "Eng. Daniel Mukasa",
+    "assignmentId": "asgn-syn-joint-02",
+    "currentRevisionId": "srev-syn-02-r1"
+  },
+  "parcel": {
+    "id": "pcl-syn-multipoly-01",
+    "alias": "Synthetic MultiPolygon Parcel with Interior Hole and Detached Part",
+    "geometry": {
+      "type": "MultiPolygon",
+      "coordinates": [
+        [
+          [
+            [32.5600, 0.3100],
+            [32.5620, 0.3100],
+            [32.5620, 0.3120],
+            [32.5600, 0.3120],
+            [32.5600, 0.3100]
+          ],
+          [
+            [32.5606, 0.3106],
+            [32.5606, 0.3112],
+            [32.5612, 0.3112],
+            [32.5612, 0.3106],
+            [32.5606, 0.3106]
+          ]
+        ],
+        [
+          [
+            [32.5630, 0.3102],
+            [32.5638, 0.3102],
+            [32.5638, 0.3110],
+            [32.5630, 0.3110],
+            [32.5630, 0.3102]
+          ]
+        ]
+      ]
+    }
+  },
+  "observations": [
+    {
+      "observationId": "obs-syn-android-01",
+      "surveyId": "surv-syn-joint-01",
+      "surveyRevisionId": "srev-syn-01-r1",
+      "devicePlatform": "android",
+      "capturedAtUtc": "2026-12-30T08:06:12Z",
+      "lon": 32.5600,
+      "lat": 0.3100,
+      "altitudeM": 1184.2,
+      "horizontalAccuracyM": 1.4,
+      "fixSource": "internal_gps",
+      "monumentCode": "SYN-BM-01",
+      "immutable": true
+    },
+    {
+      "observationId": "obs-syn-ios-02",
+      "surveyId": "surv-syn-joint-01",
+      "surveyRevisionId": "srev-syn-01-r2",
+      "devicePlatform": "ios",
+      "capturedAtUtc": "2026-12-30T09:14:05Z",
+      "lon": 32.5620,
+      "lat": 0.3120,
+      "altitudeM": 1185.6,
+      "horizontalAccuracyM": 0.9,
+      "fixSource": "external_gnss_nmea",
+      "monumentCode": "SYN-BM-03",
+      "immutable": true
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev-syn-beacon-01",
+      "entityType": "survey_revision",
+      "entityId": "srev-syn-01-r1",
+      "fileName": "synthetic-beacon-note.txt",
+      "mimeType": "text/plain",
+      "byteLength": 64,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uploadedBy": "Samuel Otim",
+      "uploadedAtUtc": "2026-12-30T08:10:00Z",
+      "privateLocalOnly": false
+    }
+  ],
+  "deliverables": [],
+  "syncOperations": [
+    {
+      "operationId": "op-syn-android-01",
+      "idempotencyKey": "idem-syn-android-01",
+      "devicePlatform": "android",
+      "entityType": "survey",
+      "entityId": "surv-syn-joint-01",
+      "action": "submit",
+      "baseRevisionId": "srev-syn-01-r1",
+      "clientTimestampUtc": "2026-12-30T08:15:00Z"
+    }
+  ]
+}

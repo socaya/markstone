@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   ChevronDown,
   Compass,
+  Download,
   FileCheck2,
   FileText,
   Globe,
@@ -19,6 +20,18 @@ import {
   Table2,
   Upload,
 } from 'lucide-react';
+import { fetchWithSession } from '../engine/apiSession';
+import type { PersistedVertexLockMeta } from '../engine/boundaryEditor';
+import {
+  buildDeliverableArtifact,
+  computeSha256Hex,
+  DELIVERABLE_GENERATOR_VERSION,
+  persistDeliverableArtifactLocal,
+  resolveAndDownloadDeliverable,
+  triggerBrowserDownload,
+  uint8ToBase64,
+} from '../engine/deliverableGenerator';
+import { getOfflineBlob, putOfflineBlob } from '../engine/offlineBlobDb';
 import {
   SURVEY_OVERFLOW_TABS,
   SURVEY_PRIMARY_TABS,
@@ -251,7 +264,11 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
     text: string;
   } | null>(null);
 
-  // New Survey Quick-Start state
+  // New Survey Quick-Start state (R03 URL query sync + R01 stable member assignee)
+  const wsMembers = useMemo(
+    () => (platform.members ?? []).filter((m) => m.workspaceId === workspace.id),
+    [platform.members, workspace.id]
+  );
   const [showNewSurveyForm, setShowNewSurveyForm] = useState(
     Boolean(activeView === 'new' || initialProjectId || initialParcelId)
   );
@@ -260,23 +277,36 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
   const [newProjectId, setNewProjectId] = useState(initialProjectId ?? '');
   const [newProjectSearch, setNewProjectSearch] = useState('');
   const [newParcelId, setNewParcelId] = useState(initialParcelId ?? '');
+  const [newAssigneeMemberId, setNewAssigneeMemberId] = useState<string>('');
   const [showInlineCreateProject, setShowInlineCreateProject] = useState(false);
   const [inlineProjTitle, setInlineProjTitle] = useState('');
   const [inlineProjClientId, setInlineProjClientId] = useState(clients[0]?.id ?? '');
+
+  useEffect(() => {
+    if (activeView === 'new' || initialProjectId || initialParcelId) {
+      setShowNewSurveyForm(true);
+    }
+    if (initialProjectId) setNewProjectId(initialProjectId);
+    if (initialParcelId) setNewParcelId(initialParcelId);
+  }, [activeView, initialProjectId, initialParcelId]);
 
   // Review & Adoption state
   const [reviewNotes, setReviewNotes] = useState('');
   const [adoptTargetParcelId, setAdoptTargetParcelId] = useState<string>('');
   const [showAdoptConfirm, setShowAdoptConfirm] = useState(false);
 
-  // Evidence upload state
+  // Evidence upload state (R09: real file upload + explicit note mode)
   const [evTitle, setEvTitle] = useState('');
   const [evCategory, setEvCategory] = useState<WorkspaceDocumentRecord['category']>('other');
-  const [evFileName, setEvFileName] = useState('');
+  const [evSelectedFile, setEvSelectedFile] = useState<File | null>(null);
+  const [evNoteText, setEvNoteText] = useState('');
+  const [evBusy, setEvBusy] = useState(false);
+  const evFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Deliverable creation state
+  // Deliverable creation state (R10: real artifact generation)
   const [delivFormat, setDelivFormat] = useState<DeliverableFormat>('deed_plan_pdf');
   const [delivTitle, setDelivTitle] = useState('');
+  const [delivBusy, setDelivBusy] = useState(false);
 
   const visibleSurveys = useMemo(() => {
     if (!isPersonal && !canReadProjects) {
@@ -358,6 +388,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
     clients.find((c) => c.id === proj.clientId)?.name ?? '';
 
   const handleCreateNewSurvey = () => {
+    const chosenMember = wsMembers.find((m) => m.id === newAssigneeMemberId) ?? null;
     const res = createSurveyRecord({
       workspace,
       title: newTitle.trim() || (isPersonal ? 'My Land Survey' : 'Field Boundary Survey'),
@@ -366,7 +397,10 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
       projects,
       parcelId: newParcelId || null,
       parcels,
-      assigneeName: actorName,
+      assigneeName: chosenMember?.fullName || actorName,
+      assigneeMemberId: chosenMember?.id ?? null,
+      assigneeEmail: chosenMember?.email ?? undefined,
+      assignmentId: chosenMember ? `asgn-${Date.now().toString(36)}` : null,
       actorName,
     });
     if (!res.ok) {
@@ -376,6 +410,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
     onCreateSurvey(res.survey);
     onAudit('survey.created', 'survey', res.survey.id, `Created survey "${res.survey.title}".`);
     setNewTitle('');
+    setNewAssigneeMemberId('');
     setShowNewSurveyForm(false);
     setFeedback(null);
     onNavigate({
@@ -640,6 +675,26 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                     ))}
                 </select>
               </label>
+
+              {!isPersonal && wsMembers.length > 0 && (
+                <label className="space-y-1 md:col-span-2">
+                  <span className="text-[11.5px] font-medium text-ms-secondary">
+                    Assigned Member (Stable Assignment Identity)
+                  </span>
+                  <select
+                    value={newAssigneeMemberId}
+                    onChange={(e) => setNewAssigneeMemberId(e.target.value)}
+                    className="w-full h-8 px-2.5 text-ms-ink"
+                  >
+                    <option value="">Self / unassigned ({actorName})</option>
+                    {wsMembers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.fullName} ({m.role.replace(/_/g, ' ')})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-1">
@@ -932,6 +987,42 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
     });
   };
 
+  const handleSaveEditedSurveyBoundary = (
+    _parcelId: string,
+    revision: ParcelRevision,
+    vertexMeta: PersistedVertexLockMeta[]
+  ) => {
+    if (isRevisionFrozen) return;
+    const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const updatedSurvey: SurveyRecord = {
+      ...activeSurvey,
+      revisions: activeSurvey.revisions.map((r) =>
+        r.revisionId === activeRevision.revisionId
+          ? {
+              ...r,
+              geometry: revision.geometry,
+              metrics: revision.metrics,
+              savedAtUtc: now,
+            }
+          : r
+      ),
+      updatedAtUtc: now,
+      syncState: 'pending',
+    };
+    onUpdateSurvey(updatedSurvey);
+    const lockedCount = vertexMeta.filter((m) => m.locked).length;
+    onAudit(
+      'survey.boundary_edited',
+      'survey',
+      activeSurvey.id,
+      `Updated boundary geometry on ${activeSurvey.title} (${revLabel}, ${lockedCount} locked point${lockedCount === 1 ? '' : 's'}).`
+    );
+    setFeedback({
+      tone: 'success',
+      text: `Saved edited boundary into ${revLabel} (${formatArea(revision.metrics.netM2, areaUnit)}).`,
+    });
+  };
+
   const handleSubmitReview = () => {
     const res = submitSurveyForReview(activeSurvey, actorName);
     if (!res.ok) {
@@ -1079,52 +1170,310 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
     });
   };
 
-  const handleGenerateDeliverable = () => {
-    const res = generateDeliverableFromSurvey({
+  const handleGenerateDeliverable = async (
+    overrideFormat?: DeliverableFormat,
+    overrideTitle?: string
+  ) => {
+    const fmt = overrideFormat ?? delivFormat;
+    setDelivBusy(true);
+    try {
+      const priorSame = deliverables.filter(
+        (d) =>
+          d.surveyId === activeSurvey.id &&
+          d.surveyRevisionId === activeRevision.revisionId &&
+          d.format === fmt
+      );
+      const nextFileVersion = priorSame.reduce((m, d) => Math.max(m, d.fileVersion), 0) + 1;
+      const fallbackParcel = activeSurvey.parcelId
+        ? parcels.find((p) => p.id === activeSurvey.parcelId) ?? null
+        : surveyWorkingParcel;
+
+      const artifact = await buildDeliverableArtifact({
+        survey: activeSurvey,
+        surveyRevisionId: activeRevision.revisionId,
+        format: fmt,
+        fileVersion: nextFileVersion,
+        workspace,
+        fallbackParcel,
+        areaUnit,
+      });
+
+      const res = generateDeliverableFromSurvey({
+        survey: activeSurvey,
+        surveyRevisionId: activeRevision.revisionId,
+        format: fmt,
+        title: (overrideTitle ?? delivTitle).trim() || undefined,
+        actorName,
+        existingDeliverables: deliverables,
+        checksumSha256: artifact.sha256,
+        byteLength: artifact.byteLength,
+        generatorVersion: DELIVERABLE_GENERATOR_VERSION,
+        fileName: artifact.fileName,
+        mimeType: artifact.mimeType,
+      });
+      if (!res.ok) {
+        setFeedback({ tone: 'error', text: res.error });
+        return;
+      }
+
+      const blobRef = await persistDeliverableArtifactLocal(res.deliverable.id, artifact);
+      const enrichedDeliverable: DeliverableRecord = {
+        ...res.deliverable,
+        blobRef,
+        checksumSha256: artifact.sha256,
+        byteLength: artifact.byteLength,
+        generatorVersion: artifact.generatorVersion,
+        fileName: artifact.fileName,
+        mimeType: artifact.mimeType,
+      };
+
+      // Best-effort server artifact persistence (never blocks offline local creation)
+      void fetchWithSession('/api/v1/deliverables', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: enrichedDeliverable.id,
+          workspaceId: workspace.id,
+          surveyId: enrichedDeliverable.surveyId,
+          surveyRevisionId: enrichedDeliverable.surveyRevisionId,
+          projectId: enrichedDeliverable.projectId,
+          title: enrichedDeliverable.title,
+          format: enrichedDeliverable.format,
+          fileVersion: enrichedDeliverable.fileVersion,
+          fileName: artifact.fileName,
+          mimeType: artifact.mimeType,
+          watermarked: enrichedDeliverable.watermarked,
+          generatorVersion: artifact.generatorVersion,
+          checksumSha256: artifact.sha256,
+          contentBase64: uint8ToBase64(artifact.bytes),
+          generatedBy: actorName,
+        }),
+      }).catch(() => {});
+
+      onCreateDeliverable(enrichedDeliverable);
+      setDelivTitle('');
+      onAudit(
+        'deliverable.created',
+        'deliverable',
+        enrichedDeliverable.id,
+        `Generated ${artifact.fileName} (${artifact.byteLength} bytes, SHA-256 ${artifact.sha256.slice(0, 12)}…) pinned to ${revLabel}.`
+      );
+      setFeedback({
+        tone: 'success',
+        text: `Generated "${enrichedDeliverable.title}" (${artifact.byteLength.toLocaleString()} bytes · SHA-256 ${artifact.sha256.slice(0, 12)}…)${enrichedDeliverable.watermarked ? ' · Watermarked DRAFT — UNAPPROVED' : ''}.`,
+      });
+    } catch (err: unknown) {
+      setFeedback({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Failed to generate deliverable artifact.',
+      });
+    } finally {
+      setDelivBusy(false);
+    }
+  };
+
+  const handleDownloadDeliverable = async (d: DeliverableRecord) => {
+    const fallbackParcel = activeSurvey.parcelId
+      ? parcels.find((p) => p.id === activeSurvey.parcelId) ?? null
+      : surveyWorkingParcel;
+    const res = await resolveAndDownloadDeliverable({
+      deliverable: d,
       survey: activeSurvey,
-      surveyRevisionId: activeRevision.revisionId,
-      format: delivFormat,
-      title: delivTitle.trim() || undefined,
-      actorName,
-      existingDeliverables: deliverables,
+      workspace,
+      fallbackParcel,
+      areaUnit,
     });
     if (!res.ok) {
       setFeedback({ tone: 'error', text: res.error });
       return;
     }
-    onCreateDeliverable(res.deliverable);
-    setDelivTitle('');
-    onAudit('deliverable.created', 'deliverable', res.deliverable.id, `Generated deliverable "${res.deliverable.title}" pinned to ${revLabel}.`);
-    setFeedback({ tone: 'success', text: `Generated "${res.deliverable.title}" pinned to ${revLabel}.` });
+    onAudit('deliverable.downloaded', 'deliverable', d.id, `Downloaded ${res.fileName} (${res.byteLength} bytes).`);
+    setFeedback({
+      tone: 'success',
+      text: `Downloaded ${res.fileName} (${res.byteLength.toLocaleString()} bytes · SHA-256 ${res.sha256.slice(0, 12)}…).`,
+    });
   };
 
-  const handleAddEvidence = () => {
-    if (!evTitle.trim()) return;
-    const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    const doc: WorkspaceDocumentRecord = {
-      id: `doc-${Date.now().toString(36)}`,
-      workspaceId: workspace.id,
-      entityType: 'survey_revision',
-      entityId: activeRevision.revisionId,
-      entityLabel: `${activeSurvey.title} (${revLabel})`,
-      title: evTitle.trim(),
-      category: evCategory,
-      referenceNumber: `EV-${activeSurvey.id.slice(-4).toUpperCase()}`,
-      issuingAuthority: workspace.name,
-      issueDate: now.slice(0, 10),
-      verificationStatus: 'uploaded_unverified',
-      fileName: evFileName.trim() || `${evTitle.trim().toLowerCase().replace(/\s+/g, '-')}.pdf`,
-      mimeType: 'application/pdf',
-      fileSizeBytes: 42000,
-      uploadedBy: actorName,
-      uploadedAtUtc: now,
-      notes: `Attached to ${activeSurvey.title} (${revLabel})`,
-    };
-    onAddDocument(doc);
-    setEvTitle('');
-    setEvFileName('');
-    onAudit('document.added', 'survey', activeSurvey.id, `Attached evidence "${doc.title}" to ${activeSurvey.title}.`);
-    setFeedback({ tone: 'success', text: `Attached "${doc.title}" to ${revLabel}.` });
+  const ALLOWED_EVIDENCE_MIMES = new Set([
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'application/pdf',
+    'text/plain',
+    'text/csv',
+    'application/json',
+  ]);
+  const MAX_EVIDENCE_BYTES = 5 * 1024 * 1024;
+
+  const handleAddEvidence = async () => {
+    if (!evTitle.trim()) {
+      setFeedback({ tone: 'error', text: 'Enter a title for this evidence item.' });
+      return;
+    }
+    if (!evSelectedFile && !evNoteText.trim()) {
+      setFeedback({
+        tone: 'error',
+        text: 'Select a real file to upload (JPG, PNG, WebP, PDF, TXT, CSV, JSON up to 5 MB) or enter a field reference note.',
+      });
+      return;
+    }
+
+    setEvBusy(true);
+    try {
+      const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const docId = `doc-${Date.now().toString(36)}`;
+
+      if (evSelectedFile) {
+        const mime = evSelectedFile.type || 'application/octet-stream';
+        if (!ALLOWED_EVIDENCE_MIMES.has(mime)) {
+          setFeedback({
+            tone: 'error',
+            text: `Unsupported evidence file type "${mime}". Allowed: JPG, PNG, WebP, PDF, TXT, CSV, JSON.`,
+          });
+          return;
+        }
+        if (evSelectedFile.size <= 0 || evSelectedFile.size > MAX_EVIDENCE_BYTES) {
+          setFeedback({
+            tone: 'error',
+            text: 'Evidence file must be between 1 byte and 5 MB.',
+          });
+          return;
+        }
+
+        const bytes = new Uint8Array(await evSelectedFile.arrayBuffer());
+        const sha256 = await computeSha256Hex(bytes);
+        const blobKey = `evidence:${docId}`;
+
+        await putOfflineBlob({
+          key: blobKey,
+          workspaceId: workspace.id,
+          blob: evSelectedFile,
+          mimeType: mime,
+          fileName: evSelectedFile.name,
+          sizeBytes: bytes.byteLength,
+          sha256,
+          savedAtUtc: now,
+        });
+
+        // Best-effort server blob storage (works completely offline too)
+        void fetchWithSession('/api/v1/evidence', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: docId,
+            workspaceId: workspace.id,
+            entityType: 'survey_revision',
+            entityId: activeRevision.revisionId,
+            fileName: evSelectedFile.name,
+            mimeType: mime,
+            sha256,
+            contentBase64: uint8ToBase64(bytes),
+            uploadedBy: actorName,
+          }),
+        }).catch(() => {});
+
+        const doc: WorkspaceDocumentRecord = {
+          id: docId,
+          workspaceId: workspace.id,
+          entityType: 'survey_revision',
+          entityId: activeRevision.revisionId,
+          entityLabel: `${activeSurvey.title} (${revLabel})`,
+          title: evTitle.trim(),
+          category: evCategory,
+          referenceNumber: `EV-${activeSurvey.id.slice(-4).toUpperCase()}`,
+          issuingAuthority: workspace.name,
+          issueDate: now.slice(0, 10),
+          verificationStatus: 'uploaded_unverified',
+          fileName: evSelectedFile.name,
+          mimeType: mime,
+          fileSizeBytes: bytes.byteLength,
+          sha256,
+          blobKey,
+          uploadedBy: actorName,
+          uploadedAtUtc: now,
+          notes: evNoteText.trim() || `Attached to ${activeSurvey.title} (${revLabel})`,
+        };
+        onAddDocument(doc);
+        setEvTitle('');
+        setEvSelectedFile(null);
+        setEvNoteText('');
+        if (evFileInputRef.current) evFileInputRef.current.value = '';
+        onAudit(
+          'document.added',
+          'survey',
+          activeSurvey.id,
+          `Uploaded evidence file "${doc.fileName}" (${bytes.byteLength} bytes, SHA-256 ${sha256.slice(0, 12)}…) to ${activeSurvey.title}.`
+        );
+        setFeedback({
+          tone: 'success',
+          text: `Stored "${doc.fileName}" (${bytes.byteLength.toLocaleString()} bytes · SHA-256 ${sha256.slice(0, 12)}…) locally and queued for sync.`,
+        });
+      } else {
+        // Explicit metadata-only field reference note (never fabricates a synthetic PDF byte count!)
+        const doc: WorkspaceDocumentRecord = {
+          id: docId,
+          workspaceId: workspace.id,
+          entityType: 'survey_revision',
+          entityId: activeRevision.revisionId,
+          entityLabel: `${activeSurvey.title} (${revLabel})`,
+          title: evTitle.trim(),
+          category: evCategory,
+          referenceNumber: `NOTE-${activeSurvey.id.slice(-4).toUpperCase()}`,
+          issuingAuthority: workspace.name,
+          issueDate: now.slice(0, 10),
+          verificationStatus: 'uploaded_unverified',
+          uploadedBy: actorName,
+          uploadedAtUtc: now,
+          notes: evNoteText.trim(),
+        };
+        onAddDocument(doc);
+        setEvTitle('');
+        setEvNoteText('');
+        onAudit('document.added', 'survey', activeSurvey.id, `Recorded field reference note "${doc.title}" on ${activeSurvey.title}.`);
+        setFeedback({ tone: 'success', text: `Recorded field reference note "${doc.title}" (no binary file attached).` });
+      }
+    } catch (err: unknown) {
+      setFeedback({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Failed to store evidence file.',
+      });
+    } finally {
+      setEvBusy(false);
+    }
+  };
+
+  const handleDownloadEvidence = async (doc: WorkspaceDocumentRecord) => {
+    if (doc.blobKey) {
+      try {
+        const stored = await getOfflineBlob(doc.blobKey);
+        if (stored?.blob && stored.blob.size > 0) {
+          const buf = new Uint8Array(await stored.blob.arrayBuffer());
+          triggerBrowserDownload(buf, doc.fileName || stored.fileName, doc.mimeType || stored.mimeType);
+          setFeedback({
+            tone: 'success',
+            text: `Opened stored evidence "${doc.fileName || stored.fileName}" (${buf.byteLength.toLocaleString()} bytes).`,
+          });
+          return;
+        }
+      } catch {
+        // Fall through to server lookup
+      }
+    }
+    try {
+      const res = await fetchWithSession(`/api/v1/evidence/${encodeURIComponent(doc.id)}`);
+      if (res.ok) {
+        const buf = new Uint8Array(await res.arrayBuffer());
+        triggerBrowserDownload(buf, doc.fileName || `${doc.id}.bin`, doc.mimeType || 'application/octet-stream');
+        setFeedback({ tone: 'success', text: `Downloaded "${doc.fileName || doc.id}" from server storage.` });
+        return;
+      }
+    } catch {
+      // Offline or unavailable
+    }
+    setFeedback({
+      tone: 'warning',
+      text: `File unavailable for "${doc.title}" (legacy metadata-only record or binary not present on this device).`,
+    });
   };
 
   return (
@@ -1549,8 +1898,13 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
               areaUnit={areaUnit}
               lengthUnit={lengthUnit}
               startRemotePlotNonce={remotePlotNonce}
+              hasExplicitTarget={true}
+              workspaceId={workspace.id}
               onSelectParcel={() => {}}
               onCreateDrawnParcel={!isRevisionFrozen && canEdit ? handleRemotePlotIntoSurvey : undefined}
+              onSaveEditedParcel={
+                !isRevisionFrozen && canEdit ? handleSaveEditedSurveyBoundary : undefined
+              }
             />
           ) : (
             <ParcelVectorCanvas
@@ -1777,33 +2131,70 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
       {/* TAB 8: EVIDENCE */}
       {currentTab === 'evidence' && (
         <section className="bg-ms-surface border border-ms-border p-4 space-y-3">
-          <h2 className="text-[14px] font-semibold text-ms-ink">
-            Survey Evidence &amp; Field Attachments ({revLabel})
-          </h2>
+          <div className="space-y-0.5">
+            <h2 className="text-[14px] font-semibold text-ms-ink">
+              Survey Evidence &amp; Field Attachments ({revLabel})
+            </h2>
+            <p className="text-[12px] text-ms-secondary">
+              Attach real binary evidence files (JPG, PNG, WebP, PDF, TXT, CSV, JSON up to 5 MB — SHA-256 verified and stored offline in IndexedDB) or record a separate text field note.
+            </p>
+          </div>
 
           {canEdit && (
-            <div className="bg-ms-surface-secondary p-3 grid grid-cols-1 sm:grid-cols-4 gap-2 text-[12px]">
+            <div className="bg-ms-surface-secondary p-3 space-y-2.5 text-[12px]">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  value={evTitle}
+                  onChange={(e) => setEvTitle(e.target.value)}
+                  placeholder="Evidence title (e.g. Beacon C1 photo, Signed witness sheet)…"
+                  className="h-8 px-2.5 bg-ms-surface! sm:col-span-2"
+                />
+                <select
+                  value={evCategory}
+                  onChange={(e) => setEvCategory(e.target.value as WorkspaceDocumentRecord['category'])}
+                  className="h-8 px-2 bg-ms-surface!"
+                >
+                  <option value="other">Field Photo / Evidence</option>
+                  <option value="deed_plan">Deed Plan</option>
+                  <option value="mutation_form">Mutation Form</option>
+                  <option value="lc1_verification">Witness / LC1 Verification</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                <label className="flex items-center gap-2 bg-ms-surface border border-ms-border px-2.5 h-8 cursor-pointer sm:col-span-2 overflow-hidden">
+                  <Upload className="w-3.5 h-3.5 text-ms-secondary shrink-0" />
+                  <span className="truncate text-ms-ink">
+                    {evSelectedFile
+                      ? `${evSelectedFile.name} (${evSelectedFile.size.toLocaleString()} B)`
+                      : 'Choose file (JPG, PNG, WebP, PDF, TXT, CSV, JSON ≤ 5 MB)…'}
+                  </span>
+                  <input
+                    ref={evFileInputRef}
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.csv,.json,image/jpeg,image/png,image/webp,application/pdf,text/plain,text/csv,application/json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] ?? null;
+                      setEvSelectedFile(f);
+                      if (f && !evTitle.trim()) {
+                        setEvTitle(f.name.replace(/\.[^.]+$/, ''));
+                      }
+                    }}
+                  />
+                </label>
+                <Button variant="primary" size="sm" disabled={evBusy} onClick={() => void handleAddEvidence()}>
+                  <Upload className="w-3.5 h-3.5" />
+                  {evSelectedFile ? 'Upload Evidence File' : 'Save Field Note'}
+                </Button>
+              </div>
               <input
                 type="text"
-                value={evTitle}
-                onChange={(e) => setEvTitle(e.target.value)}
-                placeholder="Evidence title (e.g. Beacon photo, Field book)…"
-                className="h-8 px-2.5 bg-ms-surface! sm:col-span-2"
+                value={evNoteText}
+                onChange={(e) => setEvNoteText(e.target.value)}
+                placeholder="Optional field note / monument reference (leave file empty to save a text-only reference note)…"
+                className="w-full h-8 px-2.5 bg-ms-surface!"
               />
-              <select
-                value={evCategory}
-                onChange={(e) => setEvCategory(e.target.value as WorkspaceDocumentRecord['category'])}
-                className="h-8 px-2 bg-ms-surface!"
-              >
-                <option value="other">Field Photo / Evidence</option>
-                <option value="deed_plan">Deed Plan</option>
-                <option value="mutation_form">Mutation Form</option>
-                <option value="lc1_verification">Witness / LC1 Verification</option>
-              </select>
-              <Button variant="primary" size="sm" onClick={handleAddEvidence}>
-                <Upload className="w-3.5 h-3.5" />
-                Attach Evidence
-              </Button>
             </div>
           )}
 
@@ -1811,21 +2202,47 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
             <EmptyState
               icon={<FileText className="w-5 h-5" />}
               title="No survey evidence attached yet"
-              description="Attach field notes, monument photographs, or signed sketches to this survey revision."
+              description="Upload monument photographs, PDFs, or record field witness notes pinned to this survey revision."
             />
           ) : (
             <div className="divide-y divide-ms-border text-[12.5px]">
-              {scopedDocs.map((d) => (
-                <div key={d.id} className="py-2 flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-medium text-ms-ink">{d.title}</div>
-                    <div className="text-[11px] text-ms-muted">
-                      {d.fileName || d.referenceNumber} · Uploaded by {d.uploadedBy} on {d.uploadedAtUtc.slice(0, 10)}
+              {scopedDocs.map((d) => {
+                const hasRealFile = Boolean(d.blobKey && d.fileSizeBytes && d.fileSizeBytes > 0);
+                const isNoteOnly = !d.fileName && !d.blobKey;
+                return (
+                  <div key={d.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium text-ms-ink">{d.title}</div>
+                      <div className="text-[11px] text-ms-muted font-mono">
+                        {d.fileName ? `${d.fileName}` : d.referenceNumber}
+                        {d.fileSizeBytes ? ` · ${d.fileSizeBytes.toLocaleString()} B` : ''}
+                        {d.sha256 ? ` · SHA-256 ${d.sha256.slice(0, 12)}…` : ''}
+                        {` · ${d.uploadedBy} · ${d.uploadedAtUtc.slice(0, 10)}`}
+                      </div>
+                      {d.notes && (
+                        <div className="text-[11.5px] text-ms-secondary mt-0.5">{d.notes}</div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Badge tone="neutral">{d.category}</Badge>
+                      {hasRealFile ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void handleDownloadEvidence(d)}
+                        >
+                          <Download className="w-3 h-3" />
+                          Download
+                        </Button>
+                      ) : isNoteOnly ? (
+                        <Badge tone="neutral">Note only</Badge>
+                      ) : (
+                        <Badge tone="warning">File unavailable</Badge>
+                      )}
                     </div>
                   </div>
-                  <Badge tone="neutral">{d.category}</Badge>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -1989,9 +2406,14 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
       {currentTab === 'outputs' && (
         <div className="space-y-3">
           <section className="bg-ms-surface border border-ms-border p-4 space-y-3">
-            <h2 className="text-[14px] font-semibold text-ms-ink">
-              Generated Outputs &amp; Deliverables ({revLabel})
-            </h2>
+            <div className="space-y-0.5">
+              <h2 className="text-[14px] font-semibold text-ms-ink">
+                Generated Outputs &amp; Deliverables ({revLabel})
+              </h2>
+              <p className="text-[12px] text-ms-secondary">
+                Produces real downloadable bytes with SHA-256 verification pinned to {revLabel}. Unapproved revisions carry a <strong>DRAFT — UNAPPROVED</strong> watermark.
+              </p>
+            </div>
             <div className="bg-ms-surface-secondary p-3 grid grid-cols-1 sm:grid-cols-4 gap-2 text-[12px]">
               <input
                 type="text"
@@ -2010,24 +2432,58 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                 <option value="dxf">AutoCAD DXF</option>
                 <option value="shapefile_zip">ESRI Shapefile ZIP</option>
                 <option value="coordinate_schedule_csv">Coordinate Schedule (CSV)</option>
+                <option value="boundary_package_json">Signed Boundary Package (JSON)</option>
               </select>
-              <Button variant="primary" size="sm" onClick={handleGenerateDeliverable}>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={delivBusy}
+                onClick={() => void handleGenerateDeliverable()}
+              >
                 <Plus className="w-3.5 h-3.5" />
-                Generate Output
+                {delivBusy ? 'Generating…' : 'Generate Output'}
               </Button>
             </div>
 
             {surveyDeliverables.length > 0 && (
               <div className="divide-y divide-ms-border text-[12.5px]">
                 {surveyDeliverables.map((d) => (
-                  <div key={d.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div key={d.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="font-medium text-ms-ink">{d.title}</div>
+                      <div className="font-medium text-ms-ink">
+                        {d.title}{' '}
+                        {d.watermarked && (
+                          <span className="text-[11px] font-normal text-ms-warning">
+                            (DRAFT — UNAPPROVED)
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-ms-muted font-mono">
-                        ID: {d.id} · Pinned rev: {d.surveyRevisionId} · {d.format}
+                        ID: {d.id} · Rev: {d.surveyRevisionId} · v{d.fileVersion} · {d.format}
+                        {d.byteLength ? ` · ${d.byteLength.toLocaleString()} B` : ''}
+                        {d.checksumSha256 ? ` · SHA-256 ${d.checksumSha256.slice(0, 12)}…` : ''}
                       </div>
                     </div>
-                    <Badge tone={d.status === 'shared' ? 'brand' : 'neutral'}>{d.status}</Badge>
+                    <div className="flex items-center gap-1.5">
+                      <Badge tone={d.status === 'shared' ? 'brand' : 'neutral'}>{d.status}</Badge>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleDownloadDeliverable(d)}
+                      >
+                        <Download className="w-3 h-3" />
+                        Download
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={delivBusy}
+                        onClick={() => void handleGenerateDeliverable(d.format, d.title)}
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Reissue
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>

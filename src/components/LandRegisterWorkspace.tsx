@@ -170,16 +170,33 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
               </div>
             </div>
 
-            {canCapture && (
+            <div className="flex items-center gap-1.5 flex-wrap">
               <Button
                 size="sm"
-                variant="primary"
-                onClick={() => onStartSurveyForParcel(selectedParcel.id)}
+                variant="outline"
+                onClick={() =>
+                  onNavigate({
+                    surface: 'workspace',
+                    workspaceId: wsId,
+                    destination: 'map',
+                    parcelId: selectedParcel.id,
+                  })
+                }
               >
-                <Compass className="w-3.5 h-3.5" />
-                Survey this parcel
+                <MapIcon className="w-3.5 h-3.5" />
+                Edit boundary
               </Button>
-            )}
+              {canCapture && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => onStartSurveyForParcel(selectedParcel.id)}
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  Survey this parcel
+                </Button>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-1 border-t border-black/8 pt-2 flex-wrap">
@@ -340,7 +357,25 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
         )}
 
         {currentParcelTab === 'map' && (
-          <div className="bg-ms-surface p-3">
+          <div className="bg-ms-surface p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-[12px]">
+              <span className="font-medium text-ms-ink">Parcel Geometry Preview</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  onNavigate({
+                    surface: 'workspace',
+                    workspaceId: wsId,
+                    destination: 'map',
+                    parcelId: selectedParcel.id,
+                  })
+                }
+              >
+                <MapIcon className="w-3.5 h-3.5" />
+                Open Interactive Boundary Editor
+              </Button>
+            </div>
             <ParcelVectorCanvas
               parcels={[selectedParcel]}
               selectedParcelId={selectedParcel.id}
