@@ -41,6 +41,7 @@ import {
   SectionCard,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { SavedViews } from './ui/SavedViews';
 import { Table } from './ui/Table';
 
 interface Props {
@@ -996,11 +997,13 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter code, name, authority…"
+              aria-label="Filter stations"
               className="h-7 px-2.5 text-[12px] text-ms-ink w-44"
             />
             <select
               value={filterType}
               onChange={(e) => setFilterType(e.target.value as 'all' | SurveyPointType)}
+              aria-label="Filter by station type"
               className="h-7 px-2 text-[11px] text-ms-ink"
             >
               <option value="all">All Types</option>
@@ -1010,6 +1013,16 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                 </option>
               ))}
             </select>
+            <SavedViews<{ search: string; filterType: 'all' | SurveyPointType }>
+              viewsId="surveypoints.markstones"
+              currentState={{ search, filterType }}
+              onApply={(s) => {
+                setSearch(s.search);
+                setFilterType(s.filterType);
+              }}
+              isEmpty={(s) => s.search.trim().length === 0 && s.filterType === 'all'}
+              placeholder="All stations"
+            />
           </div>
         }
         noPadding
