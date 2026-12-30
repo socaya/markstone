@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpDown,
+  ArrowUpRight,
   Compass,
   FileArchive,
   KeyRound,
@@ -96,6 +98,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
 
   const [apiKeyStatus, setApiKeyStatus] = useState<MasterKeyBrief | null>(null);
   const [parcelQuery, setParcelQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'area' | 'name'>('area');
 
   useEffect(() => {
     let active = true;
@@ -126,14 +129,20 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
 
   const visibleParcels = useMemo(() => {
     const q = parcelQuery.trim().toLowerCase();
-    if (!q) return activeParcels;
-    return activeParcels.filter(
-      (p) =>
-        p.revision.alias.toLowerCase().includes(q) ||
-        (p.metadata?.reference ?? '').toLowerCase().includes(q) ||
-        p.revision.methods.join(' ').toLowerCase().includes(q)
+    const filtered = !q
+      ? activeParcels
+      : activeParcels.filter(
+          (p) =>
+            p.revision.alias.toLowerCase().includes(q) ||
+            (p.metadata?.reference ?? '').toLowerCase().includes(q) ||
+            p.revision.methods.join(' ').toLowerCase().includes(q)
+        );
+    return [...filtered].sort((a, b) =>
+      sortBy === 'area'
+        ? b.revision.metrics.netM2 - a.revision.metrics.netM2
+        : a.revision.alias.localeCompare(b.revision.alias)
     );
-  }, [activeParcels, parcelQuery]);
+  }, [activeParcels, parcelQuery, sortBy]);
 
   const totalNetAreaM2 = useMemo(
     () => activeParcels.reduce((sum, p) => sum + p.revision.metrics.netM2, 0),
@@ -166,78 +175,106 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-2.5">
       <PageHeader
         title="Operations Overview"
         description={`${workspaceName || subscription.organizationName} · WGS84 Ellipsoidal · ${workspaceTier ? `${workspaceTier.charAt(0).toUpperCase()}${workspaceTier.slice(1)}` : activePlan.name} Plan`}
         actions={
           <>
-            <Button variant="outline" onClick={() => onNavigate('plots')}>
-              <Layers className="w-4 h-4 text-ms-secondary" />
-              Open Map Explorer
+            <Button variant="outline" size="sm" onClick={() => onNavigate('plots')}>
+              <Layers className="w-3.5 h-3.5 text-ms-secondary" />
+              Map Explorer
             </Button>
-            <Button variant="primary" onClick={() => onNavigate('subdivision')}>
-              <Route className="w-4 h-4" />
+            <Button variant="primary" size="sm" onClick={() => onNavigate('subdivision')}>
+              <Route className="w-3.5 h-3.5" />
               Plan Subdivision
             </Button>
           </>
         }
       />
 
-      {/* Structured 4-Column Operations Strip (Surveying Instrument Band, Tabular Numerals) */}
+      {/* Interactive 4-Column Borderless Tonal KPI Grid */}
       <section
         aria-label="Practice metrics"
-        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-ms-surface border border-ms-border rounded-[8px] divide-y sm:divide-y-0 sm:divide-x divide-ms-border overflow-hidden"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2"
       >
-        <div className="px-5 py-4 space-y-1">
-          <div className="text-xs font-medium text-ms-secondary">Measured Land Portfolio</div>
-          <div className="text-[24px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-brand">
+        <button
+          type="button"
+          onClick={() => onNavigate('plots')}
+          className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-ms-secondary">
+            <span>Measured Land Portfolio</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100 group-hover:text-ms-brand transition-opacity" />
+          </div>
+          <div className="text-[20px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-brand">
             {formatArea(totalNetAreaM2, areaUnit)}
           </div>
-          <div className="text-xs text-ms-muted">
+          <div className="text-[11.5px] text-ms-muted">
             {activeParcels.length} parcel{activeParcels.length === 1 ? '' : 's'} · {pendingQaCount} pending QA
           </div>
-        </div>
+        </button>
 
-        <div className="px-5 py-4 space-y-1">
-          <div className="text-xs font-medium text-ms-secondary">Active Field Job Cards</div>
-          <div className="text-[24px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-ink">
+        <button
+          type="button"
+          onClick={() => onNavigate('ops-jobs')}
+          className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-ms-secondary">
+            <span>Active Field Job Cards</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100 group-hover:text-ms-brand transition-opacity" />
+          </div>
+          <div className="text-[20px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-ink">
             {activeJobs.length}
           </div>
-          <div className="text-xs text-ms-muted">
+          <div className="text-[11.5px] text-ms-muted">
             {jobs.length} total orders · {jobs.filter((j) => j.status === 'qa-review').length} awaiting review
           </div>
-        </div>
+        </button>
 
-        <div className="px-5 py-4 space-y-1">
-          <div className="text-xs font-medium text-ms-secondary">Outstanding Receivables</div>
-          <div className="text-[24px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-ink">
+        <button
+          type="button"
+          onClick={() => onNavigate('ops-invoicing')}
+          className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-ms-secondary">
+            <span>Outstanding Receivables</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100 group-hover:text-ms-brand transition-opacity" />
+          </div>
+          <div className="text-[20px] leading-tight font-semibold font-mono tracking-[-0.02em] tabular-nums text-ms-ink">
             ${outstandingUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
-          <div className="text-xs text-ms-muted">
+          <div className="text-[11.5px] text-ms-muted">
             ${paidUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} collected · {invoices.length} invoices
           </div>
-        </div>
+        </button>
 
-        <div className="px-5 py-4 space-y-1">
-          <div className="text-xs font-medium text-ms-secondary">REST API &amp; GIS Output</div>
-          <div className="font-display text-[22px] leading-tight font-semibold tracking-[-0.02em] text-ms-ink">
+        <button
+          type="button"
+          onClick={() => onNavigate('gis-api')}
+          className="ms-interactive-tile group text-left px-3.5 py-2.5 space-y-0.5"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-ms-secondary">
+            <span>REST API &amp; GIS Output</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100 group-hover:text-ms-brand transition-opacity" />
+          </div>
+          <div className="font-display text-[19px] leading-tight font-semibold tracking-[-0.02em] text-ms-ink">
             {apiKeyStatus?.configured ? 'Key Active' : 'Local Ready'}
           </div>
-          <div className="text-xs text-ms-muted">
+          <div className="text-[11.5px] text-ms-muted truncate">
             {apiKeyStatus?.prefix
               ? `Prefix ${apiKeyStatus.prefix} · ${subscription.shapefileExportsThisMonth + shapefileExportCount} SHP exports`
               : `${subscription.apiCallsThisMonth + apiCallCount} API calls · ${subscription.shapefileExportsThisMonth + shapefileExportCount} SHP exports`}
           </div>
-        </div>
+        </button>
       </section>
 
-      {/* Compact Tool Launch Bar (Tinted Surveying Instrument Strip) */}
+      {/* Compact Direct Workflow Strip */}
       <section
         aria-label="Surveying tools"
-        className="flex flex-wrap items-center justify-between gap-2 bg-ms-surface-secondary border border-ms-border rounded-[8px] px-4 py-2.5"
+        className="flex flex-wrap items-center justify-between gap-2 bg-ms-surface px-3.5 py-2"
       >
-        <span className="text-xs font-semibold text-ms-ink">Direct workflows</span>
+        <span className="text-[11.5px] font-semibold text-ms-secondary">Direct workflows</span>
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             { label: 'Field Capture & GNSS', icon: Compass, target: 'field' as DashboardRouteTarget },
@@ -263,25 +300,34 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
       </section>
 
       {/* Primary Operational Data Tables */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-5">
-        {/* Measured Land Register Table */}
-        <section className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden flex flex-col">
-          <div className="px-4 py-3 bg-ms-surface-secondary border-b border-ms-border flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-[16px] font-semibold tracking-[-0.015em] text-ms-ink">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2.5">
+        {/* Interactive Measured Land Register Table */}
+        <section className="bg-ms-surface overflow-hidden flex flex-col">
+          <div className="px-3.5 py-2 bg-ms-surface-secondary flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-[14.5px] font-semibold tracking-[-0.015em] text-ms-ink">
               Measured Land Register
             </h2>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-ms-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-3 h-3 text-ms-muted absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   aria-label="Filter measured parcels"
                   value={parcelQuery}
                   onChange={(e) => setParcelQuery(e.target.value)}
                   placeholder="Filter parcels…"
-                  className="h-8 w-44 pl-8 pr-2.5 text-xs bg-ms-surface border border-ms-border rounded-[6px] text-ms-ink placeholder:text-ms-muted"
+                  className="h-7 w-40 pl-7 pr-2 text-[11.5px] bg-ms-surface! text-ms-ink placeholder:text-ms-muted"
                 />
               </div>
+              <button
+                type="button"
+                onClick={() => setSortBy((prev) => (prev === 'area' ? 'name' : 'area'))}
+                title={`Sort by ${sortBy === 'area' ? 'name' : 'area'}`}
+                className="inline-flex items-center gap-1 h-7 px-2 text-[11.5px] font-medium bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink"
+              >
+                <ArrowUpDown className="w-3 h-3" />
+                {sortBy === 'area' ? 'Area' : 'Name'}
+              </button>
               <Button variant="ghost" size="sm" onClick={() => onNavigate('plots')}>
                 Map View
               </Button>
@@ -300,13 +346,13 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                 }
               />
             ) : (
-              <table className="w-full text-left border-collapse text-[13px]">
+              <table className="w-full text-left border-collapse text-[12.5px]">
                 <thead>
-                  <tr className="border-b border-ms-border bg-ms-surface-secondary text-xs text-ms-secondary">
-                    <th className="py-2.5 px-4 font-medium">Parcel</th>
-                    <th className="py-2.5 px-3 font-medium">QA Status</th>
-                    <th className="py-2.5 px-3 font-medium text-right">Net Area</th>
-                    <th className="py-2.5 px-4 font-medium text-right">Actions</th>
+                  <tr className="bg-ms-surface-secondary/55 text-[11px] text-ms-secondary">
+                    <th className="py-1.5 px-3.5 font-medium">Parcel</th>
+                    <th className="py-1.5 px-2.5 font-medium">QA Status</th>
+                    <th className="py-1.5 px-2.5 font-medium text-right">Net Area</th>
+                    <th className="py-1.5 px-3.5 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ms-border">
@@ -324,37 +370,50 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                             : { key: 'draft', label: 'Unreviewed' };
 
                     return (
-                      <tr key={p.id} className="hover:bg-ms-surface-hover transition-colors">
-                        <td className="py-2.5 px-4">
-                          <div className="font-medium text-ms-ink">{p.revision.alias}</div>
-                          <div className="text-xs text-ms-muted">
+                      <tr
+                        key={p.id}
+                        onClick={() => onOpenParcel(p.id)}
+                        className="cursor-pointer hover:bg-ms-brand-subtle/60 transition-colors"
+                      >
+                        <td className="py-1.5 px-3.5">
+                          <div className="font-medium text-ms-ink leading-snug">{p.revision.alias}</div>
+                          <div className="text-[11px] text-ms-muted">
                             {p.metadata?.reference || p.sourceLabel} · {p.revision.methods.join(', ')}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-1.5 px-2.5">
                           <StatusIndicator status={qaStatus.key} label={qaStatus.label} />
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-ms-ink whitespace-nowrap">
+                        <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[12px] text-ms-ink whitespace-nowrap">
                           {formatArea(p.revision.metrics.netM2, areaUnit)}
                         </td>
-                        <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-2.5 text-xs">
+                        <td className="py-1.5 px-3.5 text-right whitespace-nowrap space-x-2 text-[11.5px]">
                           <button
                             type="button"
-                            onClick={() => onOpenParcel(p.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenParcel(p.id);
+                            }}
                             className="text-ms-brand hover:underline font-medium"
                           >
                             Map
                           </button>
                           <button
                             type="button"
-                            onClick={() => onOpenSubdivision(p.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenSubdivision(p.id);
+                            }}
                             className="text-ms-secondary hover:text-ms-ink hover:underline"
                           >
                             Subdivide
                           </button>
                           <button
                             type="button"
-                            onClick={() => onOpenPrintPlan(p.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenPrintPlan(p.id);
+                            }}
                             className="inline-flex items-center gap-1 text-ms-secondary hover:text-ms-ink hover:underline"
                             title="Open vector survey print plan"
                           >
@@ -371,10 +430,10 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
           </div>
         </section>
 
-        {/* Active Survey Job Cards Queue */}
-        <section className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden flex flex-col shadow-xs">
-          <div className="px-4 py-3 border-b border-ms-border bg-ms-surface-secondary flex items-center justify-between gap-2">
-            <h2 className="font-display text-[16px] font-semibold tracking-[-0.015em] text-ms-ink">
+        {/* Interactive Survey Job Cards Queue */}
+        <section className="bg-ms-surface overflow-hidden flex flex-col">
+          <div className="px-3.5 py-2 bg-ms-surface-secondary flex items-center justify-between gap-2">
+            <h2 className="font-display text-[14.5px] font-semibold tracking-[-0.015em] text-ms-ink">
               Survey Job Queue
             </h2>
             <div className="flex items-center gap-1">
@@ -388,31 +447,35 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
           </div>
 
           <div className="overflow-x-auto flex-1">
-            <table className="w-full text-left border-collapse text-[13px]">
+            <table className="w-full text-left border-collapse text-[12.5px]">
               <thead>
-                <tr className="border-b border-ms-border bg-ms-surface-secondary text-xs text-ms-secondary">
-                  <th className="py-2.5 px-4 font-medium">Job</th>
-                  <th className="py-2.5 px-3 font-medium">Status</th>
-                  <th className="py-2.5 px-4 font-medium text-right">Due</th>
+                <tr className="bg-ms-surface-secondary/55 text-[11px] text-ms-secondary">
+                  <th className="py-1.5 px-3.5 font-medium">Job</th>
+                  <th className="py-1.5 px-2.5 font-medium">Status</th>
+                  <th className="py-1.5 px-3.5 font-medium text-right">Due</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ms-border">
                 {jobs.slice(0, 6).map((job) => {
                   const st = mapJobStatus(job.status);
                   return (
-                    <tr key={job.id} className="hover:bg-ms-surface-hover transition-colors">
-                      <td className="py-2.5 px-4">
-                        <div className="font-medium text-ms-ink truncate max-w-[230px]">
+                    <tr
+                      key={job.id}
+                      onClick={() => onNavigate('ops-jobs')}
+                      className="cursor-pointer hover:bg-ms-brand-subtle/60 transition-colors"
+                    >
+                      <td className="py-1.5 px-3.5">
+                        <div className="font-medium text-ms-ink leading-snug truncate max-w-[230px]">
                           {job.clientName}
                         </div>
-                        <div className="text-xs text-ms-muted truncate max-w-[230px]">
+                        <div className="text-[11px] text-ms-muted truncate max-w-[230px]">
                           <span className="font-mono">{job.jobCode}</span> · {job.parcelAlias}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3">
+                      <td className="py-1.5 px-2.5">
                         <StatusIndicator status={st.key} label={st.label} />
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-xs text-ms-secondary whitespace-nowrap">
+                      <td className="py-1.5 px-3.5 text-right font-mono tabular-nums text-[11.5px] text-ms-secondary whitespace-nowrap">
                         {job.dueDate}
                       </td>
                     </tr>
@@ -422,7 +485,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             </table>
           </div>
 
-          <div className="px-4 py-2.5 border-t border-ms-border bg-ms-surface-secondary/50 flex items-center justify-between text-xs">
+          <div className="px-3.5 py-2 bg-ms-surface-secondary/60 flex items-center justify-between text-[11.5px]">
             <button
               type="button"
               onClick={() => onNavigate('ops-invoicing')}

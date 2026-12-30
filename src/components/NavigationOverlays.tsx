@@ -300,51 +300,51 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-start justify-center bg-black/45 px-4 pt-16 sm:pt-24"
+      className="no-print fixed inset-0 z-50 flex items-start justify-center bg-[#181f2a]/35 backdrop-blur-[2px] px-3 pt-12 sm:pt-16"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Global workspace search"
     >
       <div
-        className="w-full max-w-xl bg-ms-surface border border-ms-border rounded-[8px] shadow-xl overflow-hidden"
+        className="w-full max-w-xl bg-ms-surface shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        <div className="flex items-center gap-2.5 px-3.5 py-2.5 border-b border-ms-border bg-ms-topbar">
-          <Search className="w-4 h-4 text-ms-muted shrink-0" />
+        <div className="flex items-center gap-2 px-3 py-2 bg-ms-surface-secondary">
+          <Search className="w-3.5 h-3.5 text-ms-muted shrink-0" />
           <input
             ref={inputRef}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search parcels, properties, titles, owners, jobs, clients, or modules…"
-            className="flex-1 bg-transparent text-sm text-ms-ink placeholder:text-ms-muted outline-none"
+            className="flex-1 bg-transparent! text-[13px] text-ms-ink placeholder:text-ms-muted outline-none shadow-none!"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="p-1.5 rounded-[4px] text-ms-secondary hover:bg-ms-surface-secondary"
+            className="p-1 text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto p-2 space-y-2">
+        <div className="max-h-[58vh] overflow-y-auto p-1.5 space-y-1.5">
           {items.length === 0 ? (
-            <div className="py-10 px-4 text-center space-y-1">
-              <div className="text-sm font-semibold text-ms-ink">
+            <div className="py-7 px-3 text-center space-y-1">
+              <div className="text-[13px] font-semibold text-ms-ink">
                 No matching records or modules
               </div>
-              <p className="text-xs text-ms-secondary">
+              <p className="text-[12px] text-ms-secondary">
                 Try searching by parcel alias, property volume/folio, owner name, job code, or workspace module.
               </p>
             </div>
           ) : (
             grouped.map((section) => (
               <div key={section.group} className="space-y-0.5">
-                <div className="px-2.5 pt-1 pb-0.5 text-[11px] font-semibold text-ms-muted">
+                <div className="px-2 pt-1 pb-0.5 text-[10.5px] font-semibold text-ms-muted">
                   {section.group}
                 </div>
                 {section.rows.map(({ item, flatIdx }) => {
@@ -355,18 +355,18 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
                       type="button"
                       onMouseEnter={() => setActiveIndex(flatIdx)}
                       onClick={item.onSelect}
-                      className={`w-full text-left px-2.5 py-2 rounded-[6px] flex items-center justify-between gap-3 transition-colors ${
+                      className={`w-full text-left px-2.5 py-1.5 flex items-center justify-between gap-2.5 transition-colors ${
                         active
                           ? 'bg-ms-brand-subtle text-ms-ink'
                           : 'text-ms-ink hover:bg-ms-surface-secondary'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
                         {groupIcon(item.group)}
                         <div className="min-w-0">
-                          <div className="text-[13px] font-medium truncate">{item.label}</div>
+                          <div className="text-[12.5px] font-medium truncate">{item.label}</div>
                           {item.subtitle && (
-                            <div className="text-xs text-ms-secondary truncate">
+                            <div className="text-[11.5px] text-ms-secondary truncate">
                               {item.subtitle}
                             </div>
                           )}
@@ -385,8 +385,8 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
           )}
         </div>
 
-        <div className="px-3.5 py-2 border-t border-ms-border bg-ms-surface-secondary text-[11px] text-ms-muted flex items-center justify-between">
-          <span>Use ↑ / ↓ to navigate · Enter to open · Esc to close</span>
+        <div className="px-3 py-1.5 bg-ms-surface-secondary text-[11px] text-ms-muted flex items-center justify-between">
+          <span>↑ / ↓ navigate · Enter open · Esc close</span>
           <span className="font-mono">Ctrl / ⌘ K</span>
         </div>
       </div>
@@ -411,32 +411,32 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#181f2a]/35 backdrop-blur-[2px] px-3"
       role="dialog"
       aria-modal="true"
       aria-labelledby="unsaved-modal-title"
       onClick={onStay}
     >
       <div
-        className="w-full max-w-md bg-ms-surface border border-ms-border rounded-[8px] shadow-xl p-5 space-y-4"
+        className="w-full max-w-md bg-ms-surface shadow-[0_12px_32px_rgba(20,28,39,0.16)] p-4 space-y-3"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-ms-warning shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-ms-warning shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h2 id="unsaved-modal-title" className="font-display text-base font-semibold text-ms-ink">
+            <h2 id="unsaved-modal-title" className="font-display text-[15px] font-semibold text-ms-ink">
               Leave with unsaved changes?
             </h2>
-            <p className="text-[13px] text-ms-secondary leading-relaxed">
+            <p className="text-[12.5px] text-ms-secondary leading-snug">
               You have unsaved edits in <strong className="text-ms-ink">{contextLabel}</strong>. Leaving now will discard the active form state unless you save first.
             </p>
           </div>
         </div>
-        <div className="flex items-center justify-end gap-2 pt-1">
-          <Button variant="outline" onClick={onStay}>
+        <div className="flex items-center justify-end gap-1.5 pt-1">
+          <Button variant="outline" size="sm" onClick={onStay}>
             Keep Editing
           </Button>
-          <Button variant="destructive" onClick={onDiscard}>
+          <Button variant="destructive" size="sm" onClick={onDiscard}>
             Discard &amp; Leave
           </Button>
         </div>
@@ -480,37 +480,37 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#181f2a]/35 backdrop-blur-[2px] px-3"
       role="dialog"
       aria-modal="true"
       aria-label="Workspace, role, and measurement unit settings"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-ms-surface border border-ms-border rounded-[8px] shadow-xl overflow-hidden"
+        className="w-full max-w-md bg-ms-surface shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-4 py-3 border-b border-ms-border bg-ms-surface-secondary flex items-center justify-between">
-          <h2 className="font-display text-sm font-semibold text-ms-ink">
+        <div className="px-3.5 py-2.5 bg-ms-surface-secondary flex items-center justify-between">
+          <h2 className="font-display text-[13.5px] font-semibold text-ms-ink">
             Workspace, Role &amp; Surface Controls
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close workspace controls"
-            className="p-1 rounded-[4px] text-ms-secondary hover:bg-ms-border/50"
+            className="p-1 text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="p-4 space-y-4 text-[13px]">
+        <div className="p-3.5 space-y-3 text-[12.5px]">
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-ms-secondary">Active Workspace</span>
+            <span className="text-[11.5px] font-medium text-ms-secondary">Active Workspace</span>
             <select
               value={activeWorkspaceId}
               onChange={(e) => onSelectWorkspace(e.target.value)}
-              className="w-full h-9 px-2.5 rounded-[6px] bg-ms-surface border border-ms-border text-ms-ink text-[13px]"
+              className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
             >
               {workspaces.map((ws) => (
                 <option key={ws.id} value={ws.id}>
@@ -521,11 +521,11 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
           </label>
 
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-ms-secondary">Active RBAC Role</span>
+            <span className="text-[11.5px] font-medium text-ms-secondary">Active RBAC Role</span>
             <select
               value={currentRole}
               onChange={(e) => onSelectRole(e.target.value as WorkspaceRole)}
-              className="w-full h-9 px-2.5 rounded-[6px] bg-ms-surface border border-ms-border text-ms-ink text-[13px]"
+              className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
             >
               {(Object.keys(ROLE_LABELS) as WorkspaceRole[]).map((roleKey) => (
                 <option key={roleKey} value={roleKey}>
@@ -535,11 +535,12 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
             </select>
           </label>
 
-          <div className="space-y-1.5">
-            <span className="text-xs font-medium text-ms-secondary block">Active Surface</span>
-            <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1">
+            <span className="text-[11.5px] font-medium text-ms-secondary block">Active Surface</span>
+            <div className="grid grid-cols-2 gap-1.5">
               <Button
                 variant={surface === 'workspace' ? 'primary' : 'outline'}
+                size="sm"
                 onClick={() => {
                   onSelectSurface('workspace');
                   onClose();
@@ -549,6 +550,7 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
               </Button>
               <Button
                 variant={surface === 'client-portal' ? 'primary' : 'outline'}
+                size="sm"
                 onClick={() => {
                   onSelectSurface('client-portal');
                   onClose();
@@ -560,6 +562,7 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
               {isPlatformOperator(currentRole) && (
                 <Button
                   variant={surface === 'platform-operator' ? 'primary' : 'outline'}
+                  size="sm"
                   className="col-span-2"
                   onClick={() => {
                     onSelectSurface('platform-operator');
@@ -573,13 +576,13 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-2 border-t border-ms-border">
+          <div className="grid grid-cols-2 gap-2 pt-2 bg-ms-surface-secondary/50 -mx-3.5 -mb-3.5 px-3.5 py-2.5">
             <label className="space-y-1">
-              <span className="block text-xs font-medium text-ms-secondary">Area Unit</span>
+              <span className="block text-[11px] font-medium text-ms-secondary">Area Unit</span>
               <select
                 value={areaUnit}
                 onChange={(e) => onChangeAreaUnit(e.target.value as AreaUnit)}
-                className="w-full h-9 px-2.5 rounded-[6px] bg-ms-surface border border-ms-border text-ms-ink text-[13px]"
+                className="w-full h-7 px-2 text-[12px] text-ms-ink bg-ms-surface!"
               >
                 <option value="ha">Hectares (ha)</option>
                 <option value="acres">Acres (ac)</option>
@@ -589,11 +592,11 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
               </select>
             </label>
             <label className="space-y-1">
-              <span className="block text-xs font-medium text-ms-secondary">Length Unit</span>
+              <span className="block text-[11px] font-medium text-ms-secondary">Length Unit</span>
               <select
                 value={lengthUnit}
                 onChange={(e) => onChangeLengthUnit(e.target.value as LengthUnit)}
-                className="w-full h-9 px-2.5 rounded-[6px] bg-ms-surface border border-ms-border text-ms-ink text-[13px]"
+                className="w-full h-7 px-2 text-[12px] text-ms-ink bg-ms-surface!"
               >
                 <option value="m">Metres (m)</option>
                 <option value="ft">Feet (ft)</option>

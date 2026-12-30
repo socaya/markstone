@@ -1,36 +1,41 @@
-# Markstone Colour & Typography Standards
+# Markstone Colour, Geometry & Typography Standards
 
-## 1. Colour Distribution (Concrete & Engineering Palette)
-Built like real-world civil engineering and GIS workstations (Trimble Business Center, AutoCAD Civil 3D, Esri ArcGIS Pro), Markstone uses pure neutral concrete grays, deep architectural charcoal, and authoritative engineering cobalt blue—completely avoiding trendy AI sage/mint washes or decorative gold accents:
-- **Navigation Rail (Deep Architectural Charcoal)**: `#111827` rail backdrop, `#1F2937` controls, `#2D3748` hairline dividers, `#F3F4F6` primary labels, `#9CA3AF` muted labels, and solid `#1D4ED8` Engineering Cobalt active states with crisp white icons.
-- **Concrete Canvas & Drafting Surfaces**: `#E5E7EB` architectural concrete page backdrop, `#F8FAFC` crisp top bar, `#FFFFFF` elevated data cards and forms, `#F1F5F9` cool concrete table headers, `#CBD5E1` structural borders, `#0F172A` primary ink, and `#475569` secondary text.
-- **Primary Brand & Semantic Signal Colours**: `#1D4ED8` Engineering Cobalt (`#1E40AF` hover) concentrated strictly on primary actions, active navigation, focus rings, and GIS boundary vectors. Industrial semantic colours (`#15803D` Verified, `#B45309` Caution/Review, `#B91C1C` Error/Overdue, `#1D4ED8` Active) are reserved exclusively for operational status.
+## 1. Calm, Soft, Borderless Concrete Palette (`0px` Radius)
+Markstone adopts a calm, soft, architectural surface system engineered for long surveying sessions without visual clutter:
+- **Zero Border Radius (`0px`)**: Every plane, button, input, select, tab, modal, badge, and logo mark uses crisp `0px` corners globally.
+- **Borderless Tonal Elevation**: Instead of harsh wireframe box borders, visual structure is defined through soft tonal separation across cool neutral mist and concrete planes:
+  - **Page Canvas**: `#EAEEF2` calm architectural mist
+  - **Top Bar**: `#F4F6F9` soft drafting header (`44px` height, ambient `1px` shadow)
+  - **Primary Planes & Cards**: `#FFFFFF` crisp paper plane
+  - **Recessed Controls, Inputs & Table Headers**: `#F2F5F8` (`#E7ECF2` hover, soft inset `#2451A6` focus)
+  - **Navigation Rail (Calm Matte Slate)**: `#181F2A` (`214px` expanded / `50px` collapsed), `#222B3A` tonal controls, `#2A3547` hover, `#E5EAF1` labels, `#8F9CAE` secondary labels, and `#2451A6` Calm Architectural Cobalt active state.
+- **Primary Accent & Semantic Colours**: `#2451A6` Architectural Cobalt (`#1C428A` hover, `#EBF1FA` subtle interactive tint) paired with calm semantic signals (`#16794B` Verified, `#A85509` Caution, `#B82828` Error).
 
-## 2. Contrast Verification (WCAG 2.2 AA)
-- `#0F172A` on `#FFFFFF`: **17.9:1** (AAA)
-- `#0F172A` on `#E5E7EB`: **14.3:1** (AAA)
-- `#475569` on `#FFFFFF`: **7.6:1** (AAA)
-- `#F3F4F6` on `#111827`: **16.1:1** (AAA)
-- `#FFFFFF` on `#1D4ED8`: **6.7:1** (AA+)
-- `#1D4ED8` on `#EFF6FF`: **6.2:1** (AA+)
-- `#B91C1C` on `#FFFFFF`: **6.5:1** (AA+)
-- `#B45309` on `#FFFBEB`: **4.8:1** (AA)
+## 2. Interactive & Compact Density Principles
+- **High-Density Chrome**: `214px` / `50px` rail, `44px` top bar, `10px–12px` viewport gutters, `28px–32px` compact controls, and dense `py-1.5 px-3.5` data tables maximize spatial viewport area.
+- **Tactile Micro-Feedback**: All interactive planes, KPI tiles, table rows, buttons, and inputs respond smoothly in `140ms cubic-bezier(0.16, 1, 0.3, 1)` with subtle tonal hover lifts and `scale(0.985)` press response.
 
-## 3. Typography System (Self-Hosted 2+1 Font Rule)
-Markstone bundles self-hosted WOFF2 fonts directly via `@fontsource` (imported in `src/main.tsx`) so typography renders immediately and reliably both online and completely offline without external CDN failures:
-- **Display & Headings**: `Bricolage Grotesque` (Weights `500`, `600`, `700`) — distinctive architectural neo-grotesque with crisp ink-trap proportions, `text-wrap: balance`, and `-0.025em` display tracking.
-- **Interface & Body**: `IBM Plex Sans` (Weights `400`, `500`, `600`) — engineered precision UI typeface with clean scannability across tables, forms, and navigation on a native `16px` root `rem` scale.
-- **Coordinates, Bearings, Areas & Code**: `IBM Plex Mono` (Weights `400`, `500`, `600`) — matched monospace family with `font-variant-numeric: tabular-nums` enforced globally on tables and metric readouts.
+## 3. Contrast Verification (WCAG 2.2 AA)
+- `#141C27` on `#FFFFFF`: **16.9:1** (AAA)
+- `#141C27` on `#EAEEF2`: **14.5:1** (AAA)
+- `#4A5668` on `#FFFFFF`: **7.4:1** (AAA)
+- `#E5EAF1` on `#181F2A`: **13.8:1** (AAA)
+- `#FFFFFF` on `#2451A6`: **7.9:1** (AAA)
+- `#2451A6` on `#EBF1FA`: **6.8:1** (AA+)
+
+## 4. Compact Typography System (Self-Hosted 2+1 Font Rule)
+Self-hosted WOFF2 fonts via `@fontsource` (imported in `src/main.tsx`) guarantee reliable offline and online rendering:
+- **Display & Headings**: `Bricolage Grotesque` (Weights `500`, `600`, `700`) with `-0.025em` display tracking.
+- **Interface & Body**: `IBM Plex Sans` (Weights `400`, `500`, `600`) at a compact `13px` (`0.8125rem`) body baseline.
+- **Coordinates, Bearings, Areas & Code**: `IBM Plex Mono` (Weights `400`, `500`, `600`) with `tabular-nums`.
 
 | Element | Size | Weight | Font Family |
 | --- | ---: | ---: | --- |
-| Page Title (`h1`) | `26px` | `700` | Bricolage Grotesque |
-| Section Heading (`h2`) | `16px–18px` | `600` | Bricolage Grotesque |
-| Panel Heading (`h3`) | `14px–15px` | `600` | Bricolage Grotesque |
-| KPI Numerals | `24px` | `600` | IBM Plex Mono (`tabular-nums`) |
-| Body & Standard Controls | `14px` | `400–500` | IBM Plex Sans |
-| Navigation Items | `13px` | `500` | IBM Plex Sans |
-| Table Cells | `13px–14px` | `400` | IBM Plex Sans / IBM Plex Mono |
-| Form Labels | `12px–13px` | `500` | IBM Plex Sans |
-| Supporting Metadata | `12px` | `400` | IBM Plex Sans |
-| Coordinates & Metrics | `12px–13px` | `500` | IBM Plex Mono (`tabular-nums`) |
+| Page Title (`h1`) | `19px` | `700` | Bricolage Grotesque |
+| Section Heading (`h2`) | `14.5px–16.5px` | `600` | Bricolage Grotesque |
+| Panel Heading (`h3`) | `13px` | `600` | Bricolage Grotesque |
+| KPI Numerals | `20px` | `600` | IBM Plex Mono (`tabular-nums`) |
+| Body & Standard Controls | `12.5px–13px` | `400–500` | IBM Plex Sans |
+| Navigation Items | `12.5px` | `400–500` | IBM Plex Sans |
+| Table Cells | `12px–12.5px` | `400` | IBM Plex Sans / IBM Plex Mono |
+| Supporting Metadata | `11px–11.5px` | `400` | IBM Plex Sans |

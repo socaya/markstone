@@ -160,7 +160,7 @@ const DOC_STATUS_OPTIONS: {
 const MAX_LOCAL_FILE_BYTES = 1.5 * 1024 * 1024; // 1.5 MB per local-vault file
 
 const INPUT_CLASS =
-  'w-full h-9 px-3 border border-ms-border rounded-[6px] bg-ms-surface text-[13px] text-ms-ink placeholder:text-ms-muted';
+  'w-full h-8 px-2.5 text-[12.5px] text-ms-ink placeholder:text-ms-muted';
 
 function labelFor<T extends string>(options: { value: T; label: string }[], value?: T): string {
   if (!value) return '—';
@@ -722,17 +722,18 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
   const hasLinkedSurvey = (selectedProp?.linkedParcelIds.length ?? 0) > 0;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       <PageHeader
         title="Properties, Titles & Proof of Ownership"
-        description="Capture complete land holding dossiers: administrative jurisdiction, Certificate of Title & Volume/Folio particulars, Sales Agreements, proprietor records, encumbrances, and SHA-256 verified ownership evidence."
+        description="Complete land holding dossiers: administrative jurisdiction, Certificate of Title & Volume/Folio particulars, Sales Agreements, proprietor records, encumbrances, and SHA-256 verified ownership evidence."
         actions={
           <Button
             variant={formMode !== 'closed' ? 'outline' : 'primary'}
+            size="sm"
             disabled={!canManage}
             onClick={() => (formMode !== 'closed' ? setFormMode('closed') : openCreateForm())}
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             {formMode !== 'closed' ? 'Close Form' : 'New Property Dossier'}
           </Button>
         }
@@ -756,21 +757,21 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
       {formMode !== 'closed' && (
         <form
           onSubmit={handleSaveProperty}
-          className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden text-[13px]"
+          className="bg-ms-surface overflow-hidden text-[12.5px]"
         >
-          <div className="px-5 py-3.5 bg-ms-surface-secondary border-b border-ms-border flex flex-wrap items-center justify-between gap-2">
+          <div className="px-3.5 py-2.5 bg-ms-surface-secondary flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-base font-semibold text-ms-ink">
+              <h2 className="font-display text-[15px] font-semibold text-ms-ink">
                 {formMode === 'edit'
                   ? `Edit Property Dossier — ${selectedProp?.title}`
                   : 'Register Complete Land Property Dossier'}
               </h2>
-              <p className="text-xs text-ms-secondary">
+              <p className="text-[11.5px] text-ms-secondary">
                 Capture jurisdiction, land title register numbers, proprietor &amp; sales agreement
                 particulars, and encumbrances.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <Button variant="outline" size="sm" onClick={() => setFormMode('closed')}>
                 Cancel
               </Button>
@@ -780,10 +781,10 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
             </div>
           </div>
 
-          <div className="p-5 space-y-6">
+          <div className="p-3.5 space-y-4">
             {/* Section 1: Jurisdiction & Parcel Location */}
-            <section className="space-y-3">
-              <h3 className="font-display text-sm font-semibold text-ms-ink pb-1.5 border-b border-ms-border">
+            <section className="space-y-2.5">
+              <h3 className="font-display text-[13px] font-semibold text-ms-ink pb-1">
                 1. Administrative Jurisdiction &amp; Parcel Identification
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
@@ -1286,34 +1287,34 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
       )}
 
       {/* SPLIT VIEW: PROPERTY REGISTER LIST + FULL PROPERTY DOSSIER INSPECTOR */}
-      <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[296px_minmax(0,1fr)] gap-2.5">
         {/* Left Register Column */}
-        <div className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden flex flex-col">
-          <div className="px-4 py-3 bg-ms-surface-secondary border-b border-ms-border text-[13px] font-semibold text-ms-ink flex items-center justify-between">
+        <div className="bg-ms-surface overflow-hidden flex flex-col">
+          <div className="px-3 py-2 bg-ms-surface-secondary text-[12.5px] font-semibold text-ms-ink flex items-center justify-between">
             <span className="font-display">
               Property Register ({filteredProperties.length}
               {filteredProperties.length !== properties.length ? ` of ${properties.length}` : ''})
             </span>
-            <Building className="w-4 h-4 text-ms-brand" />
+            <Building className="w-3.5 h-3.5 text-ms-brand" />
           </div>
 
-          <div className="p-3 border-b border-ms-border bg-ms-surface-secondary/60 flex items-center gap-2">
+          <div className="p-2 bg-ms-surface-secondary/50 flex items-center gap-1.5">
             <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-ms-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3 h-3 text-ms-muted absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 aria-label="Filter registered properties"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search title, Vol/Folio, owner…"
-                className="w-full h-8 pl-8 pr-2.5 text-xs border border-ms-border rounded-[6px] bg-ms-surface text-ms-ink placeholder:text-ms-muted"
+                placeholder="Search title, Vol/Folio…"
+                className="w-full h-7 pl-7 pr-2 text-[11.5px] bg-ms-surface! text-ms-ink placeholder:text-ms-muted"
               />
             </div>
             <select
               aria-label="Filter by tenure regime"
               value={tenureFilter}
               onChange={(e) => setTenureFilter(e.target.value)}
-              className="h-8 px-2 text-xs border border-ms-border rounded-[6px] bg-ms-surface text-ms-ink"
+              className="h-7 px-1.5 text-[11.5px] bg-ms-surface! text-ms-ink"
             >
               <option value="all">All tenure</option>
               {TENURE_OPTIONS.map((t) => (
@@ -1345,22 +1346,22 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                     key={prop.id}
                     type="button"
                     onClick={() => setSelectedPropId(prop.id)}
-                    className={`w-full text-left p-3.5 space-y-1.5 transition-colors ${
+                    className={`w-full text-left px-3 py-2 space-y-1 transition-colors ${
                       isSel ? 'bg-ms-brand-subtle' : 'hover:bg-ms-surface-hover'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <div className="flex items-center justify-between gap-2 text-[12.5px]">
                       <span className="font-semibold text-ms-ink truncate">{prop.title}</span>
-                      <span className="font-mono text-xs tabular-nums font-semibold text-ms-brand shrink-0">
+                      <span className="font-mono text-[11.5px] tabular-nums font-semibold text-ms-brand shrink-0">
                         {formatArea(totalM2, areaUnit)}
                       </span>
                     </div>
-                    <div className="text-xs text-ms-secondary truncate">
+                    <div className="text-[11.5px] text-ms-secondary truncate">
                       {prop.district} · {prop.blockNumber} / {prop.plotNumber}
                     </div>
-                    <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
                       <StatusIndicator status={vMeta.status} label={vMeta.label} />
-                      <span className="font-mono text-[11px] text-ms-muted">
+                      <span className="font-mono text-[10.5px] text-ms-muted">
                         {docCount} doc{docCount === 1 ? '' : 's'}
                       </span>
                     </div>
@@ -1372,7 +1373,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
         </div>
 
         {/* Right Detailed Property Dossier Inspector */}
-        <div className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden flex flex-col text-[13px]">
+        <div className="bg-ms-surface overflow-hidden flex flex-col text-[12.5px]">
           {!selectedProp ? (
             <EmptyState
               title="No property selected"
@@ -1381,11 +1382,11 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
           ) : (
             <>
               {/* Dossier Summary Header */}
-              <div className="p-5 bg-ms-surface-secondary/70 border-b border-ms-border space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <h2 className="font-display text-lg font-bold text-ms-ink">
+              <div className="p-3.5 bg-ms-surface-secondary/70 space-y-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-2.5">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display text-[16.5px] font-bold text-ms-ink">
                         {selectedProp.title}
                       </h2>
                       <StatusIndicator
@@ -1393,7 +1394,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                         label={verificationIndicator(selectedProp.verificationStatus).label}
                       />
                     </div>
-                    <div className="text-xs text-ms-secondary">
+                    <div className="text-[11.5px] text-ms-secondary">
                       Proprietor:{' '}
                       <strong className="text-ms-ink font-medium">
                         {selectedProp.ownerClaimant}
@@ -1409,7 +1410,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     {canManage && (
                       <Button
                         variant="outline"
@@ -1417,7 +1418,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                         onClick={() => openEditForm(selectedProp)}
                       >
                         <Edit3 className="w-3.5 h-3.5" />
-                        Edit Details
+                        Edit
                       </Button>
                     )}
                     <Button
@@ -1426,7 +1427,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                       onClick={() => handleExportPropertyDossier(selectedProp)}
                     >
                       <Download className="w-3.5 h-3.5" />
-                      Export Dossier
+                      Export
                     </Button>
                     {canManage && (
                       <Button
@@ -1443,27 +1444,27 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                 </div>
 
                 {/* Compact Evidence & Measurement Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-ms-border text-xs">
-                  <div>
-                    <div className="text-ms-muted">Measured WGS84 Area</div>
-                    <div className="font-mono font-semibold text-sm tabular-nums text-ms-brand mt-0.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-[11.5px]">
+                  <div className="bg-ms-surface px-2.5 py-1.5">
+                    <div className="text-[10.5px] text-ms-muted">Measured WGS84 Area</div>
+                    <div className="font-mono font-semibold text-[13px] tabular-nums text-ms-brand mt-0.5">
                       {formatArea(computeLinkedAreaM2(selectedProp), areaUnit)}
                     </div>
                   </div>
-                  <div>
-                    <div className="text-ms-muted">Declared Title Area</div>
+                  <div className="bg-ms-surface px-2.5 py-1.5">
+                    <div className="text-[10.5px] text-ms-muted">Declared Title Area</div>
                     <div className="font-medium text-ms-ink mt-0.5 truncate">
                       {selectedProp.declaredAreaText || 'Not specified'}
                     </div>
                   </div>
-                  <div>
-                    <div className="text-ms-muted">Proof of Ownership</div>
+                  <div className="bg-ms-surface px-2.5 py-1.5">
+                    <div className="text-[10.5px] text-ms-muted">Proof of Ownership</div>
                     <div className="font-mono font-semibold text-ms-ink mt-0.5">
                       {docs.length} document{docs.length === 1 ? '' : 's'} attached
                     </div>
                   </div>
-                  <div>
-                    <div className="text-ms-muted">Encumbrance Posture</div>
+                  <div className="bg-ms-surface px-2.5 py-1.5">
+                    <div className="text-[10.5px] text-ms-muted">Encumbrance Posture</div>
                     <div className="mt-0.5">
                       <StatusIndicator
                         status={encumbranceIndicator(selectedProp.encumbranceStatus).status}
@@ -1475,15 +1476,15 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
               </div>
 
               {/* Dossier Sub-Tabs */}
-              <div className="px-5 py-2.5 border-b border-ms-border bg-ms-surface flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-1 p-0.5 bg-ms-surface-secondary border border-ms-border rounded-[6px]">
+              <div className="px-3.5 py-2 bg-ms-surface flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-0.5 p-0.5 bg-ms-surface-secondary">
                   {(
                     [
                       { id: 'title', label: 'Title & Jurisdiction', icon: ShieldCheck },
-                      { id: 'ownership', label: 'Owner & Sales Agreement', icon: FileText },
+                      { id: 'ownership', label: 'Owner & Sales', icon: FileText },
                       {
                         id: 'documents',
-                        label: `Proof of Ownership Vault (${docs.length})`,
+                        label: `Ownership Vault (${docs.length})`,
                         icon: FileCheck2,
                       },
                       {
@@ -1499,10 +1500,10 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                         key={t.id}
                         type="button"
                         onClick={() => setDetailTab(t.id)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] whitespace-nowrap transition-colors ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors ${
                           detailTab === t.id
                             ? 'bg-ms-brand text-white'
-                            : 'text-ms-secondary hover:text-ms-ink'
+                            : 'text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink'
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" />
@@ -1515,12 +1516,12 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
 
               {/* SUB-TAB 1: TITLE & JURISDICTION */}
               {detailTab === 'title' && (
-                <div className="p-5 space-y-5">
-                  <section className="space-y-2.5">
-                    <h3 className="font-display text-sm font-semibold text-ms-ink">
+                <div className="p-3.5 space-y-3.5">
+                  <section className="space-y-2">
+                    <h3 className="font-display text-[13px] font-semibold text-ms-ink">
                       Land Title &amp; Registry Register Particulars
                     </h3>
-                    <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 bg-ms-surface-secondary border border-ms-border rounded-[6px] p-4 text-xs">
+                    <dl className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-ms-surface-secondary p-3 text-xs">
                       <div>
                         <dt className="text-ms-muted">Title / Instrument Type</dt>
                         <dd className="font-medium text-ms-ink mt-0.5">
@@ -1673,12 +1674,12 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
 
               {/* SUB-TAB 2: REGISTERED PROPRIETOR & SALES AGREEMENT / CONVEYANCE */}
               {detailTab === 'ownership' && (
-                <div className="p-5 space-y-5">
-                  <section className="space-y-2.5">
-                    <h3 className="font-display text-sm font-semibold text-ms-ink">
+                <div className="p-3.5 space-y-3.5">
+                  <section className="space-y-2">
+                    <h3 className="font-display text-[13px] font-semibold text-ms-ink">
                       Registered Proprietor / Claimant Record
                     </h3>
-                    <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 bg-ms-surface-secondary border border-ms-border rounded-[6px] p-4 text-xs">
+                    <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-ms-surface-secondary p-3 text-xs">
                       <div>
                         <dt className="text-ms-muted">Proprietor / Claimant</dt>
                         <dd className="font-semibold text-ms-ink mt-0.5">
@@ -1715,7 +1716,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                           {selectedProp.ownerPostalAddress || '—'}
                         </dd>
                       </div>
-                      <div className="sm:col-span-3 pt-2 border-t border-ms-border">
+                      <div className="sm:col-span-3 pt-1.5">
                         <dt className="text-ms-muted">Co-Owners / Joint Proprietors</dt>
                         <dd className="text-ms-ink mt-0.5">
                           {selectedProp.coOwners || 'None recorded'}
@@ -1724,11 +1725,11 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                     </dl>
                   </section>
 
-                  <section className="space-y-2.5">
-                    <h3 className="font-display text-sm font-semibold text-ms-ink">
+                  <section className="space-y-2">
+                    <h3 className="font-display text-[13px] font-semibold text-ms-ink">
                       Acquisition &amp; Sales Agreement Particulars
                     </h3>
-                    <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 bg-ms-surface-secondary border border-ms-border rounded-[6px] p-4 text-xs">
+                    <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-ms-surface-secondary p-3 text-xs">
                       <div>
                         <dt className="text-ms-muted">Acquisition Method</dt>
                         <dd className="font-medium text-ms-ink mt-0.5">
@@ -1774,9 +1775,9 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
 
               {/* SUB-TAB 3: PROOF OF OWNERSHIP, TITLES & SALES AGREEMENTS VAULT */}
               {detailTab === 'documents' && (
-                <div className="p-5 space-y-4">
+                <div className="p-3.5 space-y-3">
                   {/* Evidence Completeness Bar */}
-                  <div className="p-3.5 rounded-[6px] bg-ms-surface-secondary border border-ms-border flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="p-2.5 bg-ms-surface-secondary flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
                       <span className="font-semibold text-ms-ink">Ownership Evidence Checklist:</span>
                       {[
@@ -1985,15 +1986,15 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                       />
                     </div>
                   ) : (
-                    <div className="border border-ms-border rounded-[6px] overflow-x-auto">
+                    <div className="overflow-x-auto bg-ms-surface-secondary/35">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="bg-ms-surface-secondary border-b border-ms-border text-ms-secondary">
-                            <th className="py-2.5 px-3.5 font-semibold">Document &amp; Category</th>
-                            <th className="py-2.5 px-3 font-semibold">Ref &amp; Authority</th>
-                            <th className="py-2.5 px-3 font-semibold">Date &amp; File Hash</th>
-                            <th className="py-2.5 px-3 font-semibold">Verification</th>
-                            <th className="py-2.5 px-3.5 font-semibold text-right">Actions</th>
+                          <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary">
+                            <th className="py-1.5 px-3 font-semibold">Document &amp; Category</th>
+                            <th className="py-1.5 px-2.5 font-semibold">Ref &amp; Authority</th>
+                            <th className="py-1.5 px-2.5 font-semibold">Date &amp; File Hash</th>
+                            <th className="py-1.5 px-2.5 font-semibold">Verification</th>
+                            <th className="py-1.5 px-3 font-semibold text-right">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-ms-border">
@@ -2002,10 +2003,10 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                               DOC_STATUS_OPTIONS.find((s) => s.value === doc.verificationStatus) ??
                               DOC_STATUS_OPTIONS[0];
                             return (
-                              <tr key={doc.id} className="hover:bg-ms-surface-hover">
-                                <td className="py-3 px-3.5">
+                              <tr key={doc.id} className="hover:bg-ms-surface-hover transition-colors">
+                                <td className="py-2 px-3">
                                   <div className="font-semibold text-ms-ink">{doc.title}</div>
-                                  <div className="text-[11px] text-ms-brand font-medium mt-0.5">
+                                  <div className="text-[11px] text-ms-brand font-medium">
                                     {labelFor(DOC_CATEGORY_OPTIONS, doc.category)}
                                   </div>
                                   {doc.notes && (
@@ -2014,15 +2015,15 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                                     </div>
                                   )}
                                 </td>
-                                <td className="py-3 px-3">
+                                <td className="py-2 px-2.5">
                                   <div className="font-mono text-ms-ink">{doc.referenceNumber}</div>
-                                  <div className="text-[11px] text-ms-secondary mt-0.5">
+                                  <div className="text-[11px] text-ms-secondary">
                                     {doc.issuingAuthority}
                                   </div>
                                 </td>
-                                <td className="py-3 px-3 font-mono tabular-nums">
+                                <td className="py-2 px-2.5 font-mono tabular-nums">
                                   <div className="text-ms-ink">{doc.issueDate}</div>
-                                  <div className="text-[11px] text-ms-muted mt-0.5">
+                                  <div className="text-[11px] text-ms-muted">
                                     {doc.fileName
                                       ? `${doc.fileName} (${formatBytes(doc.fileSizeBytes)})`
                                       : 'Registry reference record'}
@@ -2036,7 +2037,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                                     </div>
                                   )}
                                 </td>
-                                <td className="py-3 px-3">
+                                <td className="py-2 px-2.5">
                                   {canManage ? (
                                     <select
                                       aria-label={`Verification status for ${doc.title}`}
@@ -2047,7 +2048,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                                           e.target.value as PropertyDocumentVerificationStatus
                                         )
                                       }
-                                      className="h-7 px-2 border border-ms-border rounded-[4px] bg-ms-surface text-[11px] text-ms-ink"
+                                      className="h-7 px-2 text-[11px] text-ms-ink"
                                     >
                                       {DOC_STATUS_OPTIONS.map((s) => (
                                         <option key={s.value} value={s.value}>
@@ -2062,7 +2063,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                                     />
                                   )}
                                 </td>
-                                <td className="py-3 px-3.5 text-right whitespace-nowrap space-x-2">
+                                <td className="py-2 px-3 text-right whitespace-nowrap space-x-2">
                                   {doc.dataUrl && (
                                     <button
                                       type="button"
@@ -2096,10 +2097,10 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
 
               {/* SUB-TAB 4: LINKED MEASURED PARCELS */}
               {detailTab === 'parcels' && (
-                <div className="p-5 space-y-3">
+                <div className="p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-display text-sm font-semibold text-ms-ink flex items-center gap-1.5">
-                      <Link2 className="w-4 h-4 text-ms-brand" />
+                    <h3 className="font-display text-[13px] font-semibold text-ms-ink flex items-center gap-1.5">
+                      <Link2 className="w-3.5 h-3.5 text-ms-brand" />
                       Linked Measured WGS84 Parcels ({selectedProp.linkedParcelIds.length})
                     </h3>
                     {!canManage && (
@@ -2107,13 +2108,13 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                     )}
                   </div>
 
-                  <div className="border border-ms-border rounded-[6px] divide-y divide-ms-border max-h-80 overflow-y-auto">
+                  <div className="bg-ms-surface-secondary/40 divide-y divide-ms-border max-h-80 overflow-y-auto">
                     {parcels.map((p) => {
                       const isLinked = selectedProp.linkedParcelIds.includes(p.revision.parcelId);
                       return (
                         <div
                           key={p.id}
-                          className="px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-ms-surface-hover"
+                          className="px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-ms-surface-hover transition-colors"
                         >
                           <label className="inline-flex items-center gap-2.5 min-w-0 cursor-pointer">
                             <input
