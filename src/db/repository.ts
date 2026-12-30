@@ -1,0 +1,1127 @@
+import { and, desc, eq } from 'drizzle-orm';
+import { db, isPostgresConfigured } from './index.ts';
+import {
+  apiTokens,
+  auditLogs,
+  clients,
+  documents,
+  invoices,
+  jobs,
+  mapLayers,
+  parcels,
+  projects,
+  properties,
+  qualityReviews,
+  shareGrants,
+  surveyPoints,
+  users,
+  webhookDeliveries,
+  webhookSubscriptions,
+  workspaceMembers,
+  workspaces,
+} from './schema.ts';
+
+function wrapDbError(context: string, error: unknown): never {
+  console.error(`[Markstone DB] ${context}:`, error);
+  throw new Error('Database operation failed. Please try again later.', { cause: error });
+}
+
+export async function upsertUserAccount(params: {
+  uid: string;
+  email: string;
+  displayName?: string;
+  photoUrl?: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .insert(users)
+      .values({
+        uid: params.uid,
+        email: params.email,
+        displayName: params.displayName ?? '',
+        photoUrl: params.photoUrl ?? '',
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: users.uid,
+        set: {
+          email: params.email,
+          displayName: params.displayName ?? '',
+          photoUrl: params.photoUrl ?? '',
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return row;
+  } catch (error) {
+    wrapDbError('upsertUserAccount', error);
+  }
+}
+
+export async function ensureWorkspaceExists(ws: {
+  id: string;
+  slug: string;
+  name: string;
+  tier?: string;
+  country?: string;
+  defaultUnit?: string;
+  currency?: string;
+  licenseNumber?: string;
+  sealText?: string;
+  letterheadAddress?: string;
+  taxRatePct?: number;
+  seatLimit?: number;
+  status?: string;
+  ownerUid?: string;
+  settingsJson?: Record<string, unknown>;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .insert(workspaces)
+      .values({
+        id: ws.id,
+        slug: ws.slug,
+        name: ws.name,
+        tier: ws.tier ?? 'business',
+        country: ws.country ?? 'Uganda',
+        defaultUnit: ws.defaultUnit ?? 'acres',
+        currency: ws.currency ?? 'USD',
+        licenseNumber: ws.licenseNumber ?? '',
+        sealText: ws.sealText ?? '',
+        letterheadAddress: ws.letterheadAddress ?? '',
+        taxRatePct: ws.taxRatePct ?? 18,
+        seatLimit: ws.seatLimit ?? 10,
+        status: ws.status ?? 'active',
+        ownerUid: ws.ownerUid ?? '',
+        settingsJson: ws.settingsJson ?? {},
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: workspaces.id,
+        set: {
+          name: ws.name,
+          tier: ws.tier ?? 'business',
+          country: ws.country ?? 'Uganda',
+          defaultUnit: ws.defaultUnit ?? 'acres',
+          currency: ws.currency ?? 'USD',
+          licenseNumber: ws.licenseNumber ?? '',
+          sealText: ws.sealText ?? '',
+          letterheadAddress: ws.letterheadAddress ?? '',
+          taxRatePct: ws.taxRatePct ?? 18,
+          seatLimit: ws.seatLimit ?? 10,
+          status: ws.status ?? 'active',
+          settingsJson: ws.settingsJson ?? {},
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return row;
+  } catch (error) {
+    wrapDbError('ensureWorkspaceExists', error);
+  }
+}
+
+export async function listWorkspacesDb() {
+  if (!isPostgresConfigured()) return [];
+  try {
+    return await db.select().from(workspaces).orderBy(workspaces.name);
+  } catch (error) {
+    wrapDbError('listWorkspacesDb', error);
+  }
+}
+
+export async function appendAuditLogDb(entry: {
+  id: string;
+  workspaceId: string;
+  actorName: string;
+  actorRole: string;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  summary: string;
+  timestamp: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    await ensureWorkspaceExists({
+      id: entry.workspaceId,
+      slug: entry.workspaceId,
+      name: entry.workspaceId,
+    }).catch(() => null);
+    const [row] = await db
+      .insert(auditLogs)
+      .values(entry)
+      .onConflictDoNothing()
+      .returning();
+    return row ?? entry;
+  } catch (error) {
+    console.error('[Markstone DB] appendAuditLogDb error:', error);
+    return null;
+  }
+}
+
+export async function listAuditLogsDb(workspaceId?: string, limitCount = 100) {
+  if (!isPostgresConfigured()) return [];
+  try {
+    const query = workspaceId
+      ? db
+          .select()
+          .from(auditLogs)
+          .where(eq(auditLogs.workspaceId, workspaceId))
+          .orderBy(desc(auditLogs.timestamp))
+          .limit(limitCount)
+      : db.select().from(auditLogs).orderBy(desc(auditLogs.timestamp)).limit(limitCount);
+    return await query;
+  } catch (error) {
+    wrapDbError('listAuditLogsDb', error);
+  }
+}
+
+export async function upsertParcelDb(record: {
+  id: string;
+  workspaceId: string;
+  origin: string;
+  sourceLabel: string;
+  alias: string;
+  currentRevisionId: string;
+  revisionJson: unknown;
+  historyJson: unknown;
+  metadataJson: unknown;
+  updatedBy: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .insert(parcels)
+      .values({
+        ...record,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: parcels.id,
+        set: {
+          alias: record.alias,
+          origin: record.origin,
+          sourceLabel: record.sourceLabel,
+          currentRevisionId: record.currentRevisionId,
+          revisionJson: record.revisionJson,
+          historyJson: record.historyJson,
+          metadataJson: record.metadataJson,
+          deletedAt: null,
+          updatedBy: record.updatedBy,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return row;
+  } catch (error) {
+    wrapDbError('upsertParcelDb', error);
+  }
+}
+
+export async function listParcelsDb(workspaceId: string) {
+  if (!isPostgresConfigured()) return [];
+  try {
+    return await db
+      .select()
+      .from(parcels)
+      .where(eq(parcels.workspaceId, workspaceId))
+      .orderBy(desc(parcels.updatedAt));
+  } catch (error) {
+    wrapDbError('listParcelsDb', error);
+  }
+}
+
+export async function getParcelDb(workspaceId: string, parcelId: string) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const rows = await db
+      .select()
+      .from(parcels)
+      .where(and(eq(parcels.workspaceId, workspaceId), eq(parcels.id, parcelId)))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    wrapDbError('getParcelDb', error);
+  }
+}
+
+export async function saveApiTokenDb(token: {
+  id: string;
+  workspaceId: string;
+  label: string;
+  prefix: string;
+  tokenHash: string;
+  scopesJson: string[];
+  createdBy: string;
+  createdAt: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db.insert(apiTokens).values(token).returning();
+    return row;
+  } catch (error) {
+    wrapDbError('saveApiTokenDb', error);
+  }
+}
+
+export async function listApiTokensDb(workspaceId: string) {
+  if (!isPostgresConfigured()) return [];
+  try {
+    return await db
+      .select()
+      .from(apiTokens)
+      .where(eq(apiTokens.workspaceId, workspaceId))
+      .orderBy(desc(apiTokens.createdAt));
+  } catch (error) {
+    wrapDbError('listApiTokensDb', error);
+  }
+}
+
+export async function findApiTokenByHashDb(tokenHash: string) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const rows = await db
+      .select()
+      .from(apiTokens)
+      .where(eq(apiTokens.tokenHash, tokenHash))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    wrapDbError('findApiTokenByHashDb', error);
+  }
+}
+
+export async function revokeApiTokenDb(workspaceId: string, tokenId: string) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .update(apiTokens)
+      .set({ revokedAt: new Date().toISOString() })
+      .where(and(eq(apiTokens.workspaceId, workspaceId), eq(apiTokens.id, tokenId)))
+      .returning();
+    return row ?? null;
+  } catch (error) {
+    wrapDbError('revokeApiTokenDb', error);
+  }
+}
+
+export async function listWebhookSubscriptionsDb(workspaceId: string) {
+  if (!isPostgresConfigured()) return [];
+  try {
+    return await db
+      .select()
+      .from(webhookSubscriptions)
+      .where(eq(webhookSubscriptions.workspaceId, workspaceId))
+      .orderBy(desc(webhookSubscriptions.createdAt));
+  } catch (error) {
+    wrapDbError('listWebhookSubscriptionsDb', error);
+  }
+}
+
+export async function upsertWebhookSubscriptionDb(sub: {
+  id: string;
+  workspaceId: string;
+  url: string;
+  eventsJson: string[];
+  secretHash: string;
+  secretPreview: string;
+  active: boolean;
+  createdAt: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .insert(webhookSubscriptions)
+      .values(sub)
+      .onConflictDoUpdate({
+        target: webhookSubscriptions.id,
+        set: {
+          url: sub.url,
+          eventsJson: sub.eventsJson,
+          secretHash: sub.secretHash,
+          secretPreview: sub.secretPreview,
+          active: sub.active,
+        },
+      })
+      .returning();
+    return row;
+  } catch (error) {
+    wrapDbError('upsertWebhookSubscriptionDb', error);
+  }
+}
+
+export async function deleteWebhookSubscriptionDb(workspaceId: string, id: string) {
+  if (!isPostgresConfigured()) return false;
+  try {
+    const rows = await db
+      .delete(webhookSubscriptions)
+      .where(and(eq(webhookSubscriptions.workspaceId, workspaceId), eq(webhookSubscriptions.id, id)))
+      .returning();
+    return rows.length > 0;
+  } catch (error) {
+    wrapDbError('deleteWebhookSubscriptionDb', error);
+  }
+}
+
+export async function saveWebhookDeliveryDb(delivery: {
+  id: string;
+  workspaceId: string;
+  subscriptionId: string;
+  event: string;
+  targetUrl: string;
+  status: string;
+  httpStatus: number | null;
+  signature: string;
+  attempts: number;
+  payloadJson: unknown;
+  timestamp: string;
+}) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [row] = await db
+      .insert(webhookDeliveries)
+      .values(delivery)
+      .onConflictDoNothing()
+      .returning();
+    return row ?? delivery;
+  } catch (error) {
+    wrapDbError('saveWebhookDeliveryDb', error);
+  }
+}
+
+export async function listWebhookDeliveriesDb(workspaceId: string, limitCount = 50) {
+  if (!isPostgresConfigured()) return [];
+  try {
+    return await db
+      .select()
+      .from(webhookDeliveries)
+      .where(eq(webhookDeliveries.workspaceId, workspaceId))
+      .orderBy(desc(webhookDeliveries.timestamp))
+      .limit(limitCount);
+  } catch (error) {
+    wrapDbError('listWebhookDeliveriesDb', error);
+  }
+}
+
+export async function loadWorkspaceBundleDb(workspaceId: string) {
+  if (!isPostgresConfigured()) return null;
+  try {
+    const [
+      wsRows,
+      memberRows,
+      parcelRows,
+      pointRows,
+      layerRows,
+      propertyRows,
+      docRows,
+      clientRows,
+      projectRows,
+      grantRows,
+      qaRows,
+      jobRows,
+      invoiceRows,
+      auditRows,
+    ] = await Promise.all([
+      db.select().from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1),
+      db.select().from(workspaceMembers).where(eq(workspaceMembers.workspaceId, workspaceId)),
+      db.select().from(parcels).where(eq(parcels.workspaceId, workspaceId)),
+      db.select().from(surveyPoints).where(eq(surveyPoints.workspaceId, workspaceId)),
+      db.select().from(mapLayers).where(eq(mapLayers.workspaceId, workspaceId)),
+      db.select().from(properties).where(eq(properties.workspaceId, workspaceId)),
+      db.select().from(documents).where(eq(documents.workspaceId, workspaceId)),
+      db.select().from(clients).where(eq(clients.workspaceId, workspaceId)),
+      db.select().from(projects).where(eq(projects.workspaceId, workspaceId)),
+      db.select().from(shareGrants).where(eq(shareGrants.workspaceId, workspaceId)),
+      db.select().from(qualityReviews).where(eq(qualityReviews.workspaceId, workspaceId)),
+      db.select().from(jobs).where(eq(jobs.workspaceId, workspaceId)),
+      db.select().from(invoices).where(eq(invoices.workspaceId, workspaceId)),
+      db
+        .select()
+        .from(auditLogs)
+        .where(eq(auditLogs.workspaceId, workspaceId))
+        .orderBy(desc(auditLogs.timestamp))
+        .limit(100),
+    ]);
+
+    return {
+      workspace: wsRows[0] ?? null,
+      members: memberRows,
+      parcels: parcelRows,
+      surveyPoints: pointRows,
+      mapLayers: layerRows,
+      properties: propertyRows,
+      documents: docRows,
+      clients: clientRows,
+      projects: projectRows,
+      shareGrants: grantRows,
+      qualityReviews: qaRows,
+      jobs: jobRows,
+      invoices: invoiceRows,
+      auditLogs: auditRows,
+    };
+  } catch (error) {
+    wrapDbError('loadWorkspaceBundleDb', error);
+  }
+}
+
+export interface WorkspaceSyncPushPayload {
+  workspace: {
+    id: string;
+    slug: string;
+    name: string;
+    tier: string;
+    country: string;
+    defaultUnit: string;
+    currency?: string;
+    licenseNumber?: string;
+    sealText?: string;
+    letterheadAddress?: string;
+    taxRatePct?: number;
+    seatLimit?: number;
+    status: string;
+    settingsJson?: Record<string, unknown>;
+  };
+  members?: Array<{
+    id: string;
+    email: string;
+    fullName: string;
+    role: string;
+    licenseNumber?: string;
+    department?: string;
+    status: string;
+    invitedBy?: string;
+  }>;
+  parcels?: Array<{
+    id: string;
+    origin: string;
+    sourceLabel: string;
+    alias: string;
+    currentRevisionId: string;
+    baseRevisionId?: string | null;
+    revisionJson: unknown;
+    historyJson: unknown;
+    metadataJson: unknown;
+  }>;
+  surveyPoints?: Array<{
+    id: string;
+    parcelId?: string;
+    code: string;
+    name: string;
+    pointType: string;
+    monumentType: string;
+    lon: number;
+    lat: number;
+    elevationM?: number | null;
+    accuracyM?: number | null;
+    status: string;
+    notes?: string;
+    photoRef?: string;
+    observedAt: string;
+  }>;
+  mapLayers?: Array<{
+    id: string;
+    name: string;
+    layerType: string;
+    sourceUrl?: string;
+    geojsonJson?: unknown;
+    visible: boolean;
+    opacity: number;
+    color: string;
+    offlineCachedTiles?: number;
+    boundsJson?: unknown;
+  }>;
+  properties?: Array<{
+    id: string;
+    title: string;
+    tenureType: string;
+    registryReference?: string;
+    ownerClaimant?: string;
+    verificationStatus?: string;
+    payloadJson: unknown;
+  }>;
+  documents?: Array<{
+    id: string;
+    entityType: string;
+    entityId: string;
+    category: string;
+    title: string;
+    referenceNumber?: string;
+    issuingAuthority?: string;
+    issueDate?: string;
+    expiryDate?: string;
+    verificationStatus?: string;
+    fileName?: string;
+    mimeType?: string;
+    fileSizeBytes?: number;
+    sha256?: string;
+    blobKey?: string;
+    notes?: string;
+    uploadedBy?: string;
+    uploadedAt: string;
+  }>;
+  clients?: Array<{
+    id: string;
+    name: string;
+    contactEmail: string;
+    phone?: string;
+    organisationType: string;
+    portalAccessEnabled: boolean;
+    createdAt: string;
+  }>;
+  projects?: Array<{
+    id: string;
+    code: string;
+    title: string;
+    clientId?: string;
+    propertyId?: string;
+    status: string;
+    leadSurveyor?: string;
+    dueDate?: string;
+    budgetUsd?: number;
+    tasksJson: unknown;
+  }>;
+  shareGrants?: Array<{
+    id: string;
+    clientId: string;
+    clientName: string;
+    parcelId: string;
+    revisionId: string;
+    parcelAlias: string;
+    scope: string;
+    status: string;
+    grantedBy: string;
+    grantedAt: string;
+    revokedAt?: string | null;
+    expiresAt: string;
+    clientCommentsJson?: unknown;
+  }>;
+  qualityReviews?: Array<{
+    id: string;
+    parcelId: string;
+    revisionId: string;
+    parcelAlias: string;
+    status: string;
+    automatedChecksPassed: boolean;
+    findingsJson: unknown;
+    reviewerName: string;
+    reviewerRole: string;
+    reviewedAt: string;
+    notes?: string;
+    overrideReason?: string | null;
+  }>;
+  jobs?: Array<{
+    id: string;
+    jobCode: string;
+    title: string;
+    clientId?: string;
+    projectId?: string;
+    clientName: string;
+    clientContact?: string;
+    serviceType: string;
+    parcelId?: string | null;
+    parcelAlias?: string;
+    location?: string;
+    estimatedAreaM2?: number;
+    targetLotCount?: number;
+    surveyorLead?: string;
+    equipmentKit?: string;
+    scheduledDate?: string;
+    dueDate?: string;
+    status: string;
+    priority?: string;
+    checklistJson: unknown;
+    notes?: string;
+    createdAt: string;
+  }>;
+  invoices?: Array<{
+    id: string;
+    invoiceNumber: string;
+    jobId?: string | null;
+    jobCode?: string;
+    clientId?: string;
+    clientName: string;
+    clientEmail?: string;
+    currency: string;
+    issuedDate: string;
+    dueDate: string;
+    status: string;
+    itemsJson: unknown;
+    paymentsJson?: unknown;
+    subtotal: number;
+    taxRatePct: number;
+    taxAmount: number;
+    grandTotal: number;
+    amountPaid?: number;
+    paidAt?: string | null;
+    notes?: string;
+  }>;
+  forceOverwriteParcelIds?: string[];
+}
+
+export async function syncWorkspaceToDb(
+  payload: WorkspaceSyncPushPayload,
+  actorUid: string,
+  actorEmail: string
+) {
+  if (!isPostgresConfigured()) {
+    return {
+      persisted: false,
+      conflicts: [],
+      syncedCounts: {},
+    };
+  }
+
+  try {
+    const wsId = payload.workspace.id;
+    await ensureWorkspaceExists({
+      ...payload.workspace,
+      ownerUid: actorUid,
+    });
+
+    const conflicts: Array<{
+      parcelId: string;
+      parcelAlias: string;
+      localRevisionId: string;
+      serverRevisionId: string;
+      serverRevision: unknown;
+      localRevision: unknown;
+    }> = [];
+    const forceSet = new Set(payload.forceOverwriteParcelIds ?? []);
+    let syncedParcels = 0;
+
+    if (payload.parcels?.length) {
+      const existingRows = await db
+        .select()
+        .from(parcels)
+        .where(eq(parcels.workspaceId, wsId));
+      const existingMap = new Map(existingRows.map((r) => [r.id, r]));
+
+      for (const p of payload.parcels) {
+        const existing = existingMap.get(p.id);
+        if (
+          existing &&
+          existing.currentRevisionId !== p.currentRevisionId &&
+          p.baseRevisionId !== existing.currentRevisionId &&
+          !forceSet.has(p.id)
+        ) {
+          // Deterministic conflict detection: neither fast-forward nor identical
+          conflicts.push({
+            parcelId: p.id,
+            parcelAlias: p.alias,
+            localRevisionId: p.currentRevisionId,
+            serverRevisionId: existing.currentRevisionId,
+            serverRevision: existing.revisionJson,
+            localRevision: p.revisionJson,
+          });
+          continue;
+        }
+        await upsertParcelDb({
+          id: p.id,
+          workspaceId: wsId,
+          origin: p.origin,
+          sourceLabel: p.sourceLabel,
+          alias: p.alias,
+          currentRevisionId: p.currentRevisionId,
+          revisionJson: p.revisionJson,
+          historyJson: p.historyJson,
+          metadataJson: p.metadataJson,
+          updatedBy: actorEmail || actorUid,
+        });
+        syncedParcels++;
+      }
+    }
+
+    if (payload.members?.length) {
+      for (const m of payload.members) {
+        await db
+          .insert(workspaceMembers)
+          .values({
+            id: m.id,
+            workspaceId: wsId,
+            email: m.email,
+            fullName: m.fullName,
+            role: m.role,
+            licenseNumber: m.licenseNumber ?? '',
+            department: m.department ?? 'Field Survey',
+            status: m.status,
+            invitedBy: m.invitedBy ?? actorEmail,
+          })
+          .onConflictDoUpdate({
+            target: workspaceMembers.id,
+            set: {
+              fullName: m.fullName,
+              role: m.role,
+              licenseNumber: m.licenseNumber ?? '',
+              department: m.department ?? 'Field Survey',
+              status: m.status,
+            },
+          });
+      }
+    }
+
+    if (payload.surveyPoints?.length) {
+      for (const pt of payload.surveyPoints) {
+        await db
+          .insert(surveyPoints)
+          .values({
+            id: pt.id,
+            workspaceId: wsId,
+            parcelId: pt.parcelId ?? '',
+            code: pt.code,
+            name: pt.name,
+            pointType: pt.pointType,
+            monumentType: pt.monumentType,
+            lon: pt.lon,
+            lat: pt.lat,
+            elevationM: pt.elevationM ?? null,
+            accuracyM: pt.accuracyM ?? null,
+            status: pt.status,
+            notes: pt.notes ?? '',
+            photoRef: pt.photoRef ?? '',
+            observedAt: pt.observedAt,
+          })
+          .onConflictDoUpdate({
+            target: surveyPoints.id,
+            set: {
+              name: pt.name,
+              pointType: pt.pointType,
+              monumentType: pt.monumentType,
+              lon: pt.lon,
+              lat: pt.lat,
+              elevationM: pt.elevationM ?? null,
+              accuracyM: pt.accuracyM ?? null,
+              status: pt.status,
+              notes: pt.notes ?? '',
+              photoRef: pt.photoRef ?? '',
+            },
+          });
+      }
+    }
+
+    if (payload.mapLayers?.length) {
+      for (const layer of payload.mapLayers) {
+        await db
+          .insert(mapLayers)
+          .values({
+            id: layer.id,
+            workspaceId: wsId,
+            name: layer.name,
+            layerType: layer.layerType,
+            sourceUrl: layer.sourceUrl ?? '',
+            geojsonJson: layer.geojsonJson ?? null,
+            visible: layer.visible,
+            opacity: layer.opacity,
+            color: layer.color,
+            offlineCachedTiles: layer.offlineCachedTiles ?? 0,
+            boundsJson: layer.boundsJson ?? null,
+          })
+          .onConflictDoUpdate({
+            target: mapLayers.id,
+            set: {
+              name: layer.name,
+              visible: layer.visible,
+              opacity: layer.opacity,
+              color: layer.color,
+              offlineCachedTiles: layer.offlineCachedTiles ?? 0,
+              geojsonJson: layer.geojsonJson ?? null,
+            },
+          });
+      }
+    }
+
+    if (payload.properties?.length) {
+      for (const prop of payload.properties) {
+        await db
+          .insert(properties)
+          .values({
+            id: prop.id,
+            workspaceId: wsId,
+            title: prop.title,
+            tenureType: prop.tenureType,
+            registryReference: prop.registryReference ?? '',
+            ownerClaimant: prop.ownerClaimant ?? '',
+            verificationStatus: prop.verificationStatus ?? 'unverified',
+            payloadJson: prop.payloadJson,
+            updatedAt: new Date(),
+          })
+          .onConflictDoUpdate({
+            target: properties.id,
+            set: {
+              title: prop.title,
+              tenureType: prop.tenureType,
+              registryReference: prop.registryReference ?? '',
+              ownerClaimant: prop.ownerClaimant ?? '',
+              verificationStatus: prop.verificationStatus ?? 'unverified',
+              payloadJson: prop.payloadJson,
+              updatedAt: new Date(),
+            },
+          });
+      }
+    }
+
+    if (payload.documents?.length) {
+      for (const d of payload.documents) {
+        await db
+          .insert(documents)
+          .values({
+            id: d.id,
+            workspaceId: wsId,
+            entityType: d.entityType,
+            entityId: d.entityId,
+            category: d.category,
+            title: d.title,
+            referenceNumber: d.referenceNumber ?? '',
+            issuingAuthority: d.issuingAuthority ?? '',
+            issueDate: d.issueDate ?? '',
+            expiryDate: d.expiryDate ?? '',
+            verificationStatus: d.verificationStatus ?? 'uploaded_unverified',
+            fileName: d.fileName ?? '',
+            mimeType: d.mimeType ?? '',
+            fileSizeBytes: d.fileSizeBytes ?? 0,
+            sha256: d.sha256 ?? '',
+            blobKey: d.blobKey ?? '',
+            notes: d.notes ?? '',
+            uploadedBy: d.uploadedBy ?? actorEmail,
+            uploadedAt: d.uploadedAt,
+          })
+          .onConflictDoUpdate({
+            target: documents.id,
+            set: {
+              title: d.title,
+              verificationStatus: d.verificationStatus ?? 'uploaded_unverified',
+              notes: d.notes ?? '',
+            },
+          });
+      }
+    }
+
+    if (payload.clients?.length) {
+      for (const c of payload.clients) {
+        await db
+          .insert(clients)
+          .values({
+            id: c.id,
+            workspaceId: wsId,
+            name: c.name,
+            contactEmail: c.contactEmail,
+            phone: c.phone ?? '',
+            organisationType: c.organisationType,
+            portalAccessEnabled: c.portalAccessEnabled,
+            createdAt: c.createdAt,
+          })
+          .onConflictDoUpdate({
+            target: clients.id,
+            set: {
+              name: c.name,
+              contactEmail: c.contactEmail,
+              phone: c.phone ?? '',
+              organisationType: c.organisationType,
+              portalAccessEnabled: c.portalAccessEnabled,
+            },
+          });
+      }
+    }
+
+    if (payload.projects?.length) {
+      for (const pr of payload.projects) {
+        await db
+          .insert(projects)
+          .values({
+            id: pr.id,
+            workspaceId: wsId,
+            code: pr.code,
+            title: pr.title,
+            clientId: pr.clientId ?? '',
+            propertyId: pr.propertyId ?? '',
+            status: pr.status,
+            leadSurveyor: pr.leadSurveyor ?? '',
+            dueDate: pr.dueDate ?? '',
+            budgetUsd: pr.budgetUsd ?? 0,
+            tasksJson: pr.tasksJson,
+          })
+          .onConflictDoUpdate({
+            target: projects.id,
+            set: {
+              title: pr.title,
+              status: pr.status,
+              leadSurveyor: pr.leadSurveyor ?? '',
+              dueDate: pr.dueDate ?? '',
+              budgetUsd: pr.budgetUsd ?? 0,
+              tasksJson: pr.tasksJson,
+            },
+          });
+      }
+    }
+
+    if (payload.shareGrants?.length) {
+      for (const g of payload.shareGrants) {
+        await db
+          .insert(shareGrants)
+          .values({
+            id: g.id,
+            workspaceId: wsId,
+            clientId: g.clientId,
+            clientName: g.clientName,
+            parcelId: g.parcelId,
+            revisionId: g.revisionId,
+            parcelAlias: g.parcelAlias,
+            scope: g.scope,
+            status: g.status,
+            grantedBy: g.grantedBy,
+            grantedAt: g.grantedAt,
+            revokedAt: g.revokedAt ?? null,
+            expiresAt: g.expiresAt,
+            clientCommentsJson: g.clientCommentsJson ?? [],
+          })
+          .onConflictDoUpdate({
+            target: shareGrants.id,
+            set: {
+              status: g.status,
+              scope: g.scope,
+              revokedAt: g.revokedAt ?? null,
+              expiresAt: g.expiresAt,
+              clientCommentsJson: g.clientCommentsJson ?? [],
+            },
+          });
+      }
+    }
+
+    if (payload.qualityReviews?.length) {
+      for (const q of payload.qualityReviews) {
+        await db
+          .insert(qualityReviews)
+          .values({
+            id: q.id,
+            workspaceId: wsId,
+            parcelId: q.parcelId,
+            revisionId: q.revisionId,
+            parcelAlias: q.parcelAlias,
+            status: q.status,
+            automatedChecksPassed: q.automatedChecksPassed,
+            findingsJson: q.findingsJson,
+            reviewerName: q.reviewerName,
+            reviewerRole: q.reviewerRole,
+            reviewedAt: q.reviewedAt,
+            notes: q.notes ?? '',
+            overrideReason: q.overrideReason ?? null,
+          })
+          .onConflictDoUpdate({
+            target: qualityReviews.id,
+            set: {
+              status: q.status,
+              notes: q.notes ?? '',
+              overrideReason: q.overrideReason ?? null,
+              reviewedAt: q.reviewedAt,
+            },
+          });
+      }
+    }
+
+    if (payload.jobs?.length) {
+      for (const j of payload.jobs) {
+        await db
+          .insert(jobs)
+          .values({
+            id: j.id,
+            workspaceId: wsId,
+            jobCode: j.jobCode,
+            title: j.title,
+            clientId: j.clientId ?? '',
+            projectId: j.projectId ?? '',
+            clientName: j.clientName,
+            clientContact: j.clientContact ?? '',
+            serviceType: j.serviceType,
+            parcelId: j.parcelId ?? null,
+            parcelAlias: j.parcelAlias ?? '',
+            location: j.location ?? '',
+            estimatedAreaM2: j.estimatedAreaM2 ?? 0,
+            targetLotCount: j.targetLotCount ?? 1,
+            surveyorLead: j.surveyorLead ?? '',
+            equipmentKit: j.equipmentKit ?? 'RTK Dual-Freq GNSS',
+            scheduledDate: j.scheduledDate ?? '',
+            dueDate: j.dueDate ?? '',
+            status: j.status,
+            priority: j.priority ?? 'standard',
+            checklistJson: j.checklistJson,
+            notes: j.notes ?? '',
+            createdAt: j.createdAt,
+          })
+          .onConflictDoUpdate({
+            target: jobs.id,
+            set: {
+              title: j.title,
+              status: j.status,
+              priority: j.priority ?? 'standard',
+              checklistJson: j.checklistJson,
+              notes: j.notes ?? '',
+            },
+          });
+      }
+    }
+
+    if (payload.invoices?.length) {
+      for (const inv of payload.invoices) {
+        await db
+          .insert(invoices)
+          .values({
+            id: inv.id,
+            workspaceId: wsId,
+            invoiceNumber: inv.invoiceNumber,
+            jobId: inv.jobId ?? null,
+            jobCode: inv.jobCode ?? '',
+            clientId: inv.clientId ?? '',
+            clientName: inv.clientName,
+            clientEmail: inv.clientEmail ?? '',
+            currency: inv.currency,
+            issuedDate: inv.issuedDate,
+            dueDate: inv.dueDate,
+            status: inv.status,
+            itemsJson: inv.itemsJson,
+            paymentsJson: inv.paymentsJson ?? [],
+            subtotal: inv.subtotal,
+            taxRatePct: inv.taxRatePct,
+            taxAmount: inv.taxAmount,
+            grandTotal: inv.grandTotal,
+            amountPaid: inv.amountPaid ?? 0,
+            paidAt: inv.paidAt ?? null,
+            notes: inv.notes ?? '',
+          })
+          .onConflictDoUpdate({
+            target: invoices.id,
+            set: {
+              status: inv.status,
+              itemsJson: inv.itemsJson,
+              paymentsJson: inv.paymentsJson ?? [],
+              amountPaid: inv.amountPaid ?? 0,
+              paidAt: inv.paidAt ?? null,
+              notes: inv.notes ?? '',
+            },
+          });
+      }
+    }
+
+    return {
+      persisted: true,
+      conflicts,
+      syncedCounts: {
+        parcels: syncedParcels,
+        members: payload.members?.length ?? 0,
+        surveyPoints: payload.surveyPoints?.length ?? 0,
+        mapLayers: payload.mapLayers?.length ?? 0,
+        properties: payload.properties?.length ?? 0,
+        documents: payload.documents?.length ?? 0,
+        clients: payload.clients?.length ?? 0,
+        projects: payload.projects?.length ?? 0,
+        shareGrants: payload.shareGrants?.length ?? 0,
+        qualityReviews: payload.qualityReviews?.length ?? 0,
+        jobs: payload.jobs?.length ?? 0,
+        invoices: payload.invoices?.length ?? 0,
+      },
+    };
+  } catch (error) {
+    wrapDbError('syncWorkspaceToDb', error);
+  }
+}

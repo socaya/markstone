@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Bell,
   Briefcase,
   Building,
   ClipboardList,
   Compass,
+  Globe,
+  HelpCircle,
+  Keyboard,
   MapPin,
   Search,
   Shield,
@@ -15,6 +19,7 @@ import type { AppSurface, NavRoute } from '../engine/navigationRouter';
 import { isPlatformOperator, ROLE_LABELS } from '../engine/platformStore';
 import { formatArea } from '../engine/surveyEngine';
 import type {
+  AppNotificationItem,
   AreaUnit,
   ClientDirectoryRecord,
   LengthUnit,
@@ -25,7 +30,7 @@ import type {
   WorkspaceRole,
   WorkspaceTenant,
 } from '../types/parcel';
-import { Button } from './ui/DesignSystem';
+import { Badge, Button } from './ui/DesignSystem';
 
 export interface CommandItem {
   id: string;
@@ -217,7 +222,7 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
           m.label.toLowerCase().includes(q) ||
           m.section.toLowerCase().includes(q)
       )
-      .slice(0, q ? 6 : 5);
+      .slice(0, q ? 8 : 6);
 
     for (const m of matchedModules) {
       out.push({
@@ -287,8 +292,8 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
     }
   };
 
-  // Group items preserving flat index for keyboard highlight
-  const grouped: { group: CommandItem['group']; rows: { item: CommandItem; flatIdx: number }[] }[] = [];
+  const grouped: { group: CommandItem['group']; rows: { item: CommandItem; flatIdx: number }[] }[] =
+    [];
   items.forEach((item, flatIdx) => {
     const existing = grouped.find((g) => g.group === item.group);
     if (existing) {
@@ -318,7 +323,7 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search parcels, properties, titles, owners, jobs, clients, or modules…"
+            placeholder="Search parcels, properties, COGO, points, layers, docs, team, jobs…"
             className="flex-1 bg-transparent! text-[13px] text-ms-ink placeholder:text-ms-muted outline-none shadow-none!"
           />
           <button
@@ -338,7 +343,8 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
                 No matching records or modules
               </div>
               <p className="text-[12px] text-ms-secondary">
-                Try searching by parcel alias, property volume/folio, owner name, job code, or workspace module.
+                Try searching by parcel alias, property volume/folio, COGO, beacons, or workspace
+                module.
               </p>
             </div>
           ) : (
@@ -424,11 +430,15 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
         <div className="flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 text-ms-warning shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h2 id="unsaved-modal-title" className="font-display text-[15px] font-semibold text-ms-ink">
+            <h2
+              id="unsaved-modal-title"
+              className="font-display text-[15px] font-semibold text-ms-ink"
+            >
               Leave with unsaved changes?
             </h2>
             <p className="text-[12.5px] text-ms-secondary leading-snug">
-              You have unsaved edits in <strong className="text-ms-ink">{contextLabel}</strong>. Leaving now will discard the active form state unless you save first.
+              You have unsaved edits in <strong className="text-ms-ink">{contextLabel}</strong>.
+              Leaving now will discard the active form state unless you save first.
             </p>
           </div>
         </div>
@@ -529,14 +539,16 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
             >
               {(Object.keys(ROLE_LABELS) as WorkspaceRole[]).map((roleKey) => (
                 <option key={roleKey} value={roleKey}>
-                  {ROLE_LABELS[roleKey].label}
+                  {ROLE_LABELS[roleKey]}
                 </option>
               ))}
             </select>
           </label>
 
           <div className="space-y-1">
-            <span className="text-[11.5px] font-medium text-ms-secondary block">Active Surface</span>
+            <span className="text-[11.5px] font-medium text-ms-secondary block">
+              Active Surface
+            </span>
             <div className="grid grid-cols-2 gap-1.5">
               <Button
                 variant={surface === 'workspace' ? 'primary' : 'outline'}
@@ -559,18 +571,28 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
                 <Users className="w-3.5 h-3.5" />
                 Client Portal
               </Button>
+              <Button
+                variant={surface === 'public' ? 'primary' : 'outline'}
+                size="sm"
+                onClick={() => {
+                  onSelectSurface('public');
+                  onClose();
+                }}
+              >
+                <Globe className="w-3.5 h-3.5" />
+                Public Overview
+              </Button>
               {isPlatformOperator(currentRole) && (
                 <Button
                   variant={surface === 'platform-operator' ? 'primary' : 'outline'}
                   size="sm"
-                  className="col-span-2"
                   onClick={() => {
                     onSelectSurface('platform-operator');
                     onClose();
                   }}
                 >
                   <Shield className="w-3.5 h-3.5" />
-                  Platform Operator Console
+                  Operator Console
                 </Button>
               )}
             </div>
@@ -604,6 +626,166 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
                 <option value="km">Kilometres (km)</option>
               </select>
             </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface NotificationsDrawerProps {
+  open: boolean;
+  notifications: AppNotificationItem[];
+  onClose: () => void;
+  onNavigateRoute: (route: NavRoute) => void;
+}
+
+export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
+  open,
+  notifications,
+  onClose,
+  onNavigateRoute,
+}) => {
+  if (!open) return null;
+
+  return (
+    <div
+      className="no-print fixed inset-0 z-50 flex justify-end bg-[#181f2a]/30 backdrop-blur-[1px]"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Workspace notifications"
+    >
+      <div
+        className="w-full max-w-sm bg-ms-surface h-full flex flex-col shadow-[-8px_0_24px_rgba(20,28,39,0.14)]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-3.5 py-2.5 bg-ms-surface-secondary flex items-center justify-between">
+          <div className="font-display text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
+            <Bell className="w-3.5 h-3.5 text-ms-brand" />
+            Workspace Alerts ({notifications.length})
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close notifications"
+            className="p-1 text-ms-secondary hover:text-ms-ink"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto divide-y divide-ms-surface-secondary">
+          {notifications.length === 0 ? (
+            <div className="p-8 text-center text-xs text-ms-muted">
+              All clear — no pending QA reviews, overlap warnings, or sync conflicts.
+            </div>
+          ) : (
+            notifications.map((n) => (
+              <div key={n.id} className="p-3 space-y-1 text-xs hover:bg-ms-surface-hover">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-ms-ink">{n.title}</span>
+                  <Badge
+                    tone={
+                      n.tone === 'error'
+                        ? 'error'
+                        : n.tone === 'warning'
+                          ? 'warning'
+                          : n.tone === 'success'
+                            ? 'success'
+                            : 'brand'
+                    }
+                  >
+                    {n.tone}
+                  </Badge>
+                </div>
+                <p className="text-ms-secondary leading-snug">{n.detail}</p>
+                {n.route && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigateRoute(n.route as NavRoute);
+                      onClose();
+                    }}
+                    className="text-ms-brand font-medium hover:underline pt-0.5"
+                  >
+                    Open module →
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface KeyboardShortcutsModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
+  open,
+  onClose,
+}) => {
+  if (!open) return null;
+
+  const shortcuts = [
+    { keys: 'Ctrl / ⌘ + K', desc: 'Open global workspace search & quick module jump' },
+    { keys: '?', desc: 'Toggle keyboard shortcuts & field guide modal' },
+    { keys: 'Esc', desc: 'Close active modal, command palette, or drawer' },
+    { keys: '↑ / ↓ + Enter', desc: 'Navigate and select results inside quick search' },
+  ];
+
+  return (
+    <div
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#181f2a]/35 backdrop-blur-[2px] px-3"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Keyboard shortcuts and field help"
+    >
+      <div
+        className="w-full max-w-md bg-ms-surface shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-3.5 py-2.5 bg-ms-surface-secondary flex items-center justify-between">
+          <h2 className="font-display text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
+            <Keyboard className="w-4 h-4 text-ms-brand" />
+            Keyboard Shortcuts &amp; Quick Guide
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close help"
+            className="p-1 text-ms-secondary hover:text-ms-ink"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <div className="p-3.5 space-y-3 text-xs">
+          <div className="divide-y divide-ms-surface-secondary">
+            {shortcuts.map((s) => (
+              <div key={s.keys} className="py-2 flex items-center justify-between gap-3">
+                <span className="text-ms-secondary">{s.desc}</span>
+                <kbd className="font-mono text-[11px] bg-ms-surface-secondary px-2 py-0.5 text-ms-ink shrink-0">
+                  {s.keys}
+                </kbd>
+              </div>
+            ))}
+          </div>
+          <div className="bg-ms-surface-secondary p-2.5 text-[11.5px] text-ms-secondary space-y-1">
+            <div className="font-semibold text-ms-ink flex items-center gap-1">
+              <HelpCircle className="w-3.5 h-3.5 text-ms-brand" />
+              Offline-First &amp; Cloud Sync Posture
+            </div>
+            <p>
+              All parcels, survey beacons, and up to 20 MB ownership attachments are saved locally
+              on this device first with zero login required. Sign in via Account to push/pull across
+              devices.
+            </p>
           </div>
         </div>
       </div>

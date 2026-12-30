@@ -5,11 +5,38 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { SYNTHETIC_PARCELS } from './src/data/fixtures.ts';
 import { runSubdivisionPlanner, type SubdivisionParams } from './src/engine/advancedSurvey.ts';
 import { buildBoundaryExportPackage } from './src/engine/boundaryPackage.ts';
+import { exportParcelsToDxf } from './src/engine/geodesyTools.ts';
 import {
   exportParcelsToShapefileZip,
   importShapefileFromZip,
 } from './src/engine/shapefileEngine.ts';
 import { validateAndAnalyzeRevision } from './src/engine/surveyEngine.ts';
+import { isPostgresConfigured } from './src/db/index.ts';
+import {
+  appendAuditLogDb,
+  deleteWebhookSubscriptionDb,
+  ensureWorkspaceExists,
+  findApiTokenByHashDb,
+  listApiTokensDb,
+  listAuditLogsDb,
+  listWebhookDeliveriesDb,
+  listWebhookSubscriptionsDb,
+  listWorkspacesDb,
+  loadWorkspaceBundleDb,
+  revokeApiTokenDb,
+  saveApiTokenDb,
+  saveWebhookDeliveryDb,
+  syncWorkspaceToDb,
+  upsertParcelDb,
+  upsertUserAccount,
+  upsertWebhookSubscriptionDb,
+  type WorkspaceSyncPushPayload,
+} from './src/db/repository.ts';
+import {
+  optionalFirebaseAuth,
+  requireFirebaseAuth,
+  type AuthRequest,
+} from './src/middleware/auth.ts';
 import type { LocalParcelRecord, ParcelRevision } from './src/types/parcel.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -19,7 +46,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 // ============================================================================
-// In-Memory State (Parcels, Workspaces, Modules, Tokens, Webhooks, Audit Log)
+// Unified Workspace Defaults & Scoped Auth Types
 // ============================================================================
 interface PublishedEntry {
   workspaceId: string;
@@ -29,6 +56,7 @@ interface PublishedEntry {
 
 interface ScopedApiToken {
   id: string;
+  workspaceId: string;
   name: string;
   prefix: string;
   scopes: string[];
@@ -37,8 +65,22 @@ interface ScopedApiToken {
   lastUsedAt: string | null;
 }
 
+interface WebhookSubscription {
+  id: string;
+  workspaceId: string;
+  url: string;
+  events: string[];
+  secretRawHash: string;
+  secretPreview: string;
+  active: boolean;
+  createdAt: string;
+  lastTriggeredAt: string | null;
+}
+
 interface WebhookDeliveryEvent {
   id: string;
+  workspaceId: string;
+  subscriptionId: string;
   parcelId: string;
   revisionId: string;
   alias: string;
@@ -57,114 +99,91 @@ interface ServerAuditEvent {
   id: string;
   workspaceId: string;
   actor: string;
+  actorRole: string;
   action: string;
   resourceType: string;
   resourceId: string;
+  target: string;
   outcome: 'allowed' | 'denied';
   detail: string;
+  summary: string;
   timestamp: string;
+  timestampUtc: string;
 }
+
+interface AuthedApiRequest extends AuthRequest {
+  authScopes?: Set<string>;
+  authActor?: string;
+  authWorkspaceId?: string;
+}
+
+const ALL_API_SCOPES = [
+  'parcels:read',
+  'parcels:write',
+  'shapefiles:manage',
+  'subdivisions:plan',
+  'webhooks:dispatch',
+  'tokens:manage',
+  'audit:read',
+  'workspace:sync',
+] as const;
 
 const DEFAULT_WORKSPACES = [
   {
-    id: 'ws-geomatics-01',
-    slug: 'markstone-geomatics-studio',
-    name: 'Markstone Geomatics Studio',
-    tier: 'professional',
+    id: 'ws-meridian',
+    slug: 'meridian-geomatics-ug',
+    name: 'Meridian Geomatics & Survey LLP',
+    tier: 'business',
     countryCode: 'UG',
     defaultCrs: 'EPSG:32636',
     status: 'active',
     memberCount: 6,
   },
   {
-    id: 'ws-estates-02',
-    slug: 'eastland-estates-portfolio',
-    name: 'Eastland Estates Portfolio',
-    tier: 'business',
+    id: 'ws-kigezi',
+    slug: 'kigezi-land-holdings',
+    name: 'Kigezi Land Holdings Ltd',
+    tier: 'professional',
     countryCode: 'UG',
     defaultCrs: 'EPSG:32636',
     status: 'active',
-    memberCount: 14,
+    memberCount: 3,
   },
   {
-    id: 'ws-personal-03',
-    slug: 'personal-field-notebook',
-    name: 'Personal Field Workspace',
-    tier: 'personal',
+    id: 'ws-nile',
+    slug: 'nile-enterprise-cadastre',
+    name: 'Nile Basin Infrastructure Cadastre',
+    tier: 'enterprise',
     countryCode: 'UG',
-    defaultCrs: 'EPSG:4326',
+    defaultCrs: 'EPSG:32636',
     status: 'active',
-    memberCount: 1,
+    memberCount: 18,
   },
 ];
 
 const SERVER_MODULE_CATALOG = [
   { id: 'dashboard', route: '/workspace/dashboard', minTier: 'personal', enabled: true },
-  { id: 'maps', route: '/workspace/maps', minTier: 'personal', enabled: true },
-  { id: 'surveys', route: '/workspace/surveys', minTier: 'personal', enabled: true },
-  { id: 'parcels', route: '/workspace/parcels', minTier: 'personal', enabled: true },
-  { id: 'properties', route: '/workspace/properties', minTier: 'personal', enabled: true },
-  { id: 'subdivision', route: '/workspace/subdivision', minTier: 'professional', enabled: true },
-  { id: 'tools', route: '/workspace/tools', minTier: 'professional', enabled: true },
-  { id: 'layers', route: '/workspace/layers', minTier: 'professional', enabled: true },
-  { id: 'quality', route: '/workspace/quality', minTier: 'professional', enabled: true },
-  { id: 'reports', route: '/workspace/reports', minTier: 'professional', enabled: true },
-  { id: 'projects', route: '/workspace/projects', minTier: 'business', enabled: true },
-  { id: 'clients', route: '/workspace/clients', minTier: 'business', enabled: true },
-  { id: 'field-operations', route: '/workspace/field-operations', minTier: 'business', enabled: true },
-  { id: 'business', route: '/workspace/business', minTier: 'business', enabled: true },
-  { id: 'integrations', route: '/workspace/integrations', minTier: 'business', enabled: true },
-  { id: 'sync', route: '/workspace/sync', minTier: 'personal', enabled: true },
-  { id: 'settings', route: '/workspace/settings', minTier: 'personal', enabled: true },
+  { id: 'plots-gis', route: '/workspace/plots', minTier: 'personal', enabled: true },
+  { id: 'field-capture', route: '/workspace/field', minTier: 'personal', enabled: true },
+  { id: 'points-beacons', route: '/workspace/points', minTier: 'personal', enabled: true },
+  { id: 'cogo-tools', route: '/workspace/cogo', minTier: 'professional', enabled: true },
+  { id: 'map-layers', route: '/workspace/layers', minTier: 'professional', enabled: true },
+  { id: 'subdivision-roads', route: '/workspace/subdivision', minTier: 'professional', enabled: true },
+  { id: 'properties-tenure', route: '/workspace/properties', minTier: 'personal', enabled: true },
+  { id: 'documents-vault', route: '/workspace/documents', minTier: 'personal', enabled: true },
+  { id: 'quality-approvals', route: '/workspace/quality', minTier: 'professional', enabled: true },
+  { id: 'print-reports', route: '/workspace/review', minTier: 'professional', enabled: true },
+  { id: 'projects-clients', route: '/workspace/projects', minTier: 'business', enabled: true },
+  { id: 'job-cards', route: '/workspace/ops-jobs', minTier: 'business', enabled: true },
+  { id: 'pricing-invoicing', route: '/workspace/ops-invoicing', minTier: 'business', enabled: true },
+  { id: 'shapefile-studio', route: '/workspace/gis-shapefiles', minTier: 'professional', enabled: true },
+  { id: 'rest-api-webhooks', route: '/workspace/gis-api', minTier: 'business', enabled: true },
+  { id: 'team-staff', route: '/workspace/team', minTier: 'business', enabled: true },
+  { id: 'workspace-settings', route: '/workspace/settings', minTier: 'personal', enabled: true },
+  { id: 'sync-audit', route: '/workspace/sync-audit', minTier: 'personal', enabled: true },
 ];
 
-const parcelStore = new Map<string, PublishedEntry>();
-for (const fixture of SYNTHETIC_PARCELS) {
-  parcelStore.set(fixture.id, {
-    workspaceId: 'ws-geomatics-01',
-    record: fixture,
-    publishedAt: fixture.revision.savedAt,
-  });
-}
-
-const idempotencyStore = new Map<string, { payloadHash: string; status: number; body: unknown }>();
-const tokenStore = new Map<string, ScopedApiToken>();
-const webhookLog: WebhookDeliveryEvent[] = [];
-const auditLog: ServerAuditEvent[] = [
-  {
-    id: crypto.randomUUID(),
-    workspaceId: 'ws-geomatics-01',
-    actor: 'system',
-    action: 'fixtures.seeded',
-    resourceType: 'parcel',
-    resourceId: 'synthetic-baseline',
-    outcome: 'allowed',
-    detail: `Loaded ${SYNTHETIC_PARCELS.length} synthetic WGS84 verification fixtures into API store.`,
-    timestamp: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-  },
-];
-
-// Runtime-generated MARKSTONE_API_KEY (stores SHA-256 hash in memory only; env var always overrides)
-let runtimeMasterKey: {
-  hashHex: string;
-  prefix: string;
-  activatedAt: string;
-} | null = null;
-
-// Ephemeral in-memory UI session token (kept in memory only, never persisted to disk)
-const UI_SESSION_TOKEN = crypto.randomBytes(32).toString('hex');
-const UI_SESSION_HASH = crypto.createHash('sha256').update(UI_SESSION_TOKEN).digest('hex');
-
-function recordAudit(entry: Omit<ServerAuditEvent, 'id' | 'timestamp'>) {
-  auditLog.unshift({
-    ...entry,
-    id: crypto.randomUUID(),
-    timestamp: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-  });
-  if (auditLog.length > 200) auditLog.length = 200;
-}
-
-function hashToken(raw: string): string {
+export function hashToken(raw: string): string {
   return crypto.createHash('sha256').update(raw).digest('hex');
 }
 
@@ -184,7 +203,9 @@ function problem(res: Response, status: number, code: string, message: string) {
 }
 
 // Strict SSRF validator for outbound HTTPS webhook endpoints
-function validateWebhookUrl(rawUrl: string): { ok: true; parsed: URL } | { ok: false; error: string } {
+export function validateWebhookUrl(
+  rawUrl: string
+): { ok: true; parsed: URL } | { ok: false; error: string } {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -200,6 +221,7 @@ function validateWebhookUrl(rawUrl: string): { ok: true; parsed: URL } | { ok: f
     host === '127.0.0.1' ||
     host === '0.0.0.0' ||
     host === '::1' ||
+    host === '[::1]' ||
     host.endsWith('.local') ||
     host.endsWith('.internal') ||
     /^10\./.test(host) ||
@@ -210,51 +232,18 @@ function validateWebhookUrl(rawUrl: string): { ok: true; parsed: URL } | { ok: f
   ) {
     return {
       ok: false,
-      error: 'Outbound webhook target cannot reference loopback, link-local, or private network addresses.',
+      error:
+        'Outbound webhook target cannot reference loopback, link-local, or private network addresses.',
     };
   }
   return { ok: true, parsed };
 }
 
-function authenticateRequest(req: Request, res: Response, next: NextFunction) {
-  const authHeader = req.header('authorization') ?? '';
-  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-  if (!match) {
-    return problem(
-      res,
-      401,
-      'UNAUTHORIZED',
-      'Authorization: Bearer <token> header is required.'
-    );
-  }
-  const token = match[1].trim();
-  const incomingHash = hashToken(token);
-
-  // 1. Check ephemeral UI session token
-  if (safeEqualHex(incomingHash, UI_SESSION_HASH)) {
-    return next();
-  }
-
-  // 2. Check environment-configured MARKSTONE_API_KEY (always takes precedence when set)
-  const envKey = process.env.MARKSTONE_API_KEY?.trim();
-  if (envKey && safeEqualHex(incomingHash, hashToken(envKey))) {
-    return next();
-  }
-
-  // 3. Check runtime-generated MARKSTONE_API_KEY (SHA-256 hash held in memory only)
-  if (runtimeMasterKey && safeEqualHex(incomingHash, runtimeMasterKey.hashHex)) {
-    return next();
-  }
-
-  // 4. Check active scoped integration tokens
-  for (const record of tokenStore.values()) {
-    if (safeEqualHex(incomingHash, record.tokenHashHex)) {
-      record.lastUsedAt = new Date().toISOString();
-      return next();
-    }
-  }
-
-  return problem(res, 401, 'INVALID_TOKEN', 'Provided Bearer token is invalid or revoked.');
+function resolveWorkspaceId(req: Request, fallback = 'ws-meridian'): string {
+  const headerWs = req.header('x-workspace-id')?.trim();
+  const queryWs = typeof req.query.workspaceId === 'string' ? req.query.workspaceId.trim() : '';
+  const candidate = headerWs || queryWs || fallback;
+  return /^[a-z0-9_-]{2,64}$/i.test(candidate) ? candidate : fallback;
 }
 
 function buildOpenApiSpec(baseUrl: string) {
@@ -262,9 +251,9 @@ function buildOpenApiSpec(baseUrl: string) {
     openapi: '3.1.0',
     info: {
       title: 'Markstone Geomatics & Land Surveying REST API',
-      version: '1.3.0',
+      version: '2.0.0',
       description:
-        'Standards-based WGS84 ellipsoidal boundary publication, ESRI Shapefile (.shp/.shx/.dbf/.prj/.zip) exchange, universal road-access subdivision planning, signed boundary packages (markstone-boundary-v1), webhooks, workspaces, and audit API.',
+        'PostgreSQL-backed WGS84 ellipsoidal boundary publication, ESRI Shapefile (.shp/.shx/.dbf/.prj/.zip) & AutoCAD DXF exchange, universal road-access subdivision planning, signed boundary packages (markstone-boundary-v1), persistent webhooks, workspace sync, and audit API.',
     },
     servers: [{ url: `${baseUrl}/api/v1` }],
     security: [{ bearerAuth: [] }],
@@ -273,90 +262,265 @@ function buildOpenApiSpec(baseUrl: string) {
         bearerAuth: {
           type: 'http',
           scheme: 'bearer',
-          description: 'MARKSTONE_API_KEY or scoped Bearer token issued in Markstone API & Keys.',
+          description:
+            'Firebase ID Token, MARKSTONE_API_KEY, or scoped Bearer API token with route-level scope checks.',
         },
       },
     },
     paths: {
-      '/health': {
-        get: { summary: 'API health & WGS84 geodesic engine status', security: [] },
+      '/health': { get: { summary: 'API & PostgreSQL readiness status', security: [] } },
+      '/auth/me': { get: { summary: 'Verify Firebase ID token & upsert user in PostgreSQL' } },
+      '/workspaces': { get: { summary: 'List workspaces' } },
+      '/workspaces/{workspaceId}/sync': {
+        get: { summary: 'Pull persisted multi-tenant workspace bundle from PostgreSQL' },
+        post: { summary: 'Push workspace snapshot with deterministic revision conflict detection' },
       },
-      '/workspaces': {
-        get: { summary: 'List authorised workspaces & default CRS policies' },
-      },
-      '/modules': {
-        get: { summary: 'Read versioned SaaS module registry & tier entitlements' },
-      },
-      '/parcels': {
-        get: { summary: 'List latest published parcel summaries (cursor paginated)' },
-      },
+      '/modules': { get: { summary: 'Read versioned SaaS module registry & tier entitlements' } },
+      '/parcels': { get: { summary: 'List workspace-scoped published parcel summaries' } },
       '/parcels/{parcelId}': {
         get: { summary: 'Retrieve latest validated parcel revision' },
-        delete: {
-          summary: 'Withdraw parcel publication (requires Idempotency-Key & X-Base-Revision)',
-        },
+        delete: { summary: 'Withdraw parcel publication (requires Idempotency-Key & X-Base-Revision)' },
       },
       '/parcels/{parcelId}/revisions': {
-        post: {
-          summary: 'Publish immutable validated Parcel Revision v1 (requires Idempotency-Key)',
-        },
+        post: { summary: 'Publish immutable validated Parcel Revision v1' },
       },
       '/parcels/{parcelId}/shapefile': {
-        get: { summary: 'Download genuine ESRI Shapefile bundle (.shp/.shx/.dbf/.prj/.cpg .zip)' },
+        get: { summary: 'Download ESRI Shapefile bundle (.shp/.shx/.dbf/.prj/.cpg .zip)' },
+      },
+      '/parcels/{parcelId}/dxf': {
+        get: { summary: 'Download AutoCAD R12/2000 UTM projected DXF drawing' },
       },
       '/parcels/{parcelId}/boundary-package': {
-        get: {
-          summary:
-            'Fetch generic signed Boundary Export Package (markstone-boundary-v1: WGS84 GeoJSON, UTM EPSG, Local Metric ENU coordinates, inward setback ring & SHA-256 signature)',
-        },
+        get: { summary: 'Fetch signed markstone-boundary-v1 JSON package' },
       },
       '/shapefiles/import': {
-        post: { summary: 'Upload base64 ESRI Shapefile .zip archive and parse into Markstone v1 revisions' },
+        post: { summary: 'Import ESRI Shapefile .zip with automatic .prj UTM/Arc1960 reprojection' },
       },
-      '/subdivisions/plan': {
-        post: { summary: 'Run universal road-access subdivision planner with frontage audit & area reconciliation' },
+      '/subdivisions/plan': { post: { summary: 'Run universal road-access subdivision planner' } },
+      '/calculations/validate': { post: { summary: 'Validate revision & recompute WGS84 metrics' } },
+      '/webhooks/subscriptions': {
+        get: { summary: 'List persistent webhook subscriptions' },
+        post: { summary: 'Create webhook subscription with HMAC secret' },
       },
-      '/calculations/validate': {
-        post: { summary: 'Validate a Markstone parcel revision and recompute WGS84 ellipsoidal metrics' },
-      },
-      '/webhooks/dispatch': {
-        post: { summary: 'Stage or dispatch signed markstone-boundary-v1 payload to any HTTPS webhook' },
-      },
-      '/webhooks/deliveries': {
-        get: { summary: 'List recent webhook dispatch and staging delivery records' },
-      },
-      '/audit': {
-        get: { summary: 'Retrieve tenant-scoped API & publication audit ledger' },
-      },
+      '/webhooks/dispatch': { post: { summary: 'Stage or dispatch signed boundary package webhook' } },
+      '/webhooks/deliveries': { get: { summary: 'List webhook deliveries (returns deliveries & events)' } },
+      '/audit': { get: { summary: 'Retrieve workspace-scoped normalized audit ledger' } },
       '/integrations/tokens': {
-        get: { summary: 'List active scoped Bearer API tokens (prefix only)' },
-        post: { summary: 'Create a new scoped Bearer API token' },
-      },
-      '/integrations/master-key/status': {
-        get: { summary: 'Inspect MARKSTONE_API_KEY activation status (prefix & source only)' },
-      },
-      '/integrations/master-key/generate': {
-        post: { summary: 'Generate and immediately activate a 256-bit MARKSTONE_API_KEY in server memory' },
+        get: { summary: 'List scoped Bearer API tokens (prefix only)' },
+        post: { summary: 'Create scoped Bearer API token' },
       },
     },
   };
 }
 
-async function createApp() {
+export async function createMarkstoneApp(options: { attachFrontend?: boolean } = {}) {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '5mb' }));
+  app.use(express.json({ limit: '12mb' }));
+
+  // In-memory operational cache (always backed by PostgreSQL when SQL_* env vars are active)
+  const parcelStore = new Map<string, PublishedEntry>();
+  for (const fixture of SYNTHETIC_PARCELS) {
+    parcelStore.set(fixture.id, {
+      workspaceId: 'ws-meridian',
+      record: { ...fixture, workspaceId: 'ws-meridian' },
+      publishedAt: fixture.revision.savedAt,
+    });
+  }
+
+  const idempotencyStore = new Map<string, { payloadHash: string; status: number; body: unknown }>();
+  const tokenStore = new Map<string, ScopedApiToken>();
+  const webhookSubs = new Map<string, WebhookSubscription>();
+  const webhookLog: WebhookDeliveryEvent[] = [];
+  const auditLog: ServerAuditEvent[] = [
+    {
+      id: crypto.randomUUID(),
+      workspaceId: 'ws-meridian',
+      actor: 'system',
+      actorRole: 'platform_superadmin',
+      action: 'fixtures.seeded',
+      resourceType: 'parcel',
+      resourceId: 'synthetic-baseline',
+      target: 'parcel:synthetic-baseline',
+      outcome: 'allowed',
+      detail: `Loaded ${SYNTHETIC_PARCELS.length} synthetic WGS84 verification fixtures into workspace ws-meridian.`,
+      summary: `Loaded ${SYNTHETIC_PARCELS.length} synthetic WGS84 verification fixtures into workspace ws-meridian.`,
+      timestamp: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      timestampUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    },
+  ];
+
+  let runtimeMasterKey: { hashHex: string; prefix: string; activatedAt: string } | null = null;
+  const UI_SESSION_TOKEN = crypto.randomBytes(32).toString('hex');
+  const UI_SESSION_HASH = hashToken(UI_SESSION_TOKEN);
+
+  function recordAudit(entry: {
+    workspaceId: string;
+    actor: string;
+    actorRole?: string;
+    action: string;
+    resourceType: string;
+    resourceId: string;
+    outcome: 'allowed' | 'denied';
+    detail: string;
+  }) {
+    const ts = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const full: ServerAuditEvent = {
+      id: crypto.randomUUID(),
+      workspaceId: entry.workspaceId,
+      actor: entry.actor,
+      actorRole: entry.actorRole ?? 'licensed_surveyor',
+      action: entry.action,
+      resourceType: entry.resourceType,
+      resourceId: entry.resourceId,
+      target: `${entry.resourceType}:${entry.resourceId}`,
+      outcome: entry.outcome,
+      detail: entry.detail,
+      summary: entry.detail,
+      timestamp: ts,
+      timestampUtc: ts,
+    };
+    auditLog.unshift(full);
+    if (auditLog.length > 250) auditLog.length = 250;
+
+    if (isPostgresConfigured()) {
+      void appendAuditLogDb({
+        id: full.id,
+        workspaceId: full.workspaceId,
+        actorName: full.actor,
+        actorRole: full.actorRole,
+        action: full.action,
+        resourceType: full.resourceType,
+        resourceId: full.resourceId,
+        summary: full.summary,
+        timestamp: full.timestampUtc,
+      });
+    }
+  }
+
+  // Unified Authentication + Scope Enforcement Middleware
+  const requireScope =
+    (requiredScope?: (typeof ALL_API_SCOPES)[number]) =>
+    async (req: AuthedApiRequest, res: Response, next: NextFunction) => {
+      const authHeader = req.header('authorization') ?? '';
+      const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+      if (!match) {
+        return problem(
+          res,
+          401,
+          'UNAUTHORIZED',
+          'Authorization: Bearer <token> header is required.'
+        );
+      }
+      const token = match[1].trim();
+      const incomingHash = hashToken(token);
+      const workspaceId = resolveWorkspaceId(req);
+
+      // 1. Ephemeral same-origin UI session token (full UI scopes)
+      if (safeEqualHex(incomingHash, UI_SESSION_HASH)) {
+        req.authScopes = new Set(ALL_API_SCOPES);
+        req.authActor = req.user?.email ?? 'workspace-session';
+        req.authWorkspaceId = workspaceId;
+        return next();
+      }
+
+      // 2. Environment-configured MARKSTONE_API_KEY
+      const envKey = process.env.MARKSTONE_API_KEY?.trim();
+      if (envKey && safeEqualHex(incomingHash, hashToken(envKey))) {
+        req.authScopes = new Set(ALL_API_SCOPES);
+        req.authActor = 'master-api-key';
+        req.authWorkspaceId = workspaceId;
+        return next();
+      }
+
+      // 3. Runtime-generated master key
+      if (runtimeMasterKey && safeEqualHex(incomingHash, runtimeMasterKey.hashHex)) {
+        req.authScopes = new Set(ALL_API_SCOPES);
+        req.authActor = 'runtime-master-key';
+        req.authWorkspaceId = workspaceId;
+        return next();
+      }
+
+      // 4. Scoped API tokens (in-memory or PostgreSQL) — STRICT SCOPE CHECK
+      let matchedToken: { name: string; scopes: string[]; workspaceId: string } | null = null;
+      for (const record of tokenStore.values()) {
+        if (safeEqualHex(incomingHash, record.tokenHashHex)) {
+          record.lastUsedAt = new Date().toISOString();
+          matchedToken = {
+            name: record.name,
+            scopes: record.scopes,
+            workspaceId: record.workspaceId,
+          };
+          break;
+        }
+      }
+
+      if (!matchedToken && isPostgresConfigured()) {
+        try {
+          const dbTok = await findApiTokenByHashDb(incomingHash);
+          if (dbTok && !dbTok.revokedAt) {
+            matchedToken = {
+              name: dbTok.label,
+              scopes: Array.isArray(dbTok.scopesJson) ? (dbTok.scopesJson as string[]) : [],
+              workspaceId: dbTok.workspaceId,
+            };
+          }
+        } catch {
+          // Fall through to invalid token
+        }
+      }
+
+      if (matchedToken) {
+        const scopes = new Set(matchedToken.scopes);
+        if (requiredScope && !scopes.has(requiredScope)) {
+          recordAudit({
+            workspaceId: matchedToken.workspaceId,
+            actor: `token:${matchedToken.name}`,
+            action: 'auth.scope_denied',
+            resourceType: 'route',
+            resourceId: req.path,
+            outcome: 'denied',
+            detail: `Token "${matchedToken.name}" lacks required scope "${requiredScope}".`,
+          });
+          return problem(
+            res,
+            403,
+            'INSUFFICIENT_SCOPE',
+            `Token is missing required scope "${requiredScope}".`
+          );
+        }
+        req.authScopes = scopes;
+        req.authActor = `token:${matchedToken.name}`;
+        req.authWorkspaceId = matchedToken.workspaceId;
+        return next();
+      }
+
+      // 5. Verified Firebase ID token (populated via optionalFirebaseAuth)
+      if (req.user) {
+        req.authScopes = new Set(ALL_API_SCOPES);
+        req.authActor = req.user.email ?? req.user.uid;
+        req.authWorkspaceId = workspaceId;
+        return next();
+      }
+
+      return problem(res, 401, 'INVALID_TOKEN', 'Provided Bearer token is invalid or revoked.');
+    };
+
+  // Run optional Firebase JWT parser on /api/v1 before scoped checks
+  app.use('/api/v1', optionalFirebaseAuth);
 
   // ==========================================================================
-  // Public Health, OpenAPI & Same-Origin Session Bootstrap
+  // Health, OpenAPI & Session Bootstrap
   // ==========================================================================
   app.get('/api/v1/health', (_req, res) => {
     res.json({
       status: 'ok',
       service: 'markstone-api',
-      version: '1.3.0',
+      version: '2.0.0',
       measurementEngine: 'wgs84-geodesic-v1',
+      storageBackend: isPostgresConfigured() ? 'postgresql-cloudsql' : 'in-memory',
       shapefileSupport: ['Polygon', 'PolygonZ', 'PolygonM'],
+      cadSupport: ['AutoCAD DXF R12/2000 (UTM)'],
       boundaryPackageSchema: 'markstone-boundary-v1',
       publishedParcels: parcelStore.size,
       timestamp: new Date().toISOString(),
@@ -369,7 +533,6 @@ async function createApp() {
     res.json(buildOpenApiSpec(`${proto}://${host}`));
   });
 
-  // Issues ephemeral in-memory session token to the same-origin Markstone web client
   app.get('/api/v1/session/bootstrap', (req, res) => {
     const fetchSite = req.header('sec-fetch-site');
     if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
@@ -379,28 +542,175 @@ async function createApp() {
     res.json({
       sessionToken: UI_SESSION_TOKEN,
       expiresPolicy: 'runtime-memory-only',
+      postgresEnabled: isPostgresConfigured(),
     });
   });
 
   // ==========================================================================
-  // Workspaces, Module Registry & Audit Ledger
+  // Firebase Authenticated Account & PostgreSQL Cloud Sync Routes
   // ==========================================================================
-  app.get('/api/v1/workspaces', authenticateRequest, (_req, res) => {
-    res.json({ items: DEFAULT_WORKSPACES });
+  app.get('/api/v1/auth/me', requireFirebaseAuth, async (req: AuthRequest, res) => {
+    try {
+      const u = req.user!;
+      const dbUser = await upsertUserAccount({
+        uid: u.uid,
+        email: u.email ?? '',
+        displayName: typeof u.name === 'string' ? u.name : '',
+        photoUrl: typeof u.picture === 'string' ? u.picture : '',
+      });
+      return res.json({
+        uid: u.uid,
+        email: u.email ?? '',
+        displayName: typeof u.name === 'string' ? u.name : (u.email ?? 'Surveyor'),
+        photoUrl: typeof u.picture === 'string' ? u.picture : '',
+        platformRole: dbUser?.platformRole ?? 'licensed_surveyor',
+        persistedInPostgres: Boolean(dbUser),
+      });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Account sync failed.';
+      return problem(res, 500, 'AUTH_SYNC_FAILED', message);
+    }
   });
 
-  app.get('/api/v1/modules', authenticateRequest, (_req, res) => {
-    res.json({ version: '1.0.0', items: SERVER_MODULE_CATALOG });
+  const paramStr = (val: string | string[] | undefined): string =>
+    Array.isArray(val) ? (val[0] ?? '') : (val ?? '');
+
+  app.get(
+    '/api/v1/workspaces/:workspaceId/sync',
+    requireScope('workspace:sync'),
+    async (req: AuthedApiRequest, res) => {
+      const workspaceId = paramStr(req.params.workspaceId);
+      if (!isPostgresConfigured()) {
+        return res.json({
+          persisted: false,
+          workspaceId,
+          bundle: null,
+          message: 'PostgreSQL is not attached in this runtime; using offline local store.',
+        });
+      }
+      try {
+        const bundle = await loadWorkspaceBundleDb(workspaceId);
+        return res.json({
+          persisted: true,
+          workspaceId,
+          syncedAtUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+          bundle,
+        });
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : 'Failed to load workspace bundle.';
+        return problem(res, 500, 'SYNC_PULL_FAILED', message);
+      }
+    }
+  );
+
+  app.post(
+    '/api/v1/workspaces/:workspaceId/sync',
+    requireScope('workspace:sync'),
+    async (req: AuthedApiRequest, res) => {
+      const workspaceId = paramStr(req.params.workspaceId);
+      const body = (req.body ?? {}) as WorkspaceSyncPushPayload;
+      if (!body.workspace || body.workspace.id !== workspaceId) {
+        return problem(
+          res,
+          400,
+          'WORKSPACE_MISMATCH',
+          'Payload workspace.id must match the target workspaceId route.'
+        );
+      }
+      try {
+        const actorUid = req.user?.uid ?? 'local-session';
+        const actorEmail = req.user?.email ?? req.authActor ?? 'workspace-session';
+        const result = await syncWorkspaceToDb(body, actorUid, actorEmail);
+        recordAudit({
+          workspaceId,
+          actor: actorEmail,
+          action: 'workspace.sync_push',
+          resourceType: 'workspace',
+          resourceId: workspaceId,
+          outcome: 'allowed',
+          detail: `Synced workspace snapshot to PostgreSQL (${result.conflicts.length} conflict(s)).`,
+        });
+        return res.json({
+          ...result,
+          syncedAtUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        });
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : 'Failed to sync workspace.';
+        return problem(res, 500, 'SYNC_PUSH_FAILED', message);
+      }
+    }
+  );
+
+  // ==========================================================================
+  // Workspaces, Module Registry & Normalized Audit Ledger
+  // ==========================================================================
+  app.get('/api/v1/workspaces', requireScope('parcels:read'), async (_req, res) => {
+    try {
+      if (isPostgresConfigured()) {
+        const rows = await listWorkspacesDb();
+        if (rows.length > 0) {
+          return res.json({ items: rows });
+        }
+      }
+      return res.json({ items: DEFAULT_WORKSPACES });
+    } catch {
+      return res.json({ items: DEFAULT_WORKSPACES });
+    }
   });
 
-  app.get('/api/v1/audit', authenticateRequest, (_req, res) => {
-    res.json({ events: auditLog.slice(0, 60) });
+  app.get('/api/v1/modules', requireScope('parcels:read'), (_req, res) => {
+    res.json({ version: '2.0.0', items: SERVER_MODULE_CATALOG });
+  });
+
+  app.get('/api/v1/audit', requireScope('audit:read'), async (req: AuthedApiRequest, res) => {
+    const wsFilter =
+      typeof req.query.workspaceId === 'string' && req.query.workspaceId.trim()
+        ? req.query.workspaceId.trim()
+        : undefined;
+    try {
+      let merged: ServerAuditEvent[] = auditLog.filter(
+        (e) => !wsFilter || e.workspaceId === wsFilter
+      );
+      if (isPostgresConfigured()) {
+        const dbRows = await listAuditLogsDb(wsFilter, 80);
+        const existingIds = new Set(merged.map((m) => m.id));
+        for (const r of dbRows) {
+          if (!existingIds.has(r.id)) {
+            merged.push({
+              id: r.id,
+              workspaceId: r.workspaceId,
+              actor: r.actorName,
+              actorRole: r.actorRole,
+              action: r.action,
+              resourceType: r.resourceType,
+              resourceId: r.resourceId,
+              target: `${r.resourceType}:${r.resourceId}`,
+              outcome: 'allowed',
+              detail: r.summary,
+              summary: r.summary,
+              timestamp: r.timestamp,
+              timestampUtc: r.timestamp,
+            });
+          }
+        }
+      }
+      merged = merged
+        .sort((a, b) => (b.timestampUtc || '').localeCompare(a.timestampUtc || ''))
+        .slice(0, 80);
+      res.json({ events: merged });
+    } catch {
+      res.json({ events: auditLog.slice(0, 60) });
+    }
   });
 
   // ==========================================================================
   // Protected Markstone v1 Parcel & Revision Contract Routes
   // ==========================================================================
-  app.get('/api/v1/parcels', authenticateRequest, (req, res) => {
+  app.get('/api/v1/parcels', requireScope('parcels:read'), (req: AuthedApiRequest, res) => {
+    const wsFilter =
+      typeof req.query.workspaceId === 'string' && req.query.workspaceId.trim()
+        ? req.query.workspaceId.trim()
+        : undefined;
     const limitRaw = Number(req.query.limit ?? 25);
     const limit = Number.isFinite(limitRaw) ? Math.min(100, Math.max(1, Math.floor(limitRaw))) : 25;
     const cursorIdx = req.query.cursor ? Number(req.query.cursor) : 0;
@@ -408,7 +718,9 @@ async function createApp() {
       return problem(res, 400, 'INVALID_CURSOR', 'Pagination cursor must be a non-negative integer.');
     }
 
-    const all = Array.from(parcelStore.values());
+    const all = Array.from(parcelStore.values()).filter(
+      (entry) => !wsFilter || entry.workspaceId === wsFilter
+    );
     const slice = all.slice(cursorIdx, cursorIdx + limit);
     const items = slice.map(({ workspaceId, record, publishedAt }) => ({
       workspaceId,
@@ -429,8 +741,9 @@ async function createApp() {
     res.json({ items, nextCursor });
   });
 
-  app.get('/api/v1/parcels/:parcelId', authenticateRequest, (req, res) => {
-    const entry = parcelStore.get(req.params.parcelId);
+  app.get('/api/v1/parcels/:parcelId', requireScope('parcels:read'), (req, res) => {
+    const parcelId = paramStr(req.params.parcelId);
+    const entry = parcelStore.get(parcelId);
     if (!entry) {
       return problem(res, 404, 'PARCEL_NOT_FOUND', 'Parcel is absent or inaccessible.');
     }
@@ -441,100 +754,136 @@ async function createApp() {
     });
   });
 
-  app.post('/api/v1/parcels/:parcelId/revisions', authenticateRequest, (req, res) => {
-    const idemKey = req.header('idempotency-key')?.trim();
-    if (!idemKey) {
-      return problem(res, 400, 'MISSING_IDEMPOTENCY_KEY', 'Idempotency-Key header is required.');
-    }
-
-    const body = req.body as ParcelRevision;
-    const payloadHash = crypto.createHash('sha256').update(JSON.stringify(body ?? {})).digest('hex');
-
-    const prevIdem = idempotencyStore.get(idemKey);
-    if (prevIdem) {
-      if (prevIdem.payloadHash !== payloadHash) {
-        return problem(
-          res,
-          409,
-          'IDEMPOTENCY_CONFLICT',
-          'Idempotency-Key was reused with a different payload.'
-        );
+  app.post(
+    '/api/v1/parcels/:parcelId/revisions',
+    requireScope('parcels:write'),
+    async (req: AuthedApiRequest, res) => {
+      const idemKey = req.header('idempotency-key')?.trim();
+      if (!idemKey) {
+        return problem(res, 400, 'MISSING_IDEMPOTENCY_KEY', 'Idempotency-Key header is required.');
       }
-      return res.status(prevIdem.status).json(prevIdem.body);
-    }
 
-    const analysis = validateAndAnalyzeRevision(body);
-    if (!analysis.valid) {
-      return problem(
-        res,
-        422,
-        'VALIDATION_FAILED',
-        analysis.issues
-          .filter((i) => i.severity === 'error')
-          .map((i) => i.message)
-          .join(' ')
-      );
-    }
+      const body = req.body as ParcelRevision;
+      const payloadHash = crypto
+        .createHash('sha256')
+        .update(JSON.stringify(body ?? {}))
+        .digest('hex');
 
-    if (body.parcelId !== req.params.parcelId) {
-      return problem(
-        res,
-        422,
-        'PARCEL_ID_MISMATCH',
-        'Body parcelId does not match the path parameter.'
-      );
-    }
-
-    const existing = parcelStore.get(req.params.parcelId);
-    if (existing) {
-      if (existing.record.history.some((h) => h.revisionId === body.revisionId)) {
-        return problem(res, 409, 'REVISION_EXISTS', 'Revision ID has already been published.');
-      }
-      if (body.baseRevisionId && body.baseRevisionId !== existing.record.revision.revisionId) {
-        return problem(
-          res,
-          409,
-          'STALE_BASE_REVISION',
-          'baseRevisionId does not match the currently published revision.'
-        );
-      }
-    }
-
-    const publishedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    const nextRecord: LocalParcelRecord = existing
-      ? {
-          ...existing.record,
-          revision: body,
-          history: [...existing.record.history, body],
+      const prevIdem = idempotencyStore.get(idemKey);
+      if (prevIdem) {
+        if (prevIdem.payloadHash !== payloadHash) {
+          return problem(
+            res,
+            409,
+            'IDEMPOTENCY_CONFLICT',
+            'Idempotency-Key was reused with a different payload.'
+          );
         }
-      : {
-          id: body.parcelId,
-          origin: 'local-draft',
-          sourceLabel: 'Markstone API v1',
-          revision: body,
-          history: [body],
-        };
+        return res.status(prevIdem.status).json(prevIdem.body);
+      }
 
-    parcelStore.set(body.parcelId, {
-      workspaceId: existing?.workspaceId ?? 'ws-geomatics-01',
-      record: nextRecord,
-      publishedAt,
-    });
-    const responseBody = { revision: body, publishedAt };
-    idempotencyStore.set(idemKey, { payloadHash, status: 201, body: responseBody });
-    recordAudit({
-      workspaceId: existing?.workspaceId ?? 'ws-geomatics-01',
-      actor: 'api-client',
-      action: 'revision.publish',
-      resourceType: 'parcel',
-      resourceId: body.parcelId,
-      outcome: 'allowed',
-      detail: `Published immutable revision ${body.revisionId} (${body.alias}).`,
-    });
-    res.status(201).json(responseBody);
-  });
+      const analysis = validateAndAnalyzeRevision(body);
+      if (!analysis.valid) {
+        return problem(
+          res,
+          422,
+          'VALIDATION_FAILED',
+          analysis.issues
+            .filter((i) => i.severity === 'error')
+            .map((i) => i.message)
+            .join(' ')
+        );
+      }
 
-  app.delete('/api/v1/parcels/:parcelId', authenticateRequest, (req, res) => {
+      const parcelId = paramStr(req.params.parcelId);
+      if (body.parcelId !== parcelId) {
+        return problem(
+          res,
+          422,
+          'PARCEL_ID_MISMATCH',
+          'Body parcelId does not match the path parameter.'
+        );
+      }
+
+      const workspaceId = req.authWorkspaceId ?? 'ws-meridian';
+      const existing = parcelStore.get(parcelId);
+      if (existing) {
+        if (existing.record.history.some((h) => h.revisionId === body.revisionId)) {
+          return problem(res, 409, 'REVISION_EXISTS', 'Revision ID has already been published.');
+        }
+        if (body.baseRevisionId && body.baseRevisionId !== existing.record.revision.revisionId) {
+          return problem(
+            res,
+            409,
+            'STALE_BASE_REVISION',
+            'baseRevisionId does not match the currently published revision.'
+          );
+        }
+      }
+
+      const publishedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const nextRecord: LocalParcelRecord = existing
+        ? {
+            ...existing.record,
+            workspaceId: existing.workspaceId,
+            revision: body,
+            history: [...existing.record.history, body],
+          }
+        : {
+            id: body.parcelId,
+            workspaceId,
+            origin: 'local-draft',
+            sourceLabel: 'Markstone API v1',
+            revision: body,
+            history: [body],
+          };
+
+      parcelStore.set(body.parcelId, {
+        workspaceId: existing?.workspaceId ?? workspaceId,
+        record: nextRecord,
+        publishedAt,
+      });
+
+      if (isPostgresConfigured()) {
+        try {
+          await ensureWorkspaceExists({
+            id: existing?.workspaceId ?? workspaceId,
+            slug: existing?.workspaceId ?? workspaceId,
+            name: existing?.workspaceId ?? workspaceId,
+          });
+          await upsertParcelDb({
+            id: body.parcelId,
+            workspaceId: existing?.workspaceId ?? workspaceId,
+            origin: nextRecord.origin,
+            sourceLabel: nextRecord.sourceLabel,
+            alias: body.alias,
+            currentRevisionId: body.revisionId,
+            revisionJson: body,
+            historyJson: nextRecord.history,
+            metadataJson: nextRecord.metadata ?? {},
+            updatedBy: req.authActor ?? 'api-client',
+          });
+        } catch (err) {
+          console.error('Non-fatal PG mirror error on revision publish:', err);
+        }
+      }
+
+      const responseBody = { revision: body, publishedAt };
+      idempotencyStore.set(idemKey, { payloadHash, status: 201, body: responseBody });
+      recordAudit({
+        workspaceId: existing?.workspaceId ?? workspaceId,
+        actor: req.authActor ?? 'api-client',
+        action: 'revision.publish',
+        resourceType: 'parcel',
+        resourceId: body.parcelId,
+        outcome: 'allowed',
+        detail: `Published immutable revision ${body.revisionId} (${body.alias}).`,
+      });
+      res.status(201).json(responseBody);
+    }
+  );
+
+  app.delete('/api/v1/parcels/:parcelId', requireScope('parcels:write'), (req: AuthedApiRequest, res) => {
     const idemKey = req.header('idempotency-key')?.trim();
     const baseRev = req.header('x-base-revision')?.trim();
     if (!idemKey || !baseRev) {
@@ -545,7 +894,8 @@ async function createApp() {
         'Idempotency-Key and X-Base-Revision headers are required.'
       );
     }
-    const existing = parcelStore.get(req.params.parcelId);
+    const parcelId = paramStr(req.params.parcelId);
+    const existing = parcelStore.get(parcelId);
     if (!existing) {
       return problem(res, 404, 'PARCEL_NOT_FOUND', 'Parcel is absent or already withdrawn.');
     }
@@ -557,13 +907,13 @@ async function createApp() {
         'X-Base-Revision does not match the active published revision.'
       );
     }
-    parcelStore.delete(req.params.parcelId);
+    parcelStore.delete(parcelId);
     recordAudit({
       workspaceId: existing.workspaceId,
-      actor: 'api-client',
+      actor: req.authActor ?? 'api-client',
       action: 'parcel.withdraw',
       resourceType: 'parcel',
-      resourceId: req.params.parcelId,
+      resourceId: parcelId,
       outcome: 'allowed',
       detail: `Withdrew published parcel ${existing.record.revision.alias} (base revision ${baseRev}).`,
     });
@@ -571,10 +921,10 @@ async function createApp() {
   });
 
   // ==========================================================================
-  // ESRI Shapefile, Boundary Package, Calculations & Subdivision API
+  // ESRI Shapefile, AutoCAD DXF, Boundary Package, Calculations & Subdivision
   // ==========================================================================
-  app.get('/api/v1/parcels/:parcelId/shapefile', authenticateRequest, async (req, res) => {
-    const entry = parcelStore.get(req.params.parcelId);
+  app.get('/api/v1/parcels/:parcelId/shapefile', requireScope('shapefiles:manage'), async (req, res) => {
+    const entry = parcelStore.get(paramStr(req.params.parcelId));
     if (!entry) {
       return problem(res, 404, 'PARCEL_NOT_FOUND', 'Parcel not found in API publication store.');
     }
@@ -591,23 +941,38 @@ async function createApp() {
     }
   });
 
-  app.get('/api/v1/parcels/:parcelId/boundary-package', authenticateRequest, async (req, res) => {
-    const entry = parcelStore.get(req.params.parcelId);
+  app.get('/api/v1/parcels/:parcelId/dxf', requireScope('parcels:read'), (req, res) => {
+    const entry = parcelStore.get(paramStr(req.params.parcelId));
     if (!entry) {
-      return problem(
-        res,
-        404,
-        'PARCEL_NOT_FOUND',
-        'Parcel not published to Markstone API yet. Publish the parcel first.'
-      );
+      return problem(res, 404, 'PARCEL_NOT_FOUND', 'Parcel not found in API publication store.');
     }
-    const setbackRaw = Number(req.query.setbackM ?? 3);
-    const setbackM = Number.isFinite(setbackRaw) ? Math.max(0, Math.min(50, setbackRaw)) : 3;
-    const pkg = await buildBoundaryExportPackage(entry.record.revision, setbackM);
-    return res.json(pkg);
+    const { dxfText, fileName } = exportParcelsToDxf([entry.record]);
+    res.setHeader('Content-Type', 'application/dxf; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    return res.send(dxfText);
   });
 
-  app.post('/api/v1/shapefiles/import', authenticateRequest, async (req, res) => {
+  app.get(
+    '/api/v1/parcels/:parcelId/boundary-package',
+    requireScope('parcels:read'),
+    async (req, res) => {
+      const entry = parcelStore.get(paramStr(req.params.parcelId));
+      if (!entry) {
+        return problem(
+          res,
+          404,
+          'PARCEL_NOT_FOUND',
+          'Parcel not published to Markstone API yet. Publish the parcel first.'
+        );
+      }
+      const setbackRaw = Number(req.query.setbackM ?? 3);
+      const setbackM = Number.isFinite(setbackRaw) ? Math.max(0, Math.min(50, setbackRaw)) : 3;
+      const pkg = await buildBoundaryExportPackage(entry.record.revision, setbackM);
+      return res.json(pkg);
+    }
+  );
+
+  app.post('/api/v1/shapefiles/import', requireScope('shapefiles:manage'), async (req, res) => {
     const { fileName, zipBase64 } = (req.body ?? {}) as {
       fileName?: string;
       zipBase64?: string;
@@ -630,6 +995,7 @@ async function createApp() {
       featureCount: parsed.features.length,
       totalVertices: parsed.totalVertices,
       prjDetected: Boolean(parsed.prjText),
+      detectedCrsLabel: parsed.detectedCrsLabel,
       features: parsed.features.map((f) => ({
         revision: f.revision,
         valid: f.analysis.valid,
@@ -638,13 +1004,14 @@ async function createApp() {
     });
   });
 
-  app.post('/api/v1/subdivisions/plan', authenticateRequest, (req, res) => {
+  app.post('/api/v1/subdivisions/plan', requireScope('subdivisions:plan'), (req, res) => {
     const { parcelId, geometry, params } = (req.body ?? {}) as {
       parcelId?: string;
       geometry?: ParcelRevision['geometry'];
       params?: Partial<SubdivisionParams>;
     };
-    const geom = geometry ?? (parcelId ? parcelStore.get(parcelId)?.record.revision.geometry : undefined);
+    const geom =
+      geometry ?? (parcelId ? parcelStore.get(parcelId)?.record.revision.geometry : undefined);
     if (!geom) {
       return problem(res, 400, 'MISSING_GEOMETRY', 'Provide either parcelId or geometry.');
     }
@@ -662,7 +1029,7 @@ async function createApp() {
     return res.json(plan);
   });
 
-  app.post('/api/v1/calculations/validate', authenticateRequest, (req, res) => {
+  app.post('/api/v1/calculations/validate', requireScope('parcels:read'), (req, res) => {
     const analysis = validateAndAnalyzeRevision(req.body);
     return res.json({
       algorithm: 'wgs84-geodesic-v1',
@@ -676,203 +1043,521 @@ async function createApp() {
   });
 
   // ==========================================================================
-  // Generic Signed Webhooks, Scoped Bearer Tokens & MARKSTONE_API_KEY
+  // Persistent Webhook Subscriptions, Deliveries & HMAC Secret Rotation
   // ==========================================================================
-  app.get('/api/v1/webhooks/deliveries', authenticateRequest, (_req, res) => {
-    res.json({ events: webhookLog.slice(0, 50) });
-  });
+  app.get(
+    '/api/v1/webhooks/subscriptions',
+    requireScope('webhooks:dispatch'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const localList = Array.from(webhookSubs.values())
+        .filter((s) => s.workspaceId === wsId)
+        .map((s) => ({
+          id: s.id,
+          workspaceId: s.workspaceId,
+          url: s.url,
+          events: s.events,
+          secretPreview: s.secretPreview,
+          active: s.active,
+          createdAt: s.createdAt,
+          lastTriggeredAt: s.lastTriggeredAt,
+        }));
 
-  app.post('/api/v1/webhooks/dispatch', authenticateRequest, async (req, res) => {
-    const { parcelId, revision, setbackM = 3, webhookUrl, dryRun = true } = (req.body ?? {}) as {
-      parcelId?: string;
-      revision?: ParcelRevision;
-      setbackM?: number;
-      webhookUrl?: string;
-      dryRun?: boolean;
-    };
-
-    let activeRev: ParcelRevision | null = null;
-    if (revision) {
-      const check = validateAndAnalyzeRevision(revision);
-      if (!check.valid) {
-        return problem(res, 422, 'INVALID_REVISION', 'Provided revision failed validation.');
-      }
-      activeRev = revision;
-      const existing = parcelStore.get(revision.parcelId);
-      parcelStore.set(revision.parcelId, {
-        workspaceId: existing?.workspaceId ?? 'ws-geomatics-01',
-        record: existing
-          ? {
-              ...existing.record,
-              revision,
-              history: existing.record.history.some((h) => h.revisionId === revision.revisionId)
-                ? existing.record.history
-                : [...existing.record.history, revision],
+      if (isPostgresConfigured()) {
+        try {
+          const rows = await listWebhookSubscriptionsDb(wsId);
+          const seen = new Set(localList.map((x) => x.id));
+          for (const r of rows) {
+            if (!seen.has(r.id)) {
+              localList.push({
+                id: r.id,
+                workspaceId: r.workspaceId,
+                url: r.url,
+                events: Array.isArray(r.eventsJson) ? (r.eventsJson as string[]) : [],
+                secretPreview: r.secretPreview,
+                active: r.active,
+                createdAt: r.createdAt,
+                lastTriggeredAt: r.lastTriggeredAt,
+              });
             }
-          : {
-              id: revision.parcelId,
-              origin: 'local-draft',
-              sourceLabel: 'Published via Markstone API',
-              revision,
-              history: [revision],
-            },
-        publishedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-      });
-    } else if (parcelId) {
-      activeRev = parcelStore.get(parcelId)?.record.revision ?? null;
+          }
+        } catch {
+          // Return in-memory list
+        }
+      }
+      return res.json({ subscriptions: localList });
     }
+  );
 
-    if (!activeRev) {
-      return problem(res, 404, 'PARCEL_NOT_FOUND', 'No valid parcel revision provided or found.');
-    }
-
-    const pkg = await buildBoundaryExportPackage(activeRev, Number(setbackM) || 3);
-
-    let mode: WebhookDeliveryEvent['mode'] = 'staged';
-    let status: WebhookDeliveryEvent['status'] = 'staged';
-    let httpStatus: number | null = 200;
-    let endpointHost = 'api.markstone.local/boundary-package';
-    let detail = 'Signed markstone-boundary-v1 package published and ready for pull via REST API.';
-
-    if (!dryRun && typeof webhookUrl === 'string' && webhookUrl.trim()) {
-      const validated = validateWebhookUrl(webhookUrl.trim());
+  app.post(
+    '/api/v1/webhooks/subscriptions',
+    requireScope('webhooks:dispatch'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const { url, events } = (req.body ?? {}) as { url?: string; events?: string[] };
+      if (typeof url !== 'string' || !url.trim()) {
+        return problem(res, 400, 'MISSING_URL', 'HTTPS webhook URL is required.');
+      }
+      const validated = validateWebhookUrl(url.trim());
       if (!validated.ok) {
         return problem(res, 400, 'INVALID_WEBHOOK_URL', validated.error);
       }
-      endpointHost = validated.parsed.host;
-      mode = 'webhook-dispatched';
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 5000);
-        const hookRes = await fetch(validated.parsed.toString(), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Markstone-Event': 'parcel.boundary.published',
-            'X-Markstone-Schema': 'markstone-boundary-v1',
-            'X-Markstone-Signature-SHA256': pkg.signatureSha256,
-          },
-          body: JSON.stringify(pkg),
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
-        httpStatus = hookRes.status;
-        status = hookRes.ok ? 'delivered' : 'failed';
-        detail = hookRes.ok
-          ? `Dispatched signed boundary package to ${endpointHost} (HTTP ${hookRes.status}).`
-          : `Remote endpoint ${endpointHost} responded with HTTP ${hookRes.status}.`;
-      } catch {
-        httpStatus = null;
-        status = 'failed';
-        detail = `Unable to reach ${endpointHost}; package remains staged on Markstone API for pull.`;
+
+      const rawSecret = `whsec_${crypto.randomBytes(24).toString('hex')}`;
+      const id = crypto.randomUUID();
+      const createdAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const cleanEvents =
+        Array.isArray(events) && events.length > 0
+          ? events.filter((e) => typeof e === 'string').slice(0, 8)
+          : ['parcel.boundary.published', 'qa.revision.approved'];
+
+      const sub: WebhookSubscription = {
+        id,
+        workspaceId: wsId,
+        url: validated.parsed.toString(),
+        events: cleanEvents,
+        secretRawHash: hashToken(rawSecret),
+        secretPreview: `${rawSecret.slice(0, 12)}…`,
+        active: true,
+        createdAt,
+        lastTriggeredAt: null,
+      };
+      webhookSubs.set(id, sub);
+
+      if (isPostgresConfigured()) {
+        try {
+          await ensureWorkspaceExists({ id: wsId, slug: wsId, name: wsId });
+          await upsertWebhookSubscriptionDb({
+            id: sub.id,
+            workspaceId: wsId,
+            url: sub.url,
+            eventsJson: sub.events,
+            secretHash: sub.secretRawHash,
+            secretPreview: sub.secretPreview,
+            active: sub.active,
+            createdAt: sub.createdAt,
+          });
+        } catch (err) {
+          console.error('Non-fatal PG save error on webhook subscription:', err);
+        }
       }
+
+      recordAudit({
+        workspaceId: wsId,
+        actor: req.authActor ?? 'workspace-admin',
+        action: 'webhook.subscription_create',
+        resourceType: 'webhook',
+        resourceId: id,
+        outcome: 'allowed',
+        detail: `Registered HTTPS webhook subscription for ${validated.parsed.host}.`,
+      });
+
+      return res.status(201).json({
+        subscription: {
+          id: sub.id,
+          workspaceId: sub.workspaceId,
+          url: sub.url,
+          events: sub.events,
+          secretPreview: sub.secretPreview,
+          active: sub.active,
+          createdAt: sub.createdAt,
+          lastTriggeredAt: sub.lastTriggeredAt,
+        },
+        signingSecret: rawSecret,
+      });
     }
+  );
 
-    const event: WebhookDeliveryEvent = {
-      id: crypto.randomUUID(),
-      parcelId: activeRev.parcelId,
-      revisionId: activeRev.revisionId,
-      alias: activeRev.alias,
-      eventType: 'parcel.boundary.published',
-      mode,
-      endpointHost,
-      setbackM: pkg.metrics.setbackM,
-      signatureSha256: pkg.signatureSha256,
-      status,
-      httpStatus,
-      deliveredAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-      detail,
-    };
-    webhookLog.unshift(event);
-    recordAudit({
-      workspaceId: 'ws-geomatics-01',
-      actor: 'api-client',
-      action: mode === 'webhook-dispatched' ? 'webhook.dispatch' : 'boundary.stage',
-      resourceType: 'parcel',
-      resourceId: activeRev.parcelId,
-      outcome: 'allowed',
-      detail,
-    });
-    return res.status(200).json({ event, boundaryPackage: pkg });
-  });
+  app.post(
+    '/api/v1/webhooks/subscriptions/:id/rotate',
+    requireScope('webhooks:dispatch'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const subId = paramStr(req.params.id);
+      const existing = webhookSubs.get(subId);
+      if (!existing || existing.workspaceId !== wsId) {
+        return problem(res, 404, 'SUBSCRIPTION_NOT_FOUND', 'Webhook subscription not found.');
+      }
+      const nextSecret = `whsec_${crypto.randomBytes(24).toString('hex')}`;
+      existing.secretRawHash = hashToken(nextSecret);
+      existing.secretPreview = `${nextSecret.slice(0, 12)}…`;
 
-  app.get('/api/v1/integrations/tokens', authenticateRequest, (_req, res) => {
-    const tokens = Array.from(tokenStore.values()).map((t) => ({
-      id: t.id,
-      name: t.name,
-      prefix: t.prefix,
-      scopes: t.scopes,
-      createdAt: t.createdAt,
-      lastUsedAt: t.lastUsedAt,
-    }));
-    res.json({ tokens });
-  });
-
-  app.post('/api/v1/integrations/tokens', authenticateRequest, (req, res) => {
-    const { name, scopes } = (req.body ?? {}) as { name?: string; scopes?: string[] };
-    const cleanName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : 'External GIS Client';
-    const allowedScopes = new Set([
-      'parcels:read',
-      'parcels:write',
-      'shapefiles:manage',
-      'subdivisions:plan',
-      'webhooks:dispatch',
-    ]);
-    const cleanScopes = Array.isArray(scopes)
-      ? scopes.filter((s) => typeof s === 'string' && allowedScopes.has(s))
-      : ['parcels:read', 'shapefiles:manage', 'webhooks:dispatch'];
-
-    const rawSecret = `mk_live_${crypto.randomBytes(24).toString('hex')}`;
-    const id = crypto.randomUUID();
-    const record: ScopedApiToken = {
-      id,
-      name: cleanName,
-      prefix: `${rawSecret.slice(0, 14)}…`,
-      scopes: cleanScopes.length > 0 ? cleanScopes : ['parcels:read'],
-      tokenHashHex: hashToken(rawSecret),
-      createdAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-      lastUsedAt: null,
-    };
-    tokenStore.set(id, record);
-    recordAudit({
-      workspaceId: 'ws-geomatics-01',
-      actor: 'workspace-admin',
-      action: 'token.create',
-      resourceType: 'api-token',
-      resourceId: id,
-      outcome: 'allowed',
-      detail: `Created scoped Bearer token "${cleanName}" (${record.prefix}).`,
-    });
-    res.status(201).json({
-      id: record.id,
-      name: record.name,
-      prefix: record.prefix,
-      scopes: record.scopes,
-      createdAt: record.createdAt,
-      token: rawSecret,
-    });
-  });
-
-  app.delete('/api/v1/integrations/tokens/:id', authenticateRequest, (req, res) => {
-    if (!tokenStore.delete(req.params.id)) {
-      return problem(res, 404, 'TOKEN_NOT_FOUND', 'Integration token not found.');
+      if (isPostgresConfigured()) {
+        await upsertWebhookSubscriptionDb({
+          id: existing.id,
+          workspaceId: wsId,
+          url: existing.url,
+          eventsJson: existing.events,
+          secretHash: existing.secretRawHash,
+          secretPreview: existing.secretPreview,
+          active: existing.active,
+          createdAt: existing.createdAt,
+        }).catch(() => null);
+      }
+      recordAudit({
+        workspaceId: wsId,
+        actor: req.authActor ?? 'workspace-admin',
+        action: 'webhook.secret_rotate',
+        resourceType: 'webhook',
+        resourceId: existing.id,
+        outcome: 'allowed',
+        detail: `Rotated HMAC signing secret for webhook ${existing.url}.`,
+      });
+      return res.json({
+        id: existing.id,
+        secretPreview: existing.secretPreview,
+        signingSecret: nextSecret,
+      });
     }
-    recordAudit({
-      workspaceId: 'ws-geomatics-01',
-      actor: 'workspace-admin',
-      action: 'token.revoke',
-      resourceType: 'api-token',
-      resourceId: req.params.id,
-      outcome: 'allowed',
-      detail: `Revoked Bearer token ${req.params.id}.`,
-    });
-    return res.status(204).send();
-  });
+  );
+
+  app.delete(
+    '/api/v1/webhooks/subscriptions/:id',
+    requireScope('webhooks:dispatch'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const subId = paramStr(req.params.id);
+      const existedLocal = webhookSubs.delete(subId);
+      const existedDb = isPostgresConfigured()
+        ? await deleteWebhookSubscriptionDb(wsId, subId).catch(() => false)
+        : false;
+      if (!existedLocal && !existedDb) {
+        return problem(res, 404, 'SUBSCRIPTION_NOT_FOUND', 'Webhook subscription not found.');
+      }
+      recordAudit({
+        workspaceId: wsId,
+        actor: req.authActor ?? 'workspace-admin',
+        action: 'webhook.subscription_delete',
+        resourceType: 'webhook',
+        resourceId: subId,
+        outcome: 'allowed',
+        detail: `Deleted webhook subscription ${subId}.`,
+      });
+      return res.status(204).send();
+    }
+  );
+
+  app.get(
+    '/api/v1/webhooks/deliveries',
+    requireScope('webhooks:dispatch'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      let list = webhookLog.filter((w) => w.workspaceId === wsId);
+      if (isPostgresConfigured()) {
+        try {
+          const rows = await listWebhookDeliveriesDb(wsId, 50);
+          const seen = new Set(list.map((x) => x.id));
+          for (const r of rows) {
+            if (!seen.has(r.id)) {
+              list.push({
+                id: r.id,
+                workspaceId: r.workspaceId,
+                subscriptionId: r.subscriptionId,
+                parcelId: String((r.payloadJson as Record<string, unknown>)?.parcelId ?? ''),
+                revisionId: String((r.payloadJson as Record<string, unknown>)?.revisionId ?? ''),
+                alias: String((r.payloadJson as Record<string, unknown>)?.alias ?? r.event),
+                eventType: 'parcel.boundary.published',
+                mode: r.status === 'staged' ? 'staged' : 'webhook-dispatched',
+                endpointHost: r.targetUrl,
+                setbackM: 3,
+                signatureSha256: r.signature,
+                status:
+                  r.status === 'delivered' || r.status === 'failed' ? r.status : 'staged',
+                httpStatus: r.httpStatus,
+                deliveredAt: r.timestamp,
+                detail: `${r.event} → ${r.targetUrl} (${r.status})`,
+              });
+            }
+          }
+        } catch {
+          // Use in-memory list
+        }
+      }
+      const sliced = list.slice(0, 50);
+      // Return BOTH `deliveries` and `events` so every client/integration hydrates cleanly
+      res.json({ deliveries: sliced, events: sliced });
+    }
+  );
+
+  app.post(
+    '/api/v1/webhooks/dispatch',
+    requireScope('webhooks:dispatch'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const { parcelId, revision, setbackM = 3, webhookUrl, dryRun = true, subscriptionId = '' } =
+        (req.body ?? {}) as {
+          parcelId?: string;
+          revision?: ParcelRevision;
+          setbackM?: number;
+          webhookUrl?: string;
+          dryRun?: boolean;
+          subscriptionId?: string;
+        };
+
+      let activeRev: ParcelRevision | null = null;
+      if (revision) {
+        const check = validateAndAnalyzeRevision(revision);
+        if (!check.valid) {
+          return problem(res, 422, 'INVALID_REVISION', 'Provided revision failed validation.');
+        }
+        activeRev = revision;
+        const existing = parcelStore.get(revision.parcelId);
+        parcelStore.set(revision.parcelId, {
+          workspaceId: existing?.workspaceId ?? wsId,
+          record: existing
+            ? {
+                ...existing.record,
+                revision,
+                history: existing.record.history.some((h) => h.revisionId === revision.revisionId)
+                  ? existing.record.history
+                  : [...existing.record.history, revision],
+              }
+            : {
+                id: revision.parcelId,
+                workspaceId: wsId,
+                origin: 'local-draft',
+                sourceLabel: 'Published via Markstone API',
+                revision,
+                history: [revision],
+              },
+          publishedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        });
+      } else if (parcelId) {
+        activeRev = parcelStore.get(parcelId)?.record.revision ?? null;
+      }
+
+      if (!activeRev) {
+        return problem(res, 404, 'PARCEL_NOT_FOUND', 'No valid parcel revision provided or found.');
+      }
+
+      const pkg = await buildBoundaryExportPackage(activeRev, Number(setbackM) || 3);
+
+      let mode: WebhookDeliveryEvent['mode'] = 'staged';
+      let status: WebhookDeliveryEvent['status'] = 'staged';
+      let httpStatus: number | null = 200;
+      let endpointHost = 'api.markstone.local/boundary-package';
+      let detail =
+        'Signed markstone-boundary-v1 package published and ready for pull via REST API.';
+
+      if (!dryRun && typeof webhookUrl === 'string' && webhookUrl.trim()) {
+        const validated = validateWebhookUrl(webhookUrl.trim());
+        if (!validated.ok) {
+          return problem(res, 400, 'INVALID_WEBHOOK_URL', validated.error);
+        }
+        endpointHost = validated.parsed.host;
+        mode = 'webhook-dispatched';
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 5000);
+          const hookRes = await fetch(validated.parsed.toString(), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Markstone-Event': 'parcel.boundary.published',
+              'X-Markstone-Schema': 'markstone-boundary-v1',
+              'X-Markstone-Signature-SHA256': pkg.signatureSha256,
+            },
+            body: JSON.stringify(pkg),
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          httpStatus = hookRes.status;
+          status = hookRes.ok ? 'delivered' : 'failed';
+          detail = hookRes.ok
+            ? `Dispatched signed boundary package to ${endpointHost} (HTTP ${hookRes.status}).`
+            : `Remote endpoint ${endpointHost} responded with HTTP ${hookRes.status}.`;
+        } catch {
+          httpStatus = null;
+          status = 'failed';
+          detail = `Unable to reach ${endpointHost}; package remains staged on Markstone API for pull.`;
+        }
+      }
+
+      const event: WebhookDeliveryEvent = {
+        id: crypto.randomUUID(),
+        workspaceId: wsId,
+        subscriptionId,
+        parcelId: activeRev.parcelId,
+        revisionId: activeRev.revisionId,
+        alias: activeRev.alias,
+        eventType: 'parcel.boundary.published',
+        mode,
+        endpointHost,
+        setbackM: pkg.metrics.setbackM,
+        signatureSha256: pkg.signatureSha256,
+        status,
+        httpStatus,
+        deliveredAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        detail,
+      };
+      webhookLog.unshift(event);
+      if (webhookLog.length > 100) webhookLog.length = 100;
+
+      if (isPostgresConfigured()) {
+        await ensureWorkspaceExists({ id: wsId, slug: wsId, name: wsId }).catch(() => null);
+        await saveWebhookDeliveryDb({
+          id: event.id,
+          workspaceId: wsId,
+          subscriptionId,
+          event: event.eventType,
+          targetUrl: endpointHost,
+          status,
+          httpStatus,
+          signature: pkg.signatureSha256,
+          attempts: 1,
+          payloadJson: {
+            parcelId: activeRev.parcelId,
+            revisionId: activeRev.revisionId,
+            alias: activeRev.alias,
+          },
+          timestamp: event.deliveredAt,
+        }).catch(() => null);
+      }
+
+      recordAudit({
+        workspaceId: wsId,
+        actor: req.authActor ?? 'api-client',
+        action: mode === 'webhook-dispatched' ? 'webhook.dispatch' : 'boundary.stage',
+        resourceType: 'parcel',
+        resourceId: activeRev.parcelId,
+        outcome: 'allowed',
+        detail,
+      });
+      return res.status(200).json({ event, boundaryPackage: pkg });
+    }
+  );
 
   // ==========================================================================
-  // MARKSTONE_API_KEY Master Integration Key Status & Live Generation
+  // Scoped Bearer API Tokens & Master Key
   // ==========================================================================
-  app.get('/api/v1/integrations/master-key/status', authenticateRequest, (_req, res) => {
+  app.get(
+    '/api/v1/integrations/tokens',
+    requireScope('tokens:manage'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const tokens = Array.from(tokenStore.values())
+        .filter((t) => t.workspaceId === wsId)
+        .map((t) => ({
+          id: t.id,
+          name: t.name,
+          prefix: t.prefix,
+          scopes: t.scopes,
+          createdAt: t.createdAt,
+          lastUsedAt: t.lastUsedAt,
+        }));
+
+      if (isPostgresConfigured()) {
+        try {
+          const rows = await listApiTokensDb(wsId);
+          const seen = new Set(tokens.map((x) => x.id));
+          for (const r of rows) {
+            if (!r.revokedAt && !seen.has(r.id)) {
+              tokens.push({
+                id: r.id,
+                name: r.label,
+                prefix: r.prefix,
+                scopes: Array.isArray(r.scopesJson) ? (r.scopesJson as string[]) : [],
+                createdAt: r.createdAt,
+                lastUsedAt: r.lastUsedAt,
+              });
+            }
+          }
+        } catch {
+          // Use in-memory tokens
+        }
+      }
+      res.json({ tokens });
+    }
+  );
+
+  app.post(
+    '/api/v1/integrations/tokens',
+    requireScope('tokens:manage'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const { name, scopes } = (req.body ?? {}) as { name?: string; scopes?: string[] };
+      const cleanName =
+        typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : 'External GIS Client';
+      const allowedScopes = new Set<string>(ALL_API_SCOPES);
+      const cleanScopes = Array.isArray(scopes)
+        ? scopes.filter((s) => typeof s === 'string' && allowedScopes.has(s))
+        : ['parcels:read', 'shapefiles:manage', 'webhooks:dispatch'];
+
+      const rawSecret = `mk_live_${crypto.randomBytes(24).toString('hex')}`;
+      const id = crypto.randomUUID();
+      const record: ScopedApiToken = {
+        id,
+        workspaceId: wsId,
+        name: cleanName,
+        prefix: `${rawSecret.slice(0, 14)}…`,
+        scopes: cleanScopes.length > 0 ? cleanScopes : ['parcels:read'],
+        tokenHashHex: hashToken(rawSecret),
+        createdAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        lastUsedAt: null,
+      };
+      tokenStore.set(id, record);
+
+      if (isPostgresConfigured()) {
+        await ensureWorkspaceExists({ id: wsId, slug: wsId, name: wsId }).catch(() => null);
+        await saveApiTokenDb({
+          id: record.id,
+          workspaceId: wsId,
+          label: record.name,
+          prefix: record.prefix,
+          tokenHash: record.tokenHashHex,
+          scopesJson: record.scopes,
+          createdBy: req.authActor ?? 'workspace-admin',
+          createdAt: record.createdAt,
+        }).catch(() => null);
+      }
+
+      recordAudit({
+        workspaceId: wsId,
+        actor: req.authActor ?? 'workspace-admin',
+        action: 'token.create',
+        resourceType: 'api-token',
+        resourceId: id,
+        outcome: 'allowed',
+        detail: `Created scoped Bearer token "${cleanName}" (${record.prefix}) with scopes [${record.scopes.join(', ')}].`,
+      });
+      res.status(201).json({
+        id: record.id,
+        name: record.name,
+        prefix: record.prefix,
+        scopes: record.scopes,
+        createdAt: record.createdAt,
+        token: rawSecret,
+      });
+    }
+  );
+
+  app.delete(
+    '/api/v1/integrations/tokens/:id',
+    requireScope('tokens:manage'),
+    async (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const tokenId = paramStr(req.params.id);
+      const deletedLocal = tokenStore.delete(tokenId);
+      const deletedDb = isPostgresConfigured()
+        ? Boolean(await revokeApiTokenDb(wsId, tokenId).catch(() => null))
+        : false;
+      if (!deletedLocal && !deletedDb) {
+        return problem(res, 404, 'TOKEN_NOT_FOUND', 'Integration token not found.');
+      }
+      recordAudit({
+        workspaceId: wsId,
+        actor: req.authActor ?? 'workspace-admin',
+        action: 'token.revoke',
+        resourceType: 'api-token',
+        resourceId: tokenId,
+        outcome: 'allowed',
+        detail: `Revoked Bearer token ${tokenId}.`,
+      });
+      return res.status(204).send();
+    }
+  );
+
+  app.get('/api/v1/integrations/master-key/status', requireScope('tokens:manage'), (_req, res) => {
     const envKey = process.env.MARKSTONE_API_KEY?.trim();
     if (envKey) {
       return res.json({
@@ -901,62 +1586,73 @@ async function createApp() {
     });
   });
 
-  app.post('/api/v1/integrations/master-key/generate', authenticateRequest, (_req, res) => {
-    const generatedKey = `mk_live_${crypto.randomBytes(32).toString('hex')}`;
-    const activatedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    const prefix = `${generatedKey.slice(0, 14)}…`;
+  app.post(
+    '/api/v1/integrations/master-key/generate',
+    requireScope('tokens:manage'),
+    (req: AuthedApiRequest, res) => {
+      const wsId = resolveWorkspaceId(req, req.authWorkspaceId ?? 'ws-meridian');
+      const generatedKey = `mk_live_${crypto.randomBytes(32).toString('hex')}`;
+      const activatedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const prefix = `${generatedKey.slice(0, 14)}…`;
 
-    runtimeMasterKey = {
-      hashHex: hashToken(generatedKey),
-      prefix,
-      activatedAt,
-    };
-    recordAudit({
-      workspaceId: 'ws-geomatics-01',
-      actor: 'workspace-admin',
-      action: 'master_key.rotate',
-      resourceType: 'api-key',
-      resourceId: prefix,
-      outcome: 'allowed',
-      detail: `Activated 256-bit runtime MARKSTONE_API_KEY (${prefix}).`,
-    });
+      runtimeMasterKey = {
+        hashHex: hashToken(generatedKey),
+        prefix,
+        activatedAt,
+      };
+      recordAudit({
+        workspaceId: wsId,
+        actor: req.authActor ?? 'workspace-admin',
+        action: 'master_key.rotate',
+        resourceType: 'api-key',
+        resourceId: prefix,
+        outcome: 'allowed',
+        detail: `Activated 256-bit runtime MARKSTONE_API_KEY (${prefix}).`,
+      });
 
-    const envOverrideActive = Boolean(process.env.MARKSTONE_API_KEY?.trim());
-    res.setHeader('Cache-Control', 'no-store');
-    return res.status(201).json({
-      key: generatedKey,
-      prefix,
-      source: 'runtime',
-      activatedAt,
-      envOverrideActive,
-      envVarName: 'MARKSTONE_API_KEY',
-    });
-  });
+      const envOverrideActive = Boolean(process.env.MARKSTONE_API_KEY?.trim());
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(201).json({
+        key: generatedKey,
+        prefix,
+        source: 'runtime',
+        activatedAt,
+        envOverrideActive,
+        envVarName: 'MARKSTONE_API_KEY',
+      });
+    }
+  );
 
-  // ==========================================================================
-  // Mount Vite Middleware (Dev) or Static Bundle (Prod)
-  // ==========================================================================
-  if (!IS_PROD) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('/{*splat}', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+  // Mount Vite Middleware (Dev) or Static Bundle (Prod) unless disabled for tests
+  if (options.attachFrontend !== false) {
+    if (!IS_PROD) {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true, hmr: false },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distDir = path.resolve(__dirname, 'dist');
+      app.use(express.static(distDir));
+      app.get('/{*splat}', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Markstone full-stack server running on http://0.0.0.0:${PORT}`);
-  });
+  return app;
 }
 
-createApp().catch((err) => {
-  console.error('Failed to start Markstone server:', err);
-  process.exit(1);
-});
+if (!process.env.VITEST) {
+  createMarkstoneApp({ attachFrontend: true })
+    .then((app) => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`Markstone full-stack server running on http://0.0.0.0:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to start Markstone server:', err);
+      process.exit(1);
+    });
+}

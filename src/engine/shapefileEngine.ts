@@ -1,4 +1,6 @@
 import JSZip from 'jszip';
+import { utmToWgs84 } from './advancedSurvey';
+import { arc1960UtmToWgs84 } from './geodesyTools';
 import {
   buildRevisionFromParts,
   normalizeGeometryToParts,
@@ -407,7 +409,8 @@ export interface ImportedShapefileFeature {
 export function parseShapefileBuffers(
   shpBytes: Uint8Array,
   dbfBytes: Uint8Array | null,
-  fallbackBaseName: string
+  fallbackBaseName: string,
+  reprojectPoint?: ((x: number, y: number) => Position) | null
 ): { ok: true; features: ImportedShapefileFeature[]; totalVertices: number } | { ok: false; error: string } {
   if (shpBytes.length < 100) {
     return { ok: false, error: 'Shapefile (.shp) is smaller than the mandatory 100-byte header.' };
@@ -462,7 +465,7 @@ export function parseShapefileBuffers(
         const x = view.getFloat64(p, true);
         const y = view.getFloat64(p + 8, true);
         p += 16;
-        allPts.push([x, y]);
+        allPts.push(reprojectPoint ? reprojectPoint(x, y) : [x, y]);
       }
 
       const rawRings: Position[][] = [];
@@ -536,11 +539,43 @@ export function parseShapefileBuffers(
   return { ok: true, features, totalVertices };
 }
 
+function detectPrjReprojector(
+  prjText: string | null
+): { label: string; fn: ((x: number, y: number) => Position) | null } {
+  if (!prjText) return { label: 'EPSG:4326 (Assumed WGS84)', fn: null };
+  const upper = prjText.toUpperCase();
+  const isArc1960 = upper.includes('ARC_1960') || upper.includes('ARC 1960') || upper.includes('CLARKE_1880');
+  const utmMatch = /UTM[_\s]*ZONE[_\s]*(\d{1,2})([NS])/i.exec(prjText);
+  if (utmMatch) {
+    const zone = Number(utmMatch[1]);
+    const hemi = utmMatch[2].toUpperCase() === 'S' ? 'S' : 'N';
+    if (zone >= 1 && zone <= 60) {
+      if (isArc1960) {
+        return {
+          label: `Arc 1960 / UTM Zone ${zone}${hemi} → WGS84`,
+          fn: (x, y) => arc1960UtmToWgs84(x, y, zone, hemi),
+        };
+      }
+      return {
+        label: `WGS84 / UTM Zone ${zone}${hemi} → EPSG:4326`,
+        fn: (x, y) => utmToWgs84(x, y, zone, hemi),
+      };
+    }
+  }
+  return { label: 'EPSG:4326 (WGS84)', fn: null };
+}
+
 export async function importShapefileFromZip(
   zipBytes: ArrayBuffer | Uint8Array,
   fileName: string
 ): Promise<
-  | { ok: true; features: ImportedShapefileFeature[]; totalVertices: number; prjText: string | null }
+  | {
+      ok: true;
+      features: ImportedShapefileFeature[];
+      totalVertices: number;
+      prjText: string | null;
+      detectedCrsLabel?: string;
+    }
   | { ok: false; error: string }
 > {
   let zip: JSZip;
@@ -571,8 +606,9 @@ export async function importShapefileFromZip(
     };
   }
 
+  const reprojector = detectPrjReprojector(prjText);
   const baseName = fileName.replace(/\.shp\.zip$|\.zip$/i, '') || 'Shapefile Import';
-  const parsed = parseShapefileBuffers(shpBuf, dbfBuf, baseName);
+  const parsed = parseShapefileBuffers(shpBuf, dbfBuf, baseName, reprojector.fn);
   if (!parsed.ok) return parsed;
 
   return {
@@ -580,5 +616,6 @@ export async function importShapefileFromZip(
     features: parsed.features,
     totalVertices: parsed.totalVertices,
     prjText,
+    detectedCrsLabel: reprojector.label,
   };
 }

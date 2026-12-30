@@ -3,45 +3,58 @@ import { hasPermission } from './platformStore';
 
 export type NavRoute =
   | 'dashboard'
+  | 'plots'
   | 'field'
+  | 'points'
+  | 'cogo'
+  | 'layers'
   | 'subdivision'
   | 'quality'
-  | 'plots'
   | 'properties'
-  | 'gis-shapefiles'
+  | 'documents'
   | 'projects'
   | 'ops-jobs'
   | 'ops-invoicing'
+  | 'gis-shapefiles'
   | 'gis-api'
   | 'gis-webhooks'
-  | 'sync-audit'
   | 'review'
+  | 'team'
+  | 'settings'
+  | 'sync-audit'
   | 'ops-billing';
 
-export type AppSurface = 'workspace' | 'client-portal' | 'platform-operator';
+export type AppSurface = 'workspace' | 'client-portal' | 'platform-operator' | 'public';
 
 export interface ParsedNavigationLocation {
   surface: AppSurface;
   route: NavRoute;
   parcelId?: string;
   propertyId?: string;
+  subTab?: string;
 }
 
 export const ALL_NAV_ROUTES: readonly NavRoute[] = [
   'dashboard',
+  'plots',
   'field',
+  'points',
+  'cogo',
+  'layers',
   'subdivision',
   'quality',
-  'plots',
   'properties',
-  'gis-shapefiles',
+  'documents',
   'projects',
   'ops-jobs',
   'ops-invoicing',
+  'gis-shapefiles',
   'gis-api',
   'gis-webhooks',
-  'sync-audit',
   'review',
+  'team',
+  'settings',
+  'sync-audit',
   'ops-billing',
 ] as const;
 
@@ -73,10 +86,28 @@ export const ROUTE_BREADCRUMBS: Record<NavRoute, RouteBreadcrumbMeta> = {
     label: 'Field Capture & GNSS',
     moduleKey: 'field-capture',
   },
+  points: {
+    section: 'Surveying & GIS',
+    sectionRoute: 'points',
+    label: 'Points & Beacons',
+    moduleKey: 'points-beacons',
+  },
+  cogo: {
+    section: 'Surveying & GIS',
+    sectionRoute: 'cogo',
+    label: 'COGO & Geodesy Tools',
+    moduleKey: 'cogo-tools',
+  },
+  layers: {
+    section: 'Surveying & GIS',
+    sectionRoute: 'layers',
+    label: 'Map Layers & Offline',
+    moduleKey: 'map-layers',
+  },
   subdivision: {
     section: 'Surveying & GIS',
     sectionRoute: 'plots',
-    label: 'Subdivision & Universal Roads',
+    label: 'Subdivision & Roads',
     moduleKey: 'subdivision-roads',
   },
   quality: {
@@ -86,8 +117,8 @@ export const ROUTE_BREADCRUMBS: Record<NavRoute, RouteBreadcrumbMeta> = {
     moduleKey: 'quality-approvals',
   },
   'sync-audit': {
-    section: 'Surveying & GIS',
-    sectionRoute: 'quality',
+    section: 'Administration',
+    sectionRoute: 'sync-audit',
     label: 'Sync, Conflicts & Audit',
     moduleKey: 'sync-audit',
   },
@@ -96,6 +127,12 @@ export const ROUTE_BREADCRUMBS: Record<NavRoute, RouteBreadcrumbMeta> = {
     sectionRoute: 'properties',
     label: 'Properties & Titles',
     moduleKey: 'properties-tenure',
+  },
+  documents: {
+    section: 'Land & Practice',
+    sectionRoute: 'documents',
+    label: 'Documents & Evidence',
+    moduleKey: 'documents-vault',
   },
   projects: {
     section: 'Land & Practice',
@@ -106,7 +143,7 @@ export const ROUTE_BREADCRUMBS: Record<NavRoute, RouteBreadcrumbMeta> = {
   'ops-jobs': {
     section: 'Land & Practice',
     sectionRoute: 'ops-jobs',
-    label: 'Job Cards & Survey Planning',
+    label: 'Job Cards & Field Ops',
     moduleKey: 'job-cards',
   },
   'ops-invoicing': {
@@ -115,16 +152,10 @@ export const ROUTE_BREADCRUMBS: Record<NavRoute, RouteBreadcrumbMeta> = {
     label: 'Pricing, Quotes & Invoicing',
     moduleKey: 'pricing-invoicing',
   },
-  'ops-billing': {
-    section: 'Land & Practice',
-    sectionRoute: 'ops-jobs',
-    label: 'Billing & Plan Settings',
-    moduleKey: 'billing-settings',
-  },
   'gis-shapefiles': {
     section: 'Integrations & Output',
     sectionRoute: 'gis-shapefiles',
-    label: 'ESRI Shapefile Studio',
+    label: 'Shapefiles & CAD DXF',
     moduleKey: 'shapefile-studio',
   },
   'gis-api': {
@@ -145,17 +176,32 @@ export const ROUTE_BREADCRUMBS: Record<NavRoute, RouteBreadcrumbMeta> = {
     label: 'Reports & Print Plans',
     moduleKey: 'print-reports',
   },
+  team: {
+    section: 'Administration',
+    sectionRoute: 'team',
+    label: 'Team & Staff',
+    moduleKey: 'team-staff',
+  },
+  settings: {
+    section: 'Administration',
+    sectionRoute: 'settings',
+    label: 'Workspace Settings',
+    moduleKey: 'workspace-settings',
+  },
+  'ops-billing': {
+    section: 'Administration',
+    sectionRoute: 'ops-billing',
+    label: 'Billing & Plan Settings',
+    moduleKey: 'billing-settings',
+  },
 };
 
-/**
- * Optional role-based permission requirements for workspace routes.
- * Routes not listed here are viewable by all authenticated subscriber roles.
- */
 export const ROUTE_REQUIRED_PERMISSION: Partial<Record<NavRoute, PermissionKey>> = {
   'gis-api': 'api_keys.manage',
   'gis-webhooks': 'api_keys.manage',
   'ops-billing': 'billing.manage',
   'sync-audit': 'audit.read',
+  team: 'team.manage',
   field: 'survey.edit',
   subdivision: 'survey.edit',
 };
@@ -172,13 +218,6 @@ export function checkRouteRoleAccess(
   };
 }
 
-/**
- * Parses hash locations such as:
- * - #/workspace/plots?parcel=0196...
- * - #/workspace/properties?property=prop-wakiso-01
- * - #/portal
- * - #/operator
- */
 export function parseNavigationHash(rawHash: string): ParsedNavigationLocation {
   const cleaned = rawHash.replace(/^#\/?/, '').trim();
   if (!cleaned) {
@@ -190,6 +229,7 @@ export function parseNavigationHash(rawHash: string): ParsedNavigationLocation {
   const params = new URLSearchParams(queryPart ?? '');
   const parcelId = params.get('parcel') || undefined;
   const propertyId = params.get('property') || undefined;
+  const subTab = params.get('tab') || undefined;
 
   if (segments[0] === 'portal' || segments[0] === 'client-portal') {
     return { surface: 'client-portal', route: 'dashboard' };
@@ -197,8 +237,10 @@ export function parseNavigationHash(rawHash: string): ParsedNavigationLocation {
   if (segments[0] === 'operator' || segments[0] === 'platform-operator') {
     return { surface: 'platform-operator', route: 'dashboard' };
   }
+  if (segments[0] === 'public' || segments[0] === 'pricing' || segments[0] === 'landing') {
+    return { surface: 'public', route: 'dashboard' };
+  }
 
-  // Support both #/workspace/<route> and legacy #<route>
   const candidateRoute = segments[0] === 'workspace' ? segments[1] : segments[0];
   if (candidateRoute && VALID_ROUTE_SET.has(candidateRoute)) {
     return {
@@ -206,6 +248,7 @@ export function parseNavigationHash(rawHash: string): ParsedNavigationLocation {
       route: candidateRoute as NavRoute,
       parcelId,
       propertyId,
+      subTab,
     };
   }
 
@@ -213,19 +256,22 @@ export function parseNavigationHash(rawHash: string): ParsedNavigationLocation {
 }
 
 export function buildNavigationHash(loc: ParsedNavigationLocation): string {
-  if (loc.surface === 'client-portal') {
-    return '#/portal';
-  }
-  if (loc.surface === 'platform-operator') {
-    return '#/operator';
-  }
+  if (loc.surface === 'client-portal') return '#/portal';
+  if (loc.surface === 'platform-operator') return '#/operator';
+  if (loc.surface === 'public') return '#/public';
 
   const params = new URLSearchParams();
-  if (loc.parcelId && (loc.route === 'plots' || loc.route === 'review' || loc.route === 'subdivision')) {
+  if (
+    loc.parcelId &&
+    (loc.route === 'plots' || loc.route === 'review' || loc.route === 'subdivision' || loc.route === 'cogo')
+  ) {
     params.set('parcel', loc.parcelId);
   }
   if (loc.propertyId && loc.route === 'properties') {
     params.set('property', loc.propertyId);
+  }
+  if (loc.subTab) {
+    params.set('tab', loc.subTab);
   }
 
   const qs = params.toString();

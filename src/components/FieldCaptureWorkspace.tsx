@@ -3,11 +3,13 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Camera,
   Check,
   CheckCircle2,
   Compass,
   Crosshair,
   Edit3,
+  Footprints,
   Layers,
   MapPin,
   Navigation,
@@ -18,15 +20,19 @@ import {
   Save,
   Trash2,
   Undo2,
+  Usb,
   X,
 } from 'lucide-react';
 import {
   dmsToDecimal,
   evaluateGnssWindow,
+  parseNmeaSentence,
   solveGeodesicTraverse,
   utmToWgs84,
   wgs84ToUtm,
 } from '../engine/advancedSurvey';
+import { arc1960UtmToWgs84 } from '../engine/geodesyTools';
+import { putOfflineBlob } from '../engine/offlineBlobDb';
 import {
   clearDraftCheckpoint,
   loadDraftCheckpoint,
@@ -66,7 +72,13 @@ interface FieldCaptureWorkspaceProps {
 }
 
 type CaptureMode = 'draw' | 'manual' | 'traverse' | 'gnss';
-type ManualCrs = 'dd' | 'dms' | 'utm';
+type ManualCrs = 'dd' | 'dms' | 'utm' | 'arc1960';
+
+interface CornerEvidenceMeta {
+  monumentTag: string;
+  photoName?: string;
+  blobKey?: string;
+}
 
 interface DraftState {
   parts: Position[][][]; // open rings per part
@@ -273,6 +285,15 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
         return;
       }
       pt = [Number(lon.toFixed(7)), Number(lat.toFixed(7))];
+    } else if (manualCrs === 'arc1960') {
+      const east = Number(utmEasting);
+      const north = Number(utmNorthing);
+      if (!Number.isFinite(east) || !Number.isFinite(north) || east < 100000 || east > 900000) {
+        setManualError('Enter valid Arc 1960 UTM Easting (100,000–900,000 m) and Northing.');
+        return;
+      }
+      const [lon, lat] = arc1960UtmToWgs84(east, north, utmZone, utmHemi);
+      pt = [Number(lon.toFixed(7)), Number(lat.toFixed(7))];
     } else {
       const east = Number(utmEasting);
       const north = Number(utmNorthing);
@@ -322,14 +343,20 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
     }));
   };
 
-  // Stationary GNSS Occupation State (GPS02–GPS06)
-  const [gnssSource, setGnssSource] = useState<'device' | 'simulator'>('simulator');
+  // Stationary GNSS Occupation, Web Serial NMEA Receiver & Walk-Track State
+  const [gnssSource, setGnssSource] = useState<'device' | 'simulator' | 'serial'>('simulator');
   const [gnssGateM, setGnssGateM] = useState<3 | 5 | 10>(defaultGnssGateM);
   const [gnssRunning, setGnssRunning] = useState(false);
   const [gnssError, setGnssError] = useState<string | null>(null);
   const [gnssSamples, setGnssSamples] = useState<GnssSample[]>([]);
   const [simTarget, setSimTarget] = useState<Position>([32.0004, 0.0004]);
   const [simInjectSpike, setSimInjectSpike] = useState(false);
+  const [serialStatus, setSerialStatus] = useState<string | null>(null);
+  const [walkTrackActive, setWalkTrackActive] = useState(false);
+  const [walkMinDistM, setWalkMinDistM] = useState(5);
+  const [cornerEvidence, setCornerEvidence] = useState<Record<string, CornerEvidenceMeta>>({});
+  const lastWalkPtRef = useRef<Position | null>(null);
+  const serialReaderRef = useRef<ReadableStreamDefaultReader<string> | null>(null);
   const simTimerRef = useRef<number | null>(null);
   const geoWatchRef = useRef<number | null>(null);
   const sampleIdRef = useRef(1);
@@ -342,6 +369,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
 
   const stopGnssSession = () => {
     setGnssRunning(false);
+    setWalkTrackActive(false);
     if (simTimerRef.current !== null) {
       window.clearInterval(simTimerRef.current);
       simTimerRef.current = null;
@@ -350,9 +378,85 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
       navigator.geolocation.clearWatch(geoWatchRef.current);
       geoWatchRef.current = null;
     }
+    if (serialReaderRef.current) {
+      serialReaderRef.current.cancel().catch(() => {});
+      serialReaderRef.current = null;
+      setSerialStatus(null);
+    }
   };
 
   useEffect(() => () => stopGnssSession(), []);
+
+  const handleAttachCornerPhoto = async (
+    cornerKey: string,
+    file: File | undefined
+  ) => {
+    if (!file) return;
+    const blobKey = `corner-photo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    await putOfflineBlob({
+      key: blobKey,
+      fileName: file.name,
+      mimeType: file.type || 'image/jpeg',
+      sizeBytes: file.size,
+      blob: file,
+      savedAtUtc: new Date().toISOString(),
+    });
+    setCornerEvidence((prev) => ({
+      ...prev,
+      [cornerKey]: {
+        monumentTag: prev[cornerKey]?.monumentTag ?? 'Concrete Beacon',
+        photoName: file.name,
+        blobKey,
+      },
+    }));
+  };
+
+  const startWebSerialNmea = async () => {
+    const navSerial = (navigator as unknown as { serial?: { requestPort: () => Promise<{ open: (opts: { baudRate: number }) => Promise<void>; readable: ReadableStream<Uint8Array> | null }> } }).serial;
+    if (!navSerial) {
+      setGnssError(
+        'Web Serial API is unavailable in this browser (requires Chromium desktop over HTTPS). Use Training Simulator or Live Device GPS.'
+      );
+      setGnssRunning(false);
+      return;
+    }
+    try {
+      const port = await navSerial.requestPort();
+      await port.open({ baudRate: 9600 });
+      setSerialStatus('Connected to external NMEA receiver @ 9600 baud');
+      if (!port.readable) return;
+      const decoder = new TextDecoderStream();
+      port.readable.pipeTo(decoder.writable as unknown as WritableStream<Uint8Array>).catch(() => {});
+      const reader = decoder.readable.getReader();
+      serialReaderRef.current = reader;
+      let buf = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += value;
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop() ?? '';
+        for (const line of lines) {
+          const fix = parseNmeaSentence(line);
+          if (fix && fix.valid) {
+            const now = performance.now();
+            const sample: GnssSample = {
+              id: sampleIdRef.current++,
+              lon: fix.lon,
+              lat: fix.lat,
+              reportedRadiusM: fix.estimatedAccuracyM,
+              timestampMs: Date.now(),
+              elapsedMs: now - startTimeRef.current,
+            };
+            setGnssSamples((prev) => [...prev.slice(-14), sample]);
+          }
+        }
+      }
+    } catch (err) {
+      setGnssError(err instanceof Error ? err.message : 'External serial receiver disconnected.');
+      stopGnssSession();
+    }
+  };
 
   const startGnssSession = () => {
     stopGnssSession();
@@ -360,6 +464,11 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
     setGnssSamples([]);
     startTimeRef.current = performance.now();
     setGnssRunning(true);
+
+    if (gnssSource === 'serial') {
+      void startWebSerialNmea();
+      return;
+    }
 
     if (gnssSource === 'device') {
       if (!('geolocation' in navigator)) {
@@ -370,15 +479,23 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
       geoWatchRef.current = navigator.geolocation.watchPosition(
         (pos) => {
           const now = performance.now();
+          const pt: Position = [pos.coords.longitude, pos.coords.latitude];
           const sample: GnssSample = {
             id: sampleIdRef.current++,
-            lon: pos.coords.longitude,
-            lat: pos.coords.latitude,
+            lon: pt[0],
+            lat: pt[1],
             reportedRadiusM: pos.coords.accuracy || 15,
             timestampMs: pos.timestamp,
             elapsedMs: now - startTimeRef.current,
           };
           setGnssSamples((prev) => [...prev.slice(-14), sample]);
+          if (walkTrackActive && (pos.coords.accuracy || 99) <= gnssGateM) {
+            const last = lastWalkPtRef.current;
+            if (!last || computeGeodesicLeg(last, pt).distanceM >= walkMinDistM) {
+              lastWalkPtRef.current = pt;
+              addCornerToActiveRing([Number(pt[0].toFixed(7)), Number(pt[1].toFixed(7))], 'gps');
+            }
+          }
         },
         (err) => {
           setGnssError(
@@ -396,7 +513,6 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
       simTimerRef.current = window.setInterval(() => {
         tick++;
         const now = performance.now();
-        // ~0.6m realistic cluster noise, or 4.5m outlier spike if toggled
         const isSpike = simInjectSpike && tick % 4 === 0;
         const jitterDeg = isSpike ? 0.000045 : 0.000007;
         const dLon = (Math.random() - 0.5) * 2 * jitterDeg;
@@ -1223,14 +1339,15 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       { id: 'dd', label: 'WGS84 DD' },
                       { id: 'dms', label: 'DMS' },
                       { id: 'utm', label: 'UTM' },
+                      { id: 'arc1960', label: 'Arc 1960' },
                     ] as const
                   ).map((c) => (
                     <button
                       key={c.id}
                       type="button"
                       onClick={() => setManualCrs(c.id)}
-                      className={`px-2 py-0.5 text-[11px] font-medium rounded ${
-                        manualCrs === c.id ? 'bg-white text-ms-ink shadow-xs' : 'text-slate-600'
+                      className={`px-2 py-0.5 text-[11px] font-medium ${
+                        manualCrs === c.id ? 'bg-ms-brand text-white' : 'text-ms-secondary'
                       }`}
                     >
                       {c.label}
@@ -1546,7 +1663,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                 </select>
               </div>
 
-              <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
+              <div className="grid grid-cols-3 gap-1 p-0.5 bg-ms-surface-secondary">
                 <button
                   type="button"
                   onClick={() => {
@@ -1554,11 +1671,11 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                     setGnssSamples([]);
                     setGnssSource('simulator');
                   }}
-                  className={`flex-1 py-1 text-[11px] font-medium rounded ${
-                    gnssSource === 'simulator' ? 'bg-white text-ms-ink shadow-xs' : 'text-slate-600'
+                  className={`py-1 text-[11px] font-medium ${
+                    gnssSource === 'simulator' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
                   }`}
                 >
-                  Training Simulator
+                  Simulator
                 </button>
                 <button
                   type="button"
@@ -1567,16 +1684,68 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                     setGnssSamples([]);
                     setGnssSource('device');
                   }}
-                  className={`flex-1 py-1 text-[11px] font-medium rounded ${
-                    gnssSource === 'device' ? 'bg-white text-ms-ink shadow-xs' : 'text-slate-600'
+                  className={`py-1 text-[11px] font-medium ${
+                    gnssSource === 'device' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
                   }`}
                 >
-                  Live Device GPS
+                  Device GPS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopGnssSession();
+                    setGnssSamples([]);
+                    setGnssSource('serial');
+                  }}
+                  className={`inline-flex items-center justify-center gap-1 py-1 text-[11px] font-medium ${
+                    gnssSource === 'serial' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                  }`}
+                >
+                  <Usb className="w-3 h-3" />
+                  RTK Serial
                 </button>
               </div>
 
+              {serialStatus && (
+                <div className="p-2 bg-ms-brand-subtle text-ms-ink text-[11px] font-mono">
+                  {serialStatus}
+                </div>
+              )}
+
+              {gnssSource === 'device' && (
+                <div className="p-2 bg-ms-surface-secondary space-y-1.5 text-[11px]">
+                  <label className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-ms-ink font-medium">
+                      <Footprints className="w-3.5 h-3.5 text-ms-brand" />
+                      Perimeter Walk-Track Auto-Log
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={walkTrackActive}
+                      onChange={(e) => {
+                        setWalkTrackActive(e.target.checked);
+                        lastWalkPtRef.current = null;
+                      }}
+                    />
+                  </label>
+                  {walkTrackActive && (
+                    <div className="flex items-center justify-between gap-2 text-ms-secondary">
+                      <span>Min distance filter (m)</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={walkMinDistM}
+                        onChange={(e) => setWalkMinDistM(Math.max(1, Number(e.target.value) || 5))}
+                        className="w-16 h-6 px-1.5 font-mono text-right bg-ms-surface"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
               {gnssSource === 'simulator' && (
-                <label className="flex items-center gap-2 text-[11px] text-slate-700">
+                <label className="flex items-center gap-2 text-[11px] text-ms-secondary">
                   <input
                     type="checkbox"
                     checked={simInjectSpike}
@@ -1800,13 +1969,46 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                               type="button"
                               onClick={() => removeCorner(idx)}
                               aria-label={`Remove corner ${idx + 1}`}
-                              className="p-1 text-slate-400 hover:text-red-700"
+                              className="p-1 text-ms-muted hover:text-ms-error"
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
                           </div>
                         </div>
                       )}
+                      {!isEditingRow && (() => {
+                        const cKey = `${draft.activePart}-${draft.activeRing}-${idx}`;
+                        const meta = cornerEvidence[cKey];
+                        return (
+                          <div className="mt-1 flex items-center justify-between gap-2 text-[10.5px] text-ms-muted">
+                            <input
+                              type="text"
+                              value={meta?.monumentTag ?? ''}
+                              onChange={(e) =>
+                                setCornerEvidence((prev) => ({
+                                  ...prev,
+                                  [cKey]: { ...prev[cKey], monumentTag: e.target.value },
+                                }))
+                              }
+                              placeholder="Monument tag (e.g. Markstone #1 / Iron Pin)"
+                              className="flex-1 h-6 px-1.5 bg-ms-surface-secondary text-ms-ink text-[10.5px]"
+                            />
+                            <label className="inline-flex items-center gap-1 px-1.5 h-6 bg-ms-surface-secondary text-ms-brand cursor-pointer hover:bg-ms-surface-hover shrink-0">
+                              <Camera className="w-3 h-3" />
+                              <span>{meta?.photoName ? 'Photo Saved' : 'Photo'}</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  void handleAttachCornerPhoto(cKey, e.target.files?.[0]);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })}

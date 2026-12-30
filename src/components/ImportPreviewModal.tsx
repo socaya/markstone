@@ -33,11 +33,11 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
       aria-modal="true"
       aria-labelledby="import-preview-title"
     >
-      <div className="bg-ms-surface border border-ms-border rounded-[8px] max-w-xl w-full overflow-hidden shadow-lg">
-        <div className="px-5 py-3.5 border-b border-ms-border flex items-center justify-between gap-3">
+      <div className="bg-ms-surface max-w-xl w-full overflow-hidden shadow-[0_12px_32px_rgba(20,28,39,0.16)]">
+        <div className="px-4 py-2.5 bg-ms-surface-secondary flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <FileJson className="w-4 h-4 text-ms-brand shrink-0" />
-            <h2 id="import-preview-title" className="text-sm font-semibold text-ms-ink truncate">
+            <h2 id="import-preview-title" className="text-[13px] font-semibold text-ms-ink truncate">
               Staged Local Import Preview (CAP06)
             </h2>
           </div>
@@ -45,20 +45,20 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
             type="button"
             onClick={onCancel}
             aria-label="Close import preview"
-            className="p-1 text-ms-muted hover:text-ms-ink rounded-[4px]"
+            className="p-1 text-ms-muted hover:text-ms-ink hover:bg-ms-surface-hover"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-[13px] max-h-[75vh] overflow-y-auto">
+        <div className="p-4 space-y-3 text-[12.5px] max-h-[75vh] overflow-y-auto">
           <p className="text-xs text-ms-secondary">
             Processed completely in your browser. Confirm the detected geometry, metrics, and
             validation status before adding to your local portfolio.
           </p>
 
           {/* File & Geometry Metadata */}
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 p-3.5 rounded-[6px] bg-ms-surface-secondary border border-ms-border text-xs">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 p-3 bg-ms-surface-secondary text-xs">
             <div>
               <dt className="text-ms-muted">Source File</dt>
               <dd className="font-mono text-ms-ink truncate mt-0.5" title={staged.fileName}>
@@ -93,7 +93,7 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
               value={alias}
               onChange={(e) => setAlias(e.target.value)}
               maxLength={100}
-              className="w-full h-9 px-3 border border-ms-border rounded-[6px] bg-ms-surface text-[13px] text-ms-ink"
+              className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
             />
           </label>
 
@@ -142,12 +142,13 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
           )}
         </div>
 
-        <div className="px-5 py-3 border-t border-ms-border bg-ms-surface-secondary flex items-center justify-end gap-2">
-          <Button variant="outline" onClick={onCancel}>
+        <div className="px-4 py-2.5 bg-ms-surface-secondary flex items-center justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={onCancel}>
             Cancel
           </Button>
           <Button
             variant="primary"
+            size="sm"
             disabled={!analysis.valid || alias.trim().length === 0}
             onClick={() => onConfirm(alias.trim())}
           >

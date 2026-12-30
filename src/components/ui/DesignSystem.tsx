@@ -6,43 +6,49 @@ import React from 'react';
  */
 export const MarkstoneLogo: React.FC<{
   collapsed?: boolean;
+  compact?: boolean;
+  size?: 'sm' | 'md';
   inverted?: boolean;
   className?: string;
-}> = ({ collapsed = false, inverted = false, className = '' }) => (
-  <span className={`inline-flex items-center gap-2 select-none ${className}`}>
-    <svg
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <rect
-        width="24"
-        height="24"
-        rx="0"
-        fill={inverted ? '#2451A6' : 'var(--ms-brand)'}
-      />
-      <path
-        d="M12 4.5L18.5 8.75V15.75L12 19.5L5.5 15.75V8.75L12 4.5Z"
-        stroke="#FFFFFF"
-        strokeWidth="1.65"
-        strokeLinejoin="miter"
-      />
-      <rect x="10.2" y="10.2" width="3.6" height="3.6" fill="#FFFFFF" />
-    </svg>
-    {!collapsed && (
-      <span
-        className={`font-display text-[15px] font-bold tracking-[-0.025em] whitespace-nowrap ${
-          inverted ? 'text-ms-rail-text' : 'text-ms-ink'
-        }`}
+}> = ({ collapsed = false, compact = false, size = 'md', inverted = false, className = '' }) => {
+  const isCollapsed = collapsed || compact;
+  const dim = size === 'sm' ? 20 : 22;
+  return (
+    <span className={`inline-flex items-center gap-2 select-none ${className}`}>
+      <svg
+        width={dim}
+        height={dim}
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className="shrink-0"
       >
-        Markstone
-      </span>
-    )}
-  </span>
-);
+        <rect
+          width="24"
+          height="24"
+          rx="0"
+          fill={inverted ? '#2451A6' : 'var(--ms-brand)'}
+        />
+        <path
+          d="M12 4.5L18.5 8.75V15.75L12 19.5L5.5 15.75V8.75L12 4.5Z"
+          stroke="#FFFFFF"
+          strokeWidth="1.65"
+          strokeLinejoin="miter"
+        />
+        <rect x="10.2" y="10.2" width="3.6" height="3.6" fill="#FFFFFF" />
+      </svg>
+      {!isCollapsed && (
+        <span
+          className={`font-display text-[15px] font-bold tracking-[-0.025em] whitespace-nowrap ${
+            inverted ? 'text-ms-rail-text' : 'text-ms-ink'
+          }`}
+        >
+          Markstone
+        </span>
+      )}
+    </span>
+  );
+};
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
 export type ButtonSize = 'sm' | 'md';
@@ -79,9 +85,36 @@ export const Button: React.FC<ButtonProps> = ({
   />
 );
 
+export type BadgeTone = 'neutral' | 'brand' | 'info' | 'success' | 'warning' | 'error';
+
+const BADGE_STYLES: Record<BadgeTone, string> = {
+  neutral: 'bg-ms-surface-secondary text-ms-secondary',
+  brand: 'bg-ms-brand-subtle text-ms-brand',
+  info: 'bg-ms-info-subtle text-ms-info',
+  success: 'bg-ms-success-subtle text-ms-success',
+  warning: 'bg-ms-warning-subtle text-ms-warning',
+  error: 'bg-ms-error-subtle text-ms-error',
+};
+
+/**
+ * Compact 0px architectural label chip (zero pill radius, zero borders).
+ */
+export const Badge: React.FC<{
+  tone?: BadgeTone;
+  children: React.ReactNode;
+  className?: string;
+}> = ({ tone = 'neutral', children, className = '' }) => (
+  <span
+    className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap ${BADGE_STYLES[tone]} ${className}`}
+  >
+    {children}
+  </span>
+);
+
 export type OperationalStatus =
   | 'draft'
   | 'planned'
+  | 'pending'
   | 'in_progress'
   | 'review'
   | 'approved'
@@ -94,6 +127,7 @@ export type OperationalStatus =
 const STATUS_MARK_COLOR: Record<OperationalStatus, string> = {
   draft: 'bg-ms-muted',
   planned: 'bg-ms-muted',
+  pending: 'bg-ms-warning',
   in_progress: 'bg-ms-info',
   review: 'bg-ms-warning',
   approved: 'bg-ms-success',
@@ -107,6 +141,7 @@ const STATUS_MARK_COLOR: Record<OperationalStatus, string> = {
 const STATUS_TEXT_COLOR: Record<OperationalStatus, string> = {
   draft: 'text-ms-secondary',
   planned: 'text-ms-secondary',
+  pending: 'text-ms-warning',
   in_progress: 'text-ms-info',
   review: 'text-ms-warning',
   approved: 'text-ms-success',
@@ -158,11 +193,90 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, acti
   </div>
 );
 
+export const SectionCard: React.FC<{
+  title?: string;
+  subtitle?: string;
+  description?: string;
+  actions?: React.ReactNode;
+  noPadding?: boolean;
+  children: React.ReactNode;
+  className?: string;
+}> = ({ title, subtitle, description, actions, noPadding = false, children, className = '' }) => {
+  const sub = subtitle ?? description;
+  return (
+    <section
+      className={`bg-ms-surface ${noPadding ? '' : 'p-3.5 space-y-2.5'} ${className}`}
+    >
+      {(title || actions) && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 ${
+            noPadding ? 'px-3.5 pt-3 pb-2' : ''
+          }`}
+        >
+          <div className="min-w-0">
+            {title && (
+              <h2 className="font-display text-[13.5px] font-semibold text-ms-ink leading-tight">
+                {title}
+              </h2>
+            )}
+            {sub && <p className="text-[11.5px] text-ms-secondary mt-0.5">{sub}</p>}
+          </div>
+          {actions && <div className="flex items-center gap-1.5 shrink-0">{actions}</div>}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+};
+
+export const TabsBar: React.FC<{
+  tabs: Array<{ id?: string; key?: string; label: string; icon?: React.ReactNode; count?: number }>;
+  activeId?: string;
+  activeKey?: string;
+  onChange: (id: string) => void;
+  className?: string;
+}> = ({ tabs, activeId, activeKey, onChange, className = '' }) => {
+  const current = activeId ?? activeKey ?? '';
+  return (
+    <div className={`flex flex-wrap items-center gap-1 bg-ms-surface p-1 ${className}`}>
+      {tabs.map((tab) => {
+        const tabId = tab.id ?? tab.key ?? tab.label;
+        const active = tabId === current;
+        return (
+          <button
+            key={tabId}
+            type="button"
+            onClick={() => onChange(tabId)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
+              active
+                ? 'bg-ms-brand text-white'
+                : 'bg-ms-surface-secondary text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink'
+            }`}
+          >
+            {tab.icon}
+            <span>{tab.label}</span>
+            {typeof tab.count === 'number' && (
+              <span
+                className={`font-mono text-[10.5px] px-1 ${
+                  active ? 'bg-white/20 text-white' : 'bg-ms-surface text-ms-muted'
+                }`}
+              >
+                {tab.count}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
 export const NoticeBanner: React.FC<{
   tone: 'info' | 'warning' | 'error' | 'success';
   children: React.ReactNode;
   onDismiss?: () => void;
-}> = ({ tone, children, onDismiss }) => {
+  className?: string;
+}> = ({ tone, children, onDismiss, className = '' }) => {
   const styles = {
     info: 'bg-ms-info-subtle text-ms-ink',
     warning: 'bg-ms-warning-subtle text-ms-ink',
@@ -173,9 +287,9 @@ export const NoticeBanner: React.FC<{
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`px-3 py-2 text-[12px] flex items-center justify-between gap-3 ${styles}`}
+      className={`px-3 py-2 text-[12px] flex items-center justify-between gap-3 ${styles} ${className}`}
     >
-      <div className="leading-snug">{children}</div>
+      <div className="leading-snug flex-1 min-w-0">{children}</div>
       {onDismiss && (
         <button
           type="button"
@@ -190,11 +304,13 @@ export const NoticeBanner: React.FC<{
 };
 
 export const EmptyState: React.FC<{
+  icon?: React.ReactNode;
   title: string;
   description: string;
   action?: React.ReactNode;
-}> = ({ title, description, action }) => (
-  <div className="py-7 px-5 text-center space-y-1.5">
+}> = ({ icon, title, description, action }) => (
+  <div className="py-7 px-5 text-center space-y-1.5 bg-ms-surface">
+    {icon && <div className="flex justify-center text-ms-muted mb-1">{icon}</div>}
     <div className="text-[13px] font-semibold text-ms-ink">{title}</div>
     <p className="text-[12px] text-ms-secondary max-w-md mx-auto">{description}</p>
     {action && <div className="pt-1.5">{action}</div>}
