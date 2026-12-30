@@ -821,10 +821,10 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] gap-4 h-full">
       {/* Left: Interactive Field Capture Canvas & Status Strip */}
-      <div className="flex flex-col bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className="flex flex-col bg-white border border-ms-border rounded-lg overflow-hidden">
         {/* Mode Bar & Undo/Redo */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200">
-          <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md" role="tablist">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-ms-border">
+          <div className="flex items-center gap-1 p-0.5 bg-ms-surface-secondary rounded-md" role="tablist">
             {(
               [
                 { id: 'draw', label: 'Draw Plan', icon: Crosshair },
@@ -844,7 +844,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
                     mode === m.id
                       ? 'bg-ms-brand text-white'
-                      : 'text-slate-700 hover:text-ms-ink'
+                      : 'text-ms-ink hover:text-ms-ink'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -870,7 +870,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               type="button"
               onClick={handleUndo}
               disabled={undoStack.length === 0}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-ms-border text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 whitespace-nowrap"
             >
               <Undo2 className="w-3.5 h-3.5" />
               Undo
@@ -879,7 +879,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               type="button"
               onClick={handleRedo}
               disabled={redoStack.length === 0}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-ms-border text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 whitespace-nowrap"
             >
               <Redo2 className="w-3.5 h-3.5" />
               Redo
@@ -921,7 +921,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                   clearDraftCheckpoint();
                   setRecoverableDraft(null);
                 }}
-                className="px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700"
+                className="px-2.5 py-1 rounded border border-ms-border bg-white text-ms-ink"
               >
                 Discard
               </button>
@@ -931,7 +931,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
 
         {/* Displacement notice after vertex drag/edit (UX03) */}
         {displacementNote && (
-          <div className="px-4 py-1.5 bg-blue-50 border-b border-blue-200 text-[11px] text-blue-950 flex items-center justify-between gap-2">
+          <div className="px-4 py-1.5 bg-ms-info-subtle border-b border-ms-border text-[11px] text-ms-ink flex items-center justify-between gap-2">
             <span>{displacementNote}</span>
             <button
               type="button"
@@ -956,7 +956,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
 
         {/* Simulation disclosure banner if GNSS training simulator is active */}
         {mode === 'gnss' && gnssSource === 'simulator' && (
-          <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-950 flex items-center justify-between gap-2">
+          <div className="px-4 py-2 bg-ms-warning-subtle border-b border-ms-border text-xs text-ms-ink flex items-center justify-between gap-2">
             <span>
               <strong>Training Simulator Active:</strong> Synthetic 1 Hz fixes for testing the GPS04
               medoid screening gate. Switch to Live Device Geolocation for real sensor input.
@@ -1177,7 +1177,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
           </svg>
 
           {/* Top-left Mode Guidance Overlay */}
-          <div className="absolute top-3 left-3 px-3 py-1.5 rounded-md bg-white/95 border border-slate-200 text-xs text-ms-ink">
+          <div className="absolute top-3 left-3 px-3 py-1.5 rounded-md bg-white/95 border border-ms-border text-xs text-ms-ink">
             {mode === 'draw' && (
               <span>
                 Click anywhere on the plan to append corners to{' '}
@@ -1196,17 +1196,17 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
           </div>
 
           {/* Top-right North Indicator */}
-          <div className="absolute top-3 right-3 px-2.5 py-1.5 rounded-md bg-white/95 border border-slate-200 text-[11px] font-mono text-slate-700 flex items-center gap-1.5">
+          <div className="absolute top-3 right-3 px-2.5 py-1.5 rounded-md bg-white/95 border border-ms-border text-[11px] font-mono text-ms-ink flex items-center gap-1.5">
             <Compass className="w-3.5 h-3.5 text-ms-brand" />
             <span>True North · WGS84</span>
           </div>
         </div>
 
         {/* Bottom Field Readout Bar (UX02) */}
-        <div className="px-4 py-3 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div className="px-4 py-3 border-t border-ms-border bg-white flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex flex-wrap items-center gap-5">
             <div>
-              <div className="text-slate-500">Active Target</div>
+              <div className="text-ms-muted">Active Target</div>
               <div className="font-medium text-ms-ink">
                 Part {draft.activePart + 1} ·{' '}
                 {draft.activeRing === 0 ? 'Exterior' : `Hole ${draft.activeRing}`} (
@@ -1214,7 +1214,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               </div>
             </div>
             <div>
-              <div className="text-slate-500">Net Area</div>
+              <div className="text-ms-muted">Net Area</div>
               <div className="font-mono font-semibold tabular-nums text-ms-ink">
                 {liveBuild?.analysis.computedMetrics
                   ? formatArea(liveBuild.analysis.computedMetrics.netM2, areaUnit)
@@ -1222,8 +1222,8 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               </div>
             </div>
             <div>
-              <div className="text-slate-500">Outer Perimeter</div>
-              <div className="font-mono font-medium tabular-nums text-slate-800">
+              <div className="text-ms-muted">Outer Perimeter</div>
+              <div className="font-mono font-medium tabular-nums text-ms-ink">
                 {liveBuild?.analysis.computedMetrics
                   ? formatLength(liveBuild.analysis.computedMetrics.outerM, lengthUnit)
                   : '—'}
@@ -1236,7 +1236,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={onCancelEdit}
-                className="px-3 py-2 text-xs font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50"
+                className="px-3 py-2 text-xs font-medium rounded-md border border-ms-border text-ms-ink hover:bg-ms-surface-hover"
               >
                 Cancel Edit
               </button>
@@ -1255,8 +1255,8 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
       </div>
 
       {/* Right: Capture Controls, Multipart Hierarchy & Ring Editor */}
-      <div className="flex flex-col bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-200">
+      <div className="flex flex-col bg-white border border-ms-border rounded-lg overflow-hidden">
+        <div className="flex-1 overflow-y-auto divide-y divide-ms-border">
           {/* Plot Identity & Metadata */}
           <div className="p-4 space-y-2.5">
             <div className="text-xs font-semibold text-ms-ink">
@@ -1264,31 +1264,31 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <label className="col-span-2 space-y-1">
-                <span className="text-slate-600">Parcel Alias</span>
+                <span className="text-ms-secondary">Parcel Alias</span>
                 <input
                   type="text"
                   value={alias}
                   onChange={(e) => setAlias(e.target.value)}
                   placeholder="e.g. North Orchard Block B"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-ms-brand"
+                  className="w-full px-2.5 py-1.5 border border-ms-border rounded-md focus:outline-none focus:ring-2 focus:ring-ms-brand"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-slate-600">Plot Reference</span>
+                <span className="text-ms-secondary">Plot Reference</span>
                 <input
                   type="text"
                   value={reference}
                   onChange={(e) => setReference(e.target.value)}
                   placeholder="e.g. BLK-14 / PLT-8"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md"
+                  className="w-full px-2.5 py-1.5 border border-ms-border rounded-md"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-slate-600">Tenure (optional)</span>
+                <span className="text-ms-secondary">Tenure (optional)</span>
                 <select
                   value={tenure ?? ''}
                   onChange={(e) => setTenure(e.target.value as PropertyMetadata['tenure'])}
-                  className="w-full px-2 py-1.5 border border-slate-200 rounded-md bg-white"
+                  className="w-full px-2 py-1.5 border border-ms-border rounded-md bg-white"
                 >
                   <option value="">Unspecified</option>
                   <option value="Customary">Customary</option>
@@ -1299,13 +1299,13 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                 </select>
               </label>
               <label className="col-span-2 space-y-1">
-                <span className="text-slate-600">Location Description</span>
+                <span className="text-ms-secondary">Location Description</span>
                 <input
                   type="text"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="District, Subcounty, Parish or Village"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md"
+                  className="w-full px-2.5 py-1.5 border border-ms-border rounded-md"
                 />
               </label>
             </div>
@@ -1315,7 +1315,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
           <div className="p-4 space-y-2.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-ms-ink inline-flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-slate-500" />
+                <Layers className="w-3.5 h-3.5 text-ms-muted" />
                 Parts & Exclusions
               </span>
               <div className="flex items-center gap-1.5">
@@ -1329,7 +1329,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       activeRing: 0,
                     }))
                   }
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 text-[11px] font-medium whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-ms-border hover:bg-ms-surface-hover text-[11px] font-medium whitespace-nowrap"
                 >
                   <Plus className="w-3 h-3" />
                   Part
@@ -1350,7 +1350,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       };
                     })
                   }
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 text-[11px] font-medium whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-ms-border bg-ms-warning-subtle text-ms-warning hover:bg-ms-surface-hover text-[11px] font-medium whitespace-nowrap"
                 >
                   <Plus className="w-3 h-3" />
                   Exclusion Hole
@@ -1369,7 +1369,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                         className={`flex items-center justify-between px-2.5 py-1.5 rounded-md border ${
                           isActive
                             ? 'bg-ms-brand-subtle border-ms-brand/40 text-ms-ink font-medium'
-                            : 'bg-white border-slate-200 text-slate-700'
+                            : 'bg-white border-ms-border text-ms-ink'
                         }`}
                       >
                         <button
@@ -1380,7 +1380,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                           className="text-left flex-1 truncate"
                         >
                           Part {pIdx + 1} · {rIdx === 0 ? 'Exterior ring' : `Exclusion hole ${rIdx}`}{' '}
-                          <span className="font-mono text-slate-500">({ring.length} pts)</span>
+                          <span className="font-mono text-ms-muted">({ring.length} pts)</span>
                         </button>
                         {(draft.parts.length > 1 || rIdx > 0) && (
                           <button
@@ -1402,8 +1402,9 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                                 return { ...prev, parts: nextParts, activeRing: 0 };
                               })
                             }
-                            className="p-1 text-slate-400 hover:text-red-700"
+                            className="p-1 text-ms-muted hover:text-ms-error"
                             title="Remove ring"
+                            aria-label="Remove ring"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1421,7 +1422,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
             <form onSubmit={handleAddManualCorner} className="p-4 space-y-3 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-ms-ink">Coordinate Entry (CAP04)</span>
-                <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded">
+                <div className="flex items-center gap-1 bg-ms-surface-secondary p-0.5 rounded">
                   {(
                     [
                       { id: 'dd', label: 'WGS84 DD' },
@@ -1447,23 +1448,23 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               {manualCrs === 'dd' && (
                 <div className="grid grid-cols-2 gap-2">
                   <label className="space-y-1">
-                    <span className="text-slate-600">Longitude (°E)</span>
+                    <span className="text-ms-secondary">Longitude (°E)</span>
                     <input
                       type="number"
                       step="any"
                       value={lonInput}
                       onChange={(e) => setLonInput(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md font-mono tabular-nums"
+                      className="w-full px-2.5 py-1.5 border border-ms-border rounded-md font-mono tabular-nums"
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-slate-600">Latitude (°N)</span>
+                    <span className="text-ms-secondary">Latitude (°N)</span>
                     <input
                       type="number"
                       step="any"
                       value={latInput}
                       onChange={(e) => setLatInput(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md font-mono tabular-nums"
+                      className="w-full px-2.5 py-1.5 border border-ms-border rounded-md font-mono tabular-nums"
                     />
                   </label>
                 </div>
@@ -1477,14 +1478,14 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       value={dmsLatD}
                       onChange={(e) => setDmsLatD(e.target.value)}
                       placeholder="Lat D"
-                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                      className="px-2 py-1.5 border border-ms-border rounded font-mono"
                     />
                     <input
                       type="number"
                       value={dmsLatM}
                       onChange={(e) => setDmsLatM(e.target.value)}
                       placeholder="M"
-                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                      className="px-2 py-1.5 border border-ms-border rounded font-mono"
                     />
                     <input
                       type="number"
@@ -1492,12 +1493,12 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       value={dmsLatS}
                       onChange={(e) => setDmsLatS(e.target.value)}
                       placeholder="S"
-                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                      className="px-2 py-1.5 border border-ms-border rounded font-mono"
                     />
                     <select
                       value={dmsLatH}
                       onChange={(e) => setDmsLatH(e.target.value as 'N' | 'S')}
-                      className="px-2 py-1.5 border border-slate-200 rounded bg-white"
+                      className="px-2 py-1.5 border border-ms-border rounded bg-white"
                     >
                       <option value="N">N</option>
                       <option value="S">S</option>
@@ -1509,14 +1510,14 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       value={dmsLonD}
                       onChange={(e) => setDmsLonD(e.target.value)}
                       placeholder="Lon D"
-                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                      className="px-2 py-1.5 border border-ms-border rounded font-mono"
                     />
                     <input
                       type="number"
                       value={dmsLonM}
                       onChange={(e) => setDmsLonM(e.target.value)}
                       placeholder="M"
-                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                      className="px-2 py-1.5 border border-ms-border rounded font-mono"
                     />
                     <input
                       type="number"
@@ -1524,12 +1525,12 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       value={dmsLonS}
                       onChange={(e) => setDmsLonS(e.target.value)}
                       placeholder="S"
-                      className="px-2 py-1.5 border border-slate-200 rounded font-mono"
+                      className="px-2 py-1.5 border border-ms-border rounded font-mono"
                     />
                     <select
                       value={dmsLonH}
                       onChange={(e) => setDmsLonH(e.target.value as 'E' | 'W')}
-                      className="px-2 py-1.5 border border-slate-200 rounded bg-white"
+                      className="px-2 py-1.5 border border-ms-border rounded bg-white"
                     >
                       <option value="E">E</option>
                       <option value="W">W</option>
@@ -1542,56 +1543,56 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                 <div className="space-y-2">
                   <div className="grid grid-cols-2 gap-2">
                     <label className="space-y-1">
-                      <span className="text-slate-600">WGS84 UTM Zone</span>
+                      <span className="text-ms-secondary">WGS84 UTM Zone</span>
                       <input
                         type="number"
                         min={1}
                         max={60}
                         value={utmZone}
                         onChange={(e) => setUtmZone(Number(e.target.value) || 36)}
-                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded font-mono"
+                        className="w-full px-2.5 py-1.5 border border-ms-border rounded font-mono"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-slate-600">Hemisphere</span>
+                      <span className="text-ms-secondary">Hemisphere</span>
                       <select
                         value={utmHemi}
                         onChange={(e) => setUtmHemi(e.target.value as 'N' | 'S')}
-                        className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white"
+                        className="w-full px-2 py-1.5 border border-ms-border rounded bg-white"
                       >
                         <option value="N">North (EPSG:326{String(utmZone).padStart(2, '0')})</option>
                         <option value="S">South (EPSG:327{String(utmZone).padStart(2, '0')})</option>
                       </select>
                     </label>
                     <label className="space-y-1">
-                      <span className="text-slate-600">Easting (m)</span>
+                      <span className="text-ms-secondary">Easting (m)</span>
                       <input
                         type="number"
                         step="any"
                         value={utmEasting}
                         onChange={(e) => setUtmEasting(e.target.value)}
-                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded font-mono"
+                        className="w-full px-2.5 py-1.5 border border-ms-border rounded font-mono"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-slate-600">Northing (m)</span>
+                      <span className="text-ms-secondary">Northing (m)</span>
                       <input
                         type="number"
                         step="any"
                         value={utmNorthing}
                         onChange={(e) => setUtmNorthing(e.target.value)}
-                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded font-mono"
+                        className="w-full px-2.5 py-1.5 border border-ms-border rounded font-mono"
                       />
                     </label>
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-ms-muted">
                     Uses WGS84 Transverse Mercator. Legacy Arc 1960 datum conversions are declined
                     unless authoritative grid parameters are verified (CRS01).
                   </p>
                 </div>
               )}
 
-              {manualError && <p className="text-red-700 text-[11px]">{manualError}</p>}
+              {manualError && <p className="text-ms-error text-[11px]">{manualError}</p>}
 
               <button
                 type="submit"
@@ -1609,33 +1610,33 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <label className="space-y-1">
-                  <span className="text-slate-600">Start Lon</span>
+                  <span className="text-ms-secondary">Start Lon</span>
                   <input
                     type="number"
                     step="any"
                     value={travStartLon}
                     onChange={(e) => setTravStartLon(e.target.value)}
-                    className="w-full px-2 py-1 border border-slate-200 rounded font-mono"
+                    className="w-full px-2 py-1 border border-ms-border rounded font-mono"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-slate-600">Start Lat</span>
+                  <span className="text-ms-secondary">Start Lat</span>
                   <input
                     type="number"
                     step="any"
                     value={travStartLat}
                     onChange={(e) => setTravStartLat(e.target.value)}
-                    className="w-full px-2 py-1 border border-slate-200 rounded font-mono"
+                    className="w-full px-2 py-1 border border-ms-border rounded font-mono"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-slate-600">Declination °</span>
+                  <span className="text-ms-secondary">Declination °</span>
                   <input
                     type="number"
                     step="0.1"
                     value={declinationDeg}
                     onChange={(e) => setDeclinationDeg(Number(e.target.value) || 0)}
-                    className="w-full px-2 py-1 border border-slate-200 rounded font-mono"
+                    className="w-full px-2 py-1 border border-ms-border rounded font-mono"
                   />
                 </label>
               </div>
@@ -1643,7 +1644,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               <div className="space-y-1.5">
                 {travLegs.map((leg, i) => (
                   <div key={leg.id} className="grid grid-cols-[26px_1fr_1fr_28px] gap-1.5 items-center">
-                    <span className="font-mono text-slate-500">L{i + 1}</span>
+                    <span className="font-mono text-ms-muted">L{i + 1}</span>
                     <input
                       type="number"
                       step="0.1"
@@ -1656,7 +1657,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                         )
                       }
                       aria-label={`Leg ${i + 1} bearing degrees`}
-                      className="px-2 py-1 border border-slate-200 rounded font-mono"
+                      className="px-2 py-1 border border-ms-border rounded font-mono"
                     />
                     <input
                       type="number"
@@ -1670,12 +1671,14 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                         )
                       }
                       aria-label={`Leg ${i + 1} distance metres`}
-                      className="px-2 py-1 border border-slate-200 rounded font-mono"
+                      className="px-2 py-1 border border-ms-border rounded font-mono"
                     />
                     <button
                       type="button"
                       onClick={() => setTravLegs((ls) => ls.filter((l) => l.id !== leg.id))}
-                      className="p-1 text-slate-400 hover:text-red-700"
+                      className="p-1 text-ms-muted hover:text-ms-error"
+                      aria-label="Remove traverse leg"
+                      title="Remove traverse leg"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1696,21 +1699,21 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               </div>
 
               {traverseSolution && (
-                <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]">
+                <div className="p-2.5 rounded-md bg-ms-surface-hover border border-ms-border space-y-1.5 text-[11px]">
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Linear Misclosure</span>
+                    <span className="text-ms-secondary">Linear Misclosure</span>
                     <span className="font-mono font-semibold tabular-nums text-ms-ink">
                       {traverseSolution.misclosureM.toFixed(3)} m @{' '}
                       {formatBearing(traverseSolution.misclosureBearingDeg)}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Relative Precision</span>
-                    <span className="font-mono tabular-nums text-slate-800">
+                    <span className="text-ms-secondary">Relative Precision</span>
+                    <span className="font-mono tabular-nums text-ms-ink">
                       {traverseSolution.precisionRatio}
                     </span>
                   </div>
-                  <label className="flex items-center gap-2 pt-1 text-slate-700">
+                  <label className="flex items-center gap-2 pt-1 text-ms-ink">
                     <input
                       type="checkbox"
                       checked={useBowditch}
@@ -1743,7 +1746,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                     setGnssGateM(Number(e.target.value) as 3 | 5 | 10);
                     setGnssSamples([]); // T05: changing threshold clears stale eligibility
                   }}
-                  className="border border-slate-200 rounded px-2 py-1 bg-white text-[11px]"
+                  className="border border-ms-border rounded px-2 py-1 bg-white text-[11px]"
                 >
                   <option value={3}>3 m Tight Gate</option>
                   <option value={5}>5 m Standard Gate</option>
@@ -1844,35 +1847,35 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               )}
 
               {gnssError && (
-                <div className="p-2.5 rounded-md bg-amber-50 border border-amber-200 text-amber-950 text-[11px]">
+                <div className="p-2.5 rounded-md bg-ms-warning-subtle border border-ms-border text-ms-ink text-[11px]">
                   {gnssError}
                 </div>
               )}
 
               {/* Live Quality Metrics Grid */}
-              <div className="grid grid-cols-2 gap-2 p-2.5 rounded-md bg-slate-50 border border-slate-200 text-[11px]">
+              <div className="grid grid-cols-2 gap-2 p-2.5 rounded-md bg-ms-surface-hover border border-ms-border text-[11px]">
                 <div>
-                  <span className="text-slate-500">Inliers (≤ 2.5 m)</span>
+                  <span className="text-ms-muted">Inliers (≤ 2.5 m)</span>
                   <div className="font-mono font-semibold tabular-nums text-ms-ink">
                     {gnssEval.inlierCount} / {gnssEval.acceptedCount} (
                     {Math.round(gnssEval.inlierRatio * 100)}%)
                   </div>
                 </div>
                 <div>
-                  <span className="text-slate-500">Window Coverage</span>
+                  <span className="text-ms-muted">Window Coverage</span>
                   <div className="font-mono font-semibold tabular-nums text-ms-ink">
                     {gnssEval.coverageSec.toFixed(1)} s / 5.0 s
                   </div>
                 </div>
                 <div>
-                  <span className="text-slate-500">Median Rep. Radius</span>
-                  <div className="font-mono tabular-nums text-slate-800">
+                  <span className="text-ms-muted">Median Rep. Radius</span>
+                  <div className="font-mono tabular-nums text-ms-ink">
                     {gnssEval.medianRadiusM !== null ? `${gnssEval.medianRadiusM.toFixed(2)} m` : '—'}
                   </div>
                 </div>
                 <div>
-                  <span className="text-slate-500">Radial RMS / Drift</span>
-                  <div className="font-mono tabular-nums text-slate-800">
+                  <span className="text-ms-muted">Radial RMS / Drift</span>
+                  <div className="font-mono tabular-nums text-ms-ink">
                     {gnssEval.radialRmsM !== null
                       ? `${gnssEval.radialRmsM.toFixed(2)} m / ${(gnssEval.endpointDriftM ?? 0).toFixed(2)} m`
                       : '—'}
@@ -1893,7 +1896,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={stopGnssSession}
-                    className="flex-1 py-2 px-3 rounded-md border border-slate-300 text-slate-700 font-medium hover:bg-slate-50"
+                    className="flex-1 py-2 px-3 rounded-md border border-ms-border text-ms-ink font-medium hover:bg-ms-surface-hover"
                   >
                     Stop Session
                   </button>
@@ -1907,7 +1910,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                   Mark Corner #{activeRingPoints.length + 1}
                 </button>
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-ms-muted">
                 Screening limits do not guarantee 3 m or 5 m absolute accuracy; a steady cluster may
                 remain systematically biased.
               </p>
@@ -1933,7 +1936,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       ),
                     }))
                   }
-                  className="text-[11px] text-red-700 hover:underline"
+                  className="text-[11px] text-ms-error hover:underline"
                 >
                   Clear ring
                 </button>
@@ -1941,7 +1944,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
             </div>
 
             {liveBuild && !liveBuild.analysis.valid && (
-              <div className="p-2.5 rounded-md bg-red-50 border border-red-200 text-red-900 text-[11px] space-y-1">
+              <div className="p-2.5 rounded-md bg-ms-error-subtle border border-ms-border text-ms-error text-[11px] space-y-1">
                 <div className="font-medium flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   Validation issue — cannot save until resolved:
@@ -1962,30 +1965,30 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
             )}
 
             {activeRingPoints.length === 0 ? (
-              <p className="text-[11px] text-slate-500 py-3">
+              <p className="text-[11px] text-ms-muted py-3">
                 No corners recorded yet. Click on the plan canvas, enter WGS84/UTM coordinates, run
                 a traverse, or start a stationary GNSS occupation.
               </p>
             ) : (
-              <div className="max-h-56 overflow-y-auto border border-slate-200 rounded-md divide-y divide-slate-100">
+              <div className="max-h-56 overflow-y-auto border border-ms-border rounded-md divide-y divide-ms-border">
                 {activeRingPoints.map((pt, idx) => {
                   const utm = wgs84ToUtm(pt[0], pt[1]);
                   const isEditingRow = editingVertexIdx === idx;
                   return (
                     <div
                       key={`${idx}-${pt[0]}-${pt[1]}`}
-                      className="px-2.5 py-1.5 text-[11px] hover:bg-slate-50"
+                      className="px-2.5 py-1.5 text-[11px] hover:bg-ms-surface-hover"
                     >
                       {isEditingRow ? (
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-slate-500">#{idx + 1}</span>
+                          <span className="font-mono text-ms-muted">#{idx + 1}</span>
                           <input
                             type="number"
                             step="any"
                             value={editLon}
                             onChange={(e) => setEditLon(e.target.value)}
                             aria-label={`Corner ${idx + 1} longitude`}
-                            className="w-24 px-1.5 py-0.5 border border-slate-300 rounded font-mono"
+                            className="w-24 px-1.5 py-0.5 border border-ms-border rounded font-mono"
                           />
                           <input
                             type="number"
@@ -1993,7 +1996,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                             value={editLat}
                             onChange={(e) => setEditLat(e.target.value)}
                             aria-label={`Corner ${idx + 1} latitude`}
-                            className="w-24 px-1.5 py-0.5 border border-slate-300 rounded font-mono"
+                            className="w-24 px-1.5 py-0.5 border border-ms-border rounded font-mono"
                           />
                           <button
                             type="button"
@@ -2007,17 +2010,17 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                             type="button"
                             onClick={() => setEditingVertexIdx(null)}
                             aria-label="Cancel coordinate edit"
-                            className="p-1 text-slate-400 hover:text-slate-700 rounded"
+                            className="p-1 text-ms-muted hover:text-ms-ink rounded"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       ) : (
                         <div className="flex items-center justify-between gap-2">
-                          <div className="font-mono tabular-nums text-slate-800 truncate">
-                            <span className="text-slate-500 mr-1.5">#{idx + 1}</span>
+                          <div className="font-mono tabular-nums text-ms-ink truncate">
+                            <span className="text-ms-muted mr-1.5">#{idx + 1}</span>
                             {pt[0].toFixed(6)}, {pt[1].toFixed(6)}
-                            <span className="text-slate-400 ml-1.5">
+                            <span className="text-ms-muted ml-1.5">
                               ({utm.zone}
                               {utm.hemisphere})
                             </span>
@@ -2028,7 +2031,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                               disabled={idx === 0}
                               onClick={() => handleReorderCorner(idx, -1)}
                               aria-label={`Move corner ${idx + 1} up`}
-                              className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                              className="p-1 text-ms-muted hover:text-ms-ink disabled:opacity-30"
                             >
                               <ArrowUp className="w-3 h-3" />
                             </button>
@@ -2037,7 +2040,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                               disabled={idx === activeRingPoints.length - 1}
                               onClick={() => handleReorderCorner(idx, 1)}
                               aria-label={`Move corner ${idx + 1} down`}
-                              className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                              className="p-1 text-ms-muted hover:text-ms-ink disabled:opacity-30"
                             >
                               <ArrowDown className="w-3 h-3" />
                             </button>
@@ -2049,7 +2052,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                                 setEditLat(String(pt[1]));
                               }}
                               aria-label={`Edit corner ${idx + 1} coordinates`}
-                              className="p-1 text-slate-400 hover:text-ms-brand"
+                              className="p-1 text-ms-muted hover:text-ms-brand"
                             >
                               <Edit3 className="w-3 h-3" />
                             </button>

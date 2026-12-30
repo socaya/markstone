@@ -1602,7 +1602,7 @@ export function App() {
             className="flex-1 overflow-y-auto py-2 px-2 space-y-1"
           >
             {!sidebarCollapsed && (
-              <div className="px-2 py-1.5 mb-1.5 bg-amber-500/15 border border-amber-400/30 text-[11px] text-amber-200 space-y-1.5">
+              <div className="px-2 py-1.5 mb-1.5 bg-ms-warning/15 border border-ms-warning/30 text-[11px] text-ms-warning space-y-1.5">
                 <div className="font-semibold">Classic Navigation (Rollback)</div>
                 <button
                   type="button"
@@ -1614,7 +1614,7 @@ export function App() {
                       text: 'Restored Navigation V2 live without modifying saved records.',
                     });
                   }}
-                  className="underline text-white hover:text-amber-100"
+                  className="underline text-white hover:opacity-80"
                 >
                   Restore Navigation V2
                 </button>

@@ -591,14 +591,14 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-start justify-center bg-[#181f2a]/35 backdrop-blur-[2px] px-3 pt-12 sm:pt-16"
+      className="no-print fixed inset-0 z-50 flex items-start justify-center bg-ms-ink/40 px-3 pt-12 sm:pt-16"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Global workspace search"
     >
       <div
-        className="w-full max-w-xl bg-ms-surface border border-ms-border shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
+        className="w-full max-w-xl bg-ms-surface border border-ms-border shadow-md overflow-hidden"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
@@ -698,14 +698,14 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#181f2a]/35 backdrop-blur-[2px] px-3"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-ms-ink/40 px-3"
       role="dialog"
       aria-modal="true"
       aria-labelledby="unsaved-modal-title"
       onClick={onStay}
     >
       <div
-        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-[0_12px_32px_rgba(20,28,39,0.16)] p-4 space-y-3"
+        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-md p-4 space-y-3"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-2.5">
@@ -768,14 +768,14 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#181f2a]/35 backdrop-blur-[2px] px-3"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-ms-ink/40 px-3"
       role="dialog"
       aria-modal="true"
       aria-label="Workspace, role, and surface controls"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
+        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-md overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-3.5 py-2.5 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between">
@@ -945,14 +945,14 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex justify-end bg-[#181f2a]/30 backdrop-blur-[1px]"
+      className="no-print fixed inset-0 z-50 flex justify-end bg-ms-ink/40"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Workspace notifications"
     >
       <div
-        className="w-full max-w-sm bg-ms-surface h-full flex flex-col shadow-[-8px_0_24px_rgba(20,28,39,0.14)]"
+        className="w-full max-w-sm bg-ms-surface h-full flex flex-col shadow-md"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-3.5 py-2.5 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between">
@@ -1033,14 +1033,14 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#181f2a]/35 backdrop-blur-[2px] px-3"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-ms-ink/40 px-3"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Keyboard shortcuts and field help"
     >
       <div
-        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
+        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-md overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-3.5 py-2.5 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between">
