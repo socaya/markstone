@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Building,
   CheckCircle2,
+  Clock,
   Download,
   Edit3,
+  Eye,
   FileCheck2,
   FileText,
   Link2,
@@ -13,7 +16,10 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
+import { evaluateDeclaredAreaDiscrepancy } from '../engine/geodesyTools';
+import { deleteOfflineBlob, getOfflineBlob, putOfflineBlob } from '../engine/offlineBlobDb';
 import { formatArea } from '../engine/surveyEngine';
 import type {
   AreaUnit,
@@ -21,6 +27,7 @@ import type {
   PropertyDocumentCategory,
   PropertyDocumentRecord,
   PropertyDocumentVerificationStatus,
+  PropertyMutationEvent,
   PropertyRecord,
 } from '../types/parcel';
 import {
@@ -157,7 +164,7 @@ const DOC_STATUS_OPTIONS: {
   { value: 'expired_or_superseded', label: 'Expired / Superseded', indicator: 'overdue' },
 ];
 
-const MAX_LOCAL_FILE_BYTES = 1.5 * 1024 * 1024; // 1.5 MB per local-vault file
+const MAX_LOCAL_FILE_BYTES = 20 * 1024 * 1024; // 20 MB per IndexedDB offline vault file
 
 const INPUT_CLASS =
   'w-full h-8 px-2.5 text-[12.5px] text-ms-ink placeholder:text-ms-muted';
@@ -416,8 +423,25 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
     fileSizeBytes: number;
     sha256: string;
     dataUrl?: string;
+    blobKey?: string;
+    rawFile?: File;
   } | null>(null);
   const docFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{
+    title: string;
+    fileName?: string;
+    mimeType?: string;
+    url: string;
+  } | null>(null);
+
+  // Ownership Transfer & Mutation History form state
+  const [showMutationForm, setShowMutationForm] = useState(false);
+  const [mutDate, setMutDate] = useState(new Date().toISOString().slice(0, 10));
+  const [mutType, setMutType] = useState<PropertyMutationEvent['eventType']>('sale_transfer');
+  const [mutFrom, setMutFrom] = useState('');
+  const [mutTo, setMutTo] = useState('');
+  const [mutRef, setMutRef] = useState('');
+  const [mutSummary, setMutSummary] = useState('');
 
   const filteredProperties = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -572,21 +596,37 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
         });
         setNotice({
           tone: 'warning',
-          text: `"${file.name}" exceeds the 1.5 MB browser vault limit — its exact SHA-256 fingerprint and metadata were recorded without embedding raw bytes.`,
+          text: `"${file.name}" exceeds the 20 MB offline vault limit — its exact SHA-256 fingerprint and metadata were recorded without storing raw bytes.`,
         });
       } else {
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => reject(new Error('Failed to read file'));
-          reader.readAsDataURL(file);
+        const blobKey = `prop-doc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+        await putOfflineBlob({
+          key: blobKey,
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          sizeBytes: file.size,
+          sha256,
+          blob: file,
+          savedAtUtc: new Date().toISOString(),
         });
+        // Keep lightweight dataUrl only for small files <= 400 KB; larger files load on-demand from IndexedDB
+        let dataUrl: string | undefined;
+        if (file.size <= 400 * 1024) {
+          dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(new Error('Failed to read file'));
+            reader.readAsDataURL(file);
+          });
+        }
         setDocFileMeta({
           fileName: file.name,
           mimeType: file.type || 'application/octet-stream',
           fileSizeBytes: file.size,
           sha256,
           dataUrl,
+          blobKey,
+          rawFile: file,
         });
         setNotice(null);
       }
@@ -617,6 +657,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
       fileSizeBytes: docFileMeta?.fileSizeBytes,
       sha256: docFileMeta?.sha256,
       dataUrl: docFileMeta?.dataUrl,
+      blobKey: docFileMeta?.blobKey,
       uploadedBy: actorName,
       uploadedAtUtc: new Date().toISOString(),
     };
@@ -663,6 +704,10 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
 
   const handleDeleteDocument = (docId: string) => {
     if (!canManage || !selectedProp) return;
+    const target = (selectedProp.documents ?? []).find((d) => d.id === docId);
+    if (target?.blobKey) {
+      deleteOfflineBlob(target.blobKey).catch(() => {});
+    }
     onUpdateProperty({
       ...selectedProp,
       documents: (selectedProp.documents ?? []).filter((d) => d.id !== docId),
@@ -670,12 +715,71 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
     });
   };
 
-  const handleDownloadDocument = (doc: PropertyDocumentRecord) => {
-    if (!doc.dataUrl) return;
+  const resolveDocumentUrl = async (doc: PropertyDocumentRecord): Promise<string | null> => {
+    if (doc.dataUrl) return doc.dataUrl;
+    if (doc.blobKey) {
+      const rec = await getOfflineBlob(doc.blobKey);
+      if (rec?.blob) return URL.createObjectURL(rec.blob);
+    }
+    return null;
+  };
+
+  const handleDownloadDocument = async (doc: PropertyDocumentRecord) => {
+    const url = await resolveDocumentUrl(doc);
+    if (!url) {
+      setNotice({
+        tone: 'warning',
+        text: `No binary payload stored locally for "${doc.title}" (metadata & SHA-256 record only).`,
+      });
+      return;
+    }
     const a = document.createElement('a');
-    a.href = doc.dataUrl;
+    a.href = url;
     a.download = doc.fileName || `${doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.bin`;
     a.click();
+    if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  const handlePreviewDocument = async (doc: PropertyDocumentRecord) => {
+    const url = await resolveDocumentUrl(doc);
+    if (!url) {
+      setNotice({
+        tone: 'warning',
+        text: `No local preview binary available for "${doc.title}".`,
+      });
+      return;
+    }
+    setPreviewDoc({
+      title: doc.title,
+      fileName: doc.fileName,
+      mimeType: doc.mimeType,
+      url,
+    });
+  };
+
+  const handleAddMutationEvent = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage || !selectedProp || !mutSummary.trim()) return;
+    const evt: PropertyMutationEvent = {
+      id: `mut-${Date.now().toString(36)}`,
+      date: mutDate || new Date().toISOString().slice(0, 10),
+      eventType: mutType,
+      fromParty: mutFrom.trim(),
+      toParty: mutTo.trim(),
+      instrumentNumber: mutRef.trim() || 'Not specified',
+      notes: mutSummary.trim(),
+    };
+    onUpdateProperty({
+      ...selectedProp,
+      mutationHistory: [evt, ...(selectedProp.mutationHistory ?? [])],
+      updatedAtUtc: new Date().toISOString(),
+    });
+    setMutFrom('');
+    setMutTo('');
+    setMutRef('');
+    setMutSummary('');
+    setShowMutationForm(false);
+    setNotice({ tone: 'success', text: `Recorded mutation timeline event on "${selectedProp.title}".` });
   };
 
   const handleExportPropertyDossier = (prop: PropertyRecord) => {
@@ -1517,6 +1621,36 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
               {/* SUB-TAB 1: TITLE & JURISDICTION */}
               {detailTab === 'title' && (
                 <div className="p-3.5 space-y-3.5">
+                  {(() => {
+                    const disc = evaluateDeclaredAreaDiscrepancy(
+                      selectedProp.declaredAreaText,
+                      computeLinkedAreaM2(selectedProp)
+                    );
+                    if (!disc.parsedDeclaredM2 || disc.measuredM2 <= 0) return null;
+                    const diffText =
+                      disc.diffM2 !== null && disc.variancePct !== null
+                        ? `Declared ${formatArea(disc.parsedDeclaredM2, areaUnit)} vs measured ${formatArea(disc.measuredM2, areaUnit)} (Δ ${disc.diffM2 >= 0 ? '+' : ''}${disc.diffM2.toFixed(1)} m², ${disc.variancePct.toFixed(2)}% variance).`
+                        : '';
+                    return (
+                      <div
+                        className={`p-2.5 text-xs flex items-start gap-2 ${
+                          disc.status === 'material_discrepancy'
+                            ? 'bg-ms-error-subtle text-ms-error'
+                            : disc.status === 'minor_variance'
+                              ? 'bg-ms-warning-subtle text-ms-warning'
+                              : 'bg-ms-success-subtle text-ms-success'
+                        }`}
+                      >
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <div className="space-y-0.5">
+                          <div className="font-semibold">
+                            Title vs. Measured Survey Reconciliation ({disc.status.replace('_', ' ').toUpperCase()})
+                          </div>
+                          <div>{diffText}</div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <section className="space-y-2">
                     <h3 className="font-display text-[13px] font-semibold text-ms-ink">
                       Land Title &amp; Registry Register Particulars
@@ -1769,6 +1903,142 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                         </dd>
                       </div>
                     </dl>
+                  </section>
+
+                  {/* Ownership Transfer & Mutation History Timeline */}
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display text-[13px] font-semibold text-ms-ink flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-ms-brand" />
+                        Ownership Transfer &amp; Mutation Timeline ({(selectedProp.mutationHistory ?? []).length})
+                      </h3>
+                      {canManage && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setShowMutationForm((v) => !v)}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {showMutationForm ? 'Close' : 'Record Mutation / Transfer'}
+                        </Button>
+                      )}
+                    </div>
+
+                    {showMutationForm && (
+                      <form
+                        onSubmit={handleAddMutationEvent}
+                        className="p-3 bg-ms-surface-secondary space-y-2 text-xs"
+                      >
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                          <label className="space-y-1">
+                            <span className="text-[11px] text-ms-secondary">Date</span>
+                            <input
+                              type="date"
+                              value={mutDate}
+                              onChange={(e) => setMutDate(e.target.value)}
+                              className={`${INPUT_CLASS} font-mono`}
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[11px] text-ms-secondary">Event Type</span>
+                            <select
+                              value={mutType}
+                              onChange={(e) =>
+                                setMutType(e.target.value as PropertyMutationEvent['eventType'])
+                              }
+                              className={INPUT_CLASS}
+                            >
+                              <option value="transfer">Ownership Transfer</option>
+                              <option value="subdivision">Subdivision / Mutation</option>
+                              <option value="caveat">Caveat Lodged</option>
+                              <option value="mortgage">Mortgage / Charge</option>
+                              <option value="discharge">Discharge / Release</option>
+                              <option value="registry_search">Official Registry Search</option>
+                              <option value="survey_reconciliation">Survey Reconciliation</option>
+                            </select>
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[11px] text-ms-secondary">From Party</span>
+                            <input
+                              value={mutFrom}
+                              onChange={(e) => setMutFrom(e.target.value)}
+                              placeholder="Previous proprietor / grantor"
+                              className={INPUT_CLASS}
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[11px] text-ms-secondary">To Party</span>
+                            <input
+                              value={mutTo}
+                              onChange={(e) => setMutTo(e.target.value)}
+                              placeholder="New proprietor / beneficiary"
+                              className={INPUT_CLASS}
+                            />
+                          </label>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                          <label className="space-y-1">
+                            <span className="text-[11px] text-ms-secondary">Instrument Ref</span>
+                            <input
+                              value={mutRef}
+                              onChange={(e) => setMutRef(e.target.value)}
+                              placeholder="e.g. WAK-2026-8812"
+                              className={`${INPUT_CLASS} font-mono`}
+                            />
+                          </label>
+                          <label className="space-y-1 md:col-span-2">
+                            <span className="text-[11px] text-ms-secondary">Summary *</span>
+                            <input
+                              required
+                              value={mutSummary}
+                              onChange={(e) => setMutSummary(e.target.value)}
+                              placeholder="Describe mutation, subdivision, transfer or search findings"
+                              className={INPUT_CLASS}
+                            />
+                          </label>
+                        </div>
+                        <div className="flex justify-end gap-1.5">
+                          <Button variant="outline" size="sm" onClick={() => setShowMutationForm(false)}>
+                            Cancel
+                          </Button>
+                          <Button type="submit" variant="primary" size="sm">
+                            Save Event
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+
+                    {(selectedProp.mutationHistory ?? []).length === 0 ? (
+                      <div className="p-3 bg-ms-surface-secondary/60 text-xs text-ms-muted">
+                        No transfer or mutation events recorded yet. Use &quot;Record Mutation / Transfer&quot; to log historical chain-of-title events.
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        {(selectedProp.mutationHistory ?? []).map((m) => (
+                          <div key={m.id} className="p-2.5 bg-ms-surface-secondary text-xs flex flex-wrap items-start justify-between gap-2">
+                            <div className="space-y-0.5">
+                              <div className="font-semibold text-ms-ink">
+                                <span className="uppercase text-[10px] font-mono text-ms-brand mr-1.5">
+                                  {m.eventType.replace(/_/g, ' ')}
+                                </span>
+                                {m.notes}
+                              </div>
+                              {(m.fromParty || m.toParty) && (
+                                <div className="text-[11px] text-ms-secondary">
+                                  {m.fromParty || '—'} → {m.toParty || '—'}
+                                </div>
+                              )}
+                            </div>
+                            <div className="text-right font-mono text-[11px] text-ms-muted shrink-0">
+                              <div>{m.date}</div>
+                              {m.instrumentNumber && (
+                                <div className="text-ms-ink">{m.instrumentNumber}</div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </section>
                 </div>
               )}
@@ -2064,15 +2334,26 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                                   )}
                                 </td>
                                 <td className="py-2 px-3 text-right whitespace-nowrap space-x-2">
-                                  {doc.dataUrl && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDownloadDocument(doc)}
-                                      className="inline-flex items-center gap-1 text-ms-brand font-medium hover:underline"
-                                    >
-                                      <Download className="w-3.5 h-3.5" />
-                                      Download
-                                    </button>
+                                  {(doc.dataUrl || doc.blobKey) && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePreviewDocument(doc)}
+                                        className="inline-flex items-center gap-1 text-ms-ink font-medium hover:text-ms-brand"
+                                        title="Preview attached document"
+                                      >
+                                        <Eye className="w-3.5 h-3.5" />
+                                        Preview
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDownloadDocument(doc)}
+                                        className="inline-flex items-center gap-1 text-ms-brand font-medium hover:underline"
+                                      >
+                                        <Download className="w-3.5 h-3.5" />
+                                        Download
+                                      </button>
+                                    </>
                                   )}
                                   {canManage && (
                                     <button
@@ -2158,6 +2439,71 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
           )}
         </div>
       </div>
+
+      {/* In-App Document Preview Modal */}
+      {previewDoc && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview ${previewDoc.title}`}
+        >
+          <div className="bg-ms-surface w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="px-4 py-2.5 bg-ms-surface-secondary flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-ms-ink truncate">
+                  {previewDoc.title}
+                </div>
+                {previewDoc.fileName && (
+                  <div className="text-[11px] font-mono text-ms-muted truncate">
+                    {previewDoc.fileName}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (previewDoc.url.startsWith('blob:')) URL.revokeObjectURL(previewDoc.url);
+                  setPreviewDoc(null);
+                }}
+                className="p-1.5 bg-ms-surface text-ms-ink hover:bg-ms-surface-hover"
+                aria-label="Close document preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto bg-ms-surface-secondary/50 p-3 flex items-center justify-center min-h-[360px]">
+              {previewDoc.mimeType?.startsWith('image/') ? (
+                <img
+                  src={previewDoc.url}
+                  alt={previewDoc.title}
+                  className="max-w-full max-h-[72vh] object-contain"
+                />
+              ) : previewDoc.mimeType === 'application/pdf' ||
+                previewDoc.fileName?.toLowerCase().endsWith('.pdf') ? (
+                <iframe
+                  src={previewDoc.url}
+                  title={previewDoc.title}
+                  className="w-full h-[72vh] bg-white"
+                />
+              ) : (
+                <div className="text-center space-y-2 p-6 text-xs text-ms-secondary">
+                  <FileText className="w-8 h-8 mx-auto text-ms-muted" />
+                  <div>Inline preview is available for PDF and image files.</div>
+                  <a
+                    href={previewDoc.url}
+                    download={previewDoc.fileName || 'document'}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-ms-brand text-white font-medium"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download File
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

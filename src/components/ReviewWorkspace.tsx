@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -40,7 +41,9 @@ import type {
   ParcelRevision,
   Position,
   SurveyAnalysis,
+  WorkspaceSettings,
 } from '../types/parcel';
+import { Badge, Button, NoticeBanner } from './ui/DesignSystem';
 
 interface ReviewWorkspaceProps {
   parcel: LocalParcelRecord;
@@ -49,9 +52,60 @@ interface ReviewWorkspaceProps {
   areaUnit: AreaUnit;
   lengthUnit: LengthUnit;
   preferences: UserPreferences;
+  workspaceSettings?: WorkspaceSettings;
   onUpdatePreferences: (next: UserPreferences) => void;
   onRestoreBackup: (restored: LocalParcelRecord[], summary: string) => void;
   initialTab?: 'print' | 'validation' | 'specs' | 'settings';
+}
+
+type PlanScaleOption = 'auto' | '500' | '1000' | '2500' | '5000';
+
+function buildParcelPrintGeometry(revision: ParcelRevision, scaleOpt: PlanScaleOption) {
+  const parts = normalizeGeometryToParts(revision.geometry);
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  parts.forEach((poly) =>
+    poly.forEach((ring) =>
+      ring.forEach(([lon, lat]) => {
+        minLon = Math.min(minLon, lon);
+        maxLon = Math.max(maxLon, lon);
+        minLat = Math.min(minLat, lat);
+        maxLat = Math.max(maxLat, lat);
+      })
+    )
+  );
+  const W = 640;
+  const H = 310;
+  const midLat = (minLat + maxLat) / 2;
+  const cosL = Math.max(0.15, Math.cos((midLat * Math.PI) / 180));
+  const metresPerDegLat = 111320;
+  const spanXM = Math.max((maxLon - minLon) * cosL * metresPerDegLat, 1);
+  const spanYM = Math.max((maxLat - minLat) * metresPerDegLat, 1);
+
+  // Calibrated scale: 640px represents ~180mm on A4 print width (3.555 px per mm)
+  const pxPerMm = 3.555;
+  const fitPxPerM = Math.min((W * 0.78) / spanXM, (H * 0.78) / spanYM);
+  const requestedPxPerM =
+    scaleOpt === 'auto' ? fitPxPerM : (pxPerMm * 1000) / Number(scaleOpt);
+  // Clamp calibrated scale slightly so huge/tiny parcels stay visible
+  const pxPerM =
+    scaleOpt === 'auto'
+      ? fitPxPerM
+      : Math.min(Math.max(requestedPxPerM, fitPxPerM * 0.25), fitPxPerM * 3.5);
+
+  const effectiveScaleDenom = Math.max(10, Math.round((pxPerMm * 1000) / pxPerM));
+  const barPx = 120;
+  const barMetres = barPx / pxPerM;
+  const cx = (minLon + maxLon) / 2;
+  const cy = (minLat + maxLat) / 2;
+
+  const proj = (pt: Position): [number, number] => [
+    W / 2 + (pt[0] - cx) * cosL * metresPerDegLat * pxPerM,
+    H / 2 - (pt[1] - cy) * metresPerDegLat * pxPerM,
+  ];
+  return { W, H, parts, proj, effectiveScaleDenom, barMetres };
 }
 
 export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
@@ -61,6 +115,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   areaUnit,
   lengthUnit,
   preferences,
+  workspaceSettings,
   onUpdatePreferences,
   onRestoreBackup,
   initialTab = 'print',
@@ -68,13 +123,21 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   const [subTab, setSubTab] = useState<'print' | 'validation' | 'specs' | 'settings'>(initialTab);
   const [paperSize, setPaperSize] = useState<'A4' | 'A3'>('A4');
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
+  const [planScale, setPlanScale] = useState<PlanScaleOption>('auto');
+  const [printMode, setPrintMode] = useState<'single' | 'booklet'>('single');
+  const [bookletIds, setBookletIds] = useState<string[]>(() =>
+    allParcels.slice(0, 4).map((p) => p.id)
+  );
   const [expandedCase, setExpandedCase] = useState<string | null>(null);
   const [backupStatus, setBackupStatus] = useState<{ kind: 'ok' | 'error'; text: string } | null>(
     null
   );
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
 
-  const { revision } = parcel;
+  const firmName = workspaceSettings?.organizationName || 'Markstone Geomatics Practice';
+  const firmLicense = workspaceSettings?.licenseNumber || 'SRB-REGISTERED';
+  const firmAddress = workspaceSettings?.letterheadAddress || 'Registered Land Surveyors';
+  const firmSeal = workspaceSettings?.sealText || `${firmName} · ${firmLicense}`;
 
   const handleExportBackup = async () => {
     try {
@@ -136,7 +199,6 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
       };
     });
 
-    // T01: Winding reversal preserves exact geodesic magnitudes
     const eg = VALIDATION_SUITE_CASES[0].payload as ParcelRevision;
     const origRing = normalizeGeometryToParts(eg.geometry)[0][0];
     const revRing = origRing.slice().reverse();
@@ -146,7 +208,6 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
       Math.abs(fwdGeo.absAreaM2 - revGeo.absAreaM2) < 1e-6 &&
       Math.abs(fwdGeo.perimeterM - revGeo.perimeterM) < 1e-6;
 
-    // V15: 200x200 ft synthetic parcel fits eight 50x100 ft lots; 20x200 ft road leaves 36,000 ft² developable
     const v15 = buildV15BenchmarkParcel();
     const v15NoRoad = runSubdivisionPlanner(v15.geometry, {
       mode: 'rectangular',
@@ -205,69 +266,268 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
   const passedCount = suiteResults.filter((r) => r.passed).length;
 
-  // Print SVG geometry helper
-  const printSvg = useMemo(() => {
-    const parts = normalizeGeometryToParts(revision.geometry);
-    let minLon = Infinity;
-    let maxLon = -Infinity;
-    let minLat = Infinity;
-    let maxLat = -Infinity;
-    parts.forEach((poly) =>
-      poly.forEach((ring) =>
-        ring.forEach(([lon, lat]) => {
-          minLon = Math.min(minLon, lon);
-          maxLon = Math.max(maxLon, lon);
-          minLat = Math.min(minLat, lat);
-          maxLat = Math.max(maxLat, lat);
-        })
-      )
-    );
-    const W = 640;
-    const H = 320;
-    const midLat = (minLat + maxLat) / 2;
-    const cosL = Math.max(0.15, Math.cos((midLat * Math.PI) / 180));
-    const spanLon = Math.max((maxLon - minLon) * cosL, 0.0001);
-    const spanLat = Math.max(maxLat - minLat, 0.0001);
-    const scale = Math.min((W * 0.78) / spanLon, (H * 0.78) / spanLat);
-    const cx = (minLon + maxLon) / 2;
-    const cy = (minLat + maxLat) / 2;
-    const proj = (pt: Position): [number, number] => [
-      W / 2 + (pt[0] - cx) * cosL * scale,
-      H / 2 - (pt[1] - cy) * scale,
-    ];
-    return { W, H, parts, proj };
-  }, [revision]);
+  const sheetsToRender = useMemo(() => {
+    if (printMode === 'single') {
+      return [{ record: parcel, analysis }];
+    }
+    const picked = allParcels.filter((p) => bookletIds.includes(p.id));
+    const list = picked.length > 0 ? picked : [parcel];
+    return list.map((rec) => ({
+      record: rec,
+      analysis: rec.id === parcel.id ? analysis : validateAndAnalyzeRevision(rec.revision),
+    }));
+  }, [printMode, parcel, analysis, allParcels, bookletIds]);
 
-  const centroidUtm = analysis.centroid
-    ? wgs84ToUtm(analysis.centroid[0], analysis.centroid[1])
-    : null;
+  const renderDeedSheet = (
+    sheetParcel: LocalParcelRecord,
+    sheetAnalysis: SurveyAnalysis,
+    sheetIdx: number,
+    totalSheets: number
+  ) => {
+    const rev = sheetParcel.revision;
+    const svg = buildParcelPrintGeometry(rev, planScale);
+    const centroidUtm = sheetAnalysis.centroid
+      ? wgs84ToUtm(sheetAnalysis.centroid[0], sheetAnalysis.centroid[1])
+      : null;
+
+    return (
+      <div
+        key={sheetParcel.id}
+        style={sheetIdx > 0 ? { breakBefore: 'page', pageBreakBefore: 'always' } : undefined}
+        className={`mx-auto bg-white text-[#1f242b] p-7 space-y-5 shadow-[0_2px_10px_rgba(20,28,39,0.06)] ${
+          orientation === 'landscape' ? 'max-w-[1120px]' : 'max-w-[820px]'
+        }`}
+      >
+        {/* Firm Letterhead & Deed Plan Title Block */}
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-3 border-b-2 border-[#1f242b]">
+          <div>
+            <div className="text-[11px] font-mono uppercase tracking-wide text-[#4f5966]">
+              {firmName} · {firmAddress} · License {firmLicense}
+            </div>
+            <h2 className="mt-1 text-xl font-bold text-[#1f242b]">{rev.alias}</h2>
+            <div className="mt-0.5 text-xs text-[#4f5966]">
+              {sheetParcel.metadata?.reference ? `Ref: ${sheetParcel.metadata.reference} · ` : ''}
+              {sheetParcel.metadata?.location ? `${sheetParcel.metadata.location} · ` : ''}
+              {sheetParcel.metadata?.tenure ? `Tenure: ${sheetParcel.metadata.tenure}` : 'Local Survey Record'}
+            </div>
+          </div>
+          <div className="text-right text-[11px] font-mono tabular-nums space-y-0.5 text-[#374151]">
+            <div className="font-semibold">
+              {paperSize} {orientation.toUpperCase()} · Scale 1:{svg.effectiveScaleDenom.toLocaleString()}
+              {totalSheets > 1 ? ` · Sheet ${sheetIdx + 1}/${totalSheets}` : ''}
+            </div>
+            <div>Revision: {rev.revisionId.slice(0, 10)}…</div>
+            <div>Saved UTC: {rev.savedAt}</div>
+            {centroidUtm && (
+              <div>
+                UTM Zone {centroidUtm.zone}
+                {centroidUtm.hemisphere} (EPSG:{centroidUtm.epsg})
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Vector Boundary Drawing */}
+        <div className="border border-[#cbd2d9] bg-white relative">
+          <svg
+            viewBox={`0 0 ${svg.W} ${svg.H}`}
+            className="w-full h-auto block"
+            role="img"
+            aria-label={`Printable vector boundary drawing for ${rev.alias}`}
+          >
+            {svg.parts.map((poly, pIdx) => {
+              const pathD = poly
+                .map((ring) => {
+                  const pts = ring.map((pt) =>
+                    svg.proj(pt).map((n) => n.toFixed(1)).join(',')
+                  );
+                  return `M ${pts.join(' L ')} Z`;
+                })
+                .join(' ');
+              return (
+                <g key={pIdx}>
+                  <path
+                    d={pathD}
+                    fill="rgba(36, 81, 166, 0.10)"
+                    fillRule="evenodd"
+                    stroke="#1f242b"
+                    strokeWidth={2}
+                  />
+                  {poly.slice(1).map((hole, hIdx) => {
+                    const d = `M ${hole
+                      .map((pt) => svg.proj(pt).map((n) => n.toFixed(1)).join(','))
+                      .join(' L ')} Z`;
+                    return (
+                      <path
+                        key={hIdx}
+                        d={d}
+                        fill="none"
+                        stroke="#a15810"
+                        strokeWidth={1.5}
+                        strokeDasharray="6 3"
+                      />
+                    );
+                  })}
+                </g>
+              );
+            })}
+            {sheetAnalysis.edges.map((e) => {
+              const [vx, vy] = svg.proj([e.longitude, e.latitude]);
+              return (
+                <g key={e.id}>
+                  <circle cx={vx} cy={vy} r={7} fill="#ffffff" stroke="#1f242b" strokeWidth={1.5} />
+                  <text
+                    x={vx}
+                    y={vy + 3}
+                    textAnchor="middle"
+                    fontSize={8.5}
+                    fontWeight={600}
+                    fill="#1f242b"
+                    className="font-mono"
+                  >
+                    {e.sequence}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+
+          <div className="absolute top-2.5 right-2.5 px-2 py-1 bg-white border border-[#cbd2d9] text-[10px] font-mono flex items-center gap-1">
+            <Compass className="w-3 h-3" /> True North (WGS84)
+          </div>
+          <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 bg-white border border-[#cbd2d9] text-[10px] font-mono">
+            Scale 1:{svg.effectiveScaleDenom.toLocaleString()} · Bar = {svg.barMetres.toFixed(1)} m
+            <div className="mt-1 flex w-[120px] h-1.5 border border-[#1f242b]">
+              <div className="w-1/2 bg-[#1f242b]" />
+              <div className="w-1/2 bg-white" />
+            </div>
+          </div>
+        </div>
+
+        {/* Geodesic Area & Perimeter Summary */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 py-2.5 border-y border-[#d5dbe1] text-xs">
+          <div>
+            <div className="text-[#5b6572]">Net Area</div>
+            <div className="font-mono font-bold tabular-nums text-sm text-[#1f242b]">
+              {formatArea(rev.metrics.netM2, areaUnit)}
+            </div>
+          </div>
+          <div>
+            <div className="text-[#5b6572]">Gross Area</div>
+            <div className="font-mono font-medium tabular-nums">
+              {formatArea(rev.metrics.grossM2, areaUnit)}
+            </div>
+          </div>
+          <div>
+            <div className="text-[#5b6572]">Excluded</div>
+            <div className="font-mono tabular-nums">
+              {formatArea(rev.metrics.excludedM2, areaUnit)}
+            </div>
+          </div>
+          <div>
+            <div className="text-[#5b6572]">Outer Perimeter</div>
+            <div className="font-mono tabular-nums">
+              {formatLength(rev.metrics.outerM, lengthUnit)}
+            </div>
+          </div>
+          <div>
+            <div className="text-[#5b6572]">All Edges</div>
+            <div className="font-mono tabular-nums">
+              {formatLength(rev.metrics.allEdgesM, lengthUnit)}
+            </div>
+          </div>
+        </div>
+
+        {/* Coordinate & Bearing Register */}
+        <div>
+          <h3 className="text-xs font-semibold text-[#1f242b] mb-1.5">
+            Coordinate, Bearing &amp; Interior Angle Schedule (WGS84 / UTM)
+          </h3>
+          <table className="w-full text-left border-collapse text-[11px] border border-[#d5dbe1]">
+            <thead>
+              <tr className="bg-[#f3f4f6] border-b border-[#d5dbe1] text-[#4f5966]">
+                <th className="py-1.5 px-2 font-medium">Beacon</th>
+                <th className="py-1.5 px-2 font-medium text-right">Longitude</th>
+                <th className="py-1.5 px-2 font-medium text-right">Latitude</th>
+                <th className="py-1.5 px-2 font-medium text-right">UTM E / N</th>
+                <th className="py-1.5 px-2 font-medium text-right">Distance</th>
+                <th className="py-1.5 px-2 font-medium text-right">Bearing</th>
+                <th className="py-1.5 px-2 font-medium text-right">Angle</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e5e7eb]">
+              {sheetAnalysis.edges.map((e) => {
+                const utm = wgs84ToUtm(e.longitude, e.latitude);
+                return (
+                  <tr key={e.id}>
+                    <td className="py-1 px-2 font-mono">
+                      P{e.partIndex}·{e.ringKind === 'exterior' ? 'Ext' : `H${e.ringIndex}`}#
+                      {e.sequence}
+                    </td>
+                    <td className="py-1 px-2 text-right font-mono tabular-nums">
+                      {e.longitude.toFixed(6)}°
+                    </td>
+                    <td className="py-1 px-2 text-right font-mono tabular-nums">
+                      {e.latitude.toFixed(6)}°
+                    </td>
+                    <td className="py-1 px-2 text-right font-mono tabular-nums">
+                      {utm.easting.toFixed(2)}E, {utm.northing.toFixed(2)}N ({utm.zone}
+                      {utm.hemisphere})
+                    </td>
+                    <td className="py-1 px-2 text-right font-mono tabular-nums">
+                      {formatLength(e.outgoingLengthM, lengthUnit)}
+                    </td>
+                    <td className="py-1 px-2 text-right font-mono tabular-nums">
+                      {formatBearing(e.trueBearingDeg)}
+                    </td>
+                    <td className="py-1 px-2 text-right font-mono tabular-nums">
+                      {e.interiorAngleDeg !== null ? `${e.interiorAngleDeg.toFixed(1)}°` : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Firm Seal & Mandatory Indicative Disclosure */}
+        <div className="pt-2.5 border-t border-[#d5dbe1] flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#4f5966]">
+          <span>
+            <strong>Indicative measurement:</strong> Source methods ({rev.methods.join(', ')}).
+            Vector plan does not establish a legal cadastral boundary without registry approval.
+          </span>
+          <span className="font-mono font-semibold text-[#1f242b]">{firmSeal}</span>
+        </div>
+      </div>
+    );
+  };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Sub-navigation bar */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-lg px-4 py-2.5">
-        <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md" role="tablist">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-ms-surface px-3 py-2">
+        <div className="flex flex-wrap items-center gap-0.5 p-0.5 bg-ms-surface-secondary" role="tablist">
           <button
             type="button"
             role="tab"
             aria-selected={subTab === 'print'}
             onClick={() => setSubTab('print')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
-              subTab === 'print' ? 'bg-ms-brand text-white' : 'text-slate-700 hover:text-ms-ink'
+            className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium whitespace-nowrap ${
+              subTab === 'print' ? 'bg-ms-surface text-ms-ink' : 'text-ms-secondary hover:text-ms-ink'
             }`}
           >
             <Printer className="w-3.5 h-3.5" />
-            Print Plan Sheet (REP01)
+            Deed Plan &amp; Booklet
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={subTab === 'validation'}
             onClick={() => setSubTab('validation')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium whitespace-nowrap ${
               subTab === 'validation'
-                ? 'bg-ms-brand text-white'
-                : 'text-slate-700 hover:text-ms-ink'
+                ? 'bg-ms-surface text-ms-ink'
+                : 'text-ms-secondary hover:text-ms-ink'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -278,308 +538,189 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             role="tab"
             aria-selected={subTab === 'specs'}
             onClick={() => setSubTab('specs')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
-              subTab === 'specs' ? 'bg-ms-brand text-white' : 'text-slate-700 hover:text-ms-ink'
+            className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium whitespace-nowrap ${
+              subTab === 'specs' ? 'bg-ms-surface text-ms-ink' : 'text-ms-secondary hover:text-ms-ink'
             }`}
           >
             <FileCheck2 className="w-3.5 h-3.5" />
-            Roadmap & Status Ledger
+            Invariants &amp; Specs
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={subTab === 'settings'}
             onClick={() => setSubTab('settings')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium whitespace-nowrap ${
               subTab === 'settings'
-                ? 'bg-ms-brand text-white'
-                : 'text-slate-700 hover:text-ms-ink'
+                ? 'bg-ms-surface text-ms-ink'
+                : 'text-ms-secondary hover:text-ms-ink'
             }`}
           >
             <Settings className="w-3.5 h-3.5" />
-            Settings & Backup
+            Units &amp; SHA-256 Backup
           </button>
         </div>
 
         {subTab === 'print' && (
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <div className="flex items-center gap-0.5 p-0.5 bg-ms-surface-secondary">
+              <button
+                type="button"
+                onClick={() => setPrintMode('single')}
+                className={`px-2 py-1 font-medium ${
+                  printMode === 'single' ? 'bg-ms-surface text-ms-ink' : 'text-ms-secondary'
+                }`}
+              >
+                Single Sheet
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrintMode('booklet')}
+                className={`inline-flex items-center gap-1 px-2 py-1 font-medium ${
+                  printMode === 'booklet' ? 'bg-ms-surface text-ms-ink' : 'text-ms-secondary'
+                }`}
+              >
+                <BookOpen className="w-3 h-3" />
+                Batch Booklet
+              </button>
+            </div>
+
+            <select
+              aria-label="Calibrated plan scale"
+              value={planScale}
+              onChange={(e) => setPlanScale(e.target.value as PlanScaleOption)}
+              className="h-7 px-2 font-mono"
+            >
+              <option value="auto">Scale: Auto Fit</option>
+              <option value="500">1:500</option>
+              <option value="1000">1:1,000</option>
+              <option value="2500">1:2,500</option>
+              <option value="5000">1:5,000</option>
+            </select>
+
             <select
               aria-label="Paper size"
               value={paperSize}
               onChange={(e) => setPaperSize(e.target.value as 'A4' | 'A3')}
-              className="border border-slate-200 rounded px-2 py-1.5 bg-white"
+              className="h-7 px-2"
             >
-              <option value="A4">A4 Sheet</option>
-              <option value="A3">A3 Sheet</option>
+              <option value="A4">A4</option>
+              <option value="A3">A3</option>
             </select>
             <select
               aria-label="Page orientation"
               value={orientation}
               onChange={(e) => setOrientation(e.target.value as 'portrait' | 'landscape')}
-              className="border border-slate-200 rounded px-2 py-1.5 bg-white"
+              className="h-7 px-2"
             >
               <option value="portrait">Portrait</option>
               <option value="landscape">Landscape</option>
             </select>
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               onClick={() => window.print()}
-              disabled={!analysis.valid}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-ms-brand text-white font-medium hover:bg-ms-brand-hover disabled:opacity-40 whitespace-nowrap"
+              disabled={!analysis.valid && printMode === 'single'}
             >
               <Printer className="w-3.5 h-3.5" />
-              Print / Save PDF
-            </button>
+              Print {printMode === 'booklet' ? `Booklet (${sheetsToRender.length})` : '/ Save PDF'}
+            </Button>
           </div>
         )}
       </div>
 
-      {/* TAB 1: Vector-First Print Plan Sheet (REP01–REP03) */}
-      {subTab === 'print' && (
-        <div
-          className={`mx-auto bg-white border border-slate-300 shadow-xs p-8 space-y-6 ${
-            orientation === 'landscape' ? 'max-w-[1120px]' : 'max-w-[820px]'
-          }`}
-        >
-          {/* Sheet Title Block */}
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b-2 border-ms-ink">
-            <div>
-              <div className="text-xs font-mono text-slate-600">
-                MARKSTONE VECTOR SURVEY PLAN · {paperSize} {orientation.toUpperCase()} · INDICATIVE
-                MEASUREMENT
-              </div>
-              <h2 className="mt-1 text-2xl font-bold text-ms-ink">{revision.alias}</h2>
-              <div className="mt-1 text-xs text-slate-600">
-                {parcel.metadata?.reference ? `Ref: ${parcel.metadata.reference} · ` : ''}
-                {parcel.metadata?.location ? `${parcel.metadata.location} · ` : ''}
-                {parcel.metadata?.tenure ? `Tenure: ${parcel.metadata.tenure}` : 'Local record'}
-              </div>
-            </div>
-            <div className="text-right text-xs font-mono tabular-nums space-y-0.5 text-slate-700">
-              <div>Revision: {revision.revisionId.slice(0, 8)}…</div>
-              <div>Saved UTC: {revision.savedAt}</div>
-              <div>Basis: {revision.measurement}</div>
-              {centroidUtm && (
-                <div>
-                  UTM Zone {centroidUtm.zone}
-                  {centroidUtm.hemisphere} (EPSG:{centroidUtm.epsg})
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Vector Boundary Drawing */}
-          <div className="border border-slate-300 bg-white relative">
-            <svg
-              viewBox={`0 0 ${printSvg.W} ${printSvg.H}`}
-              className="w-full h-auto block"
-              role="img"
-              aria-label={`Printable vector boundary drawing for ${revision.alias}`}
-            >
-              {printSvg.parts.map((poly, pIdx) => {
-                const pathD = poly
-                  .map((ring) => {
-                    const pts = ring.map((pt) =>
-                      printSvg.proj(pt).map((n) => n.toFixed(1)).join(',')
-                    );
-                    return `M ${pts.join(' L ')} Z`;
-                  })
-                  .join(' ');
-                return (
-                  <g key={pIdx}>
-                    <path
-                      d={pathD}
-                      fill="rgba(0, 99, 79, 0.10)"
-                      fillRule="evenodd"
-                      stroke="#20252B"
-                      strokeWidth={2}
-                    />
-                    {poly.slice(1).map((hole, hIdx) => {
-                      const d = `M ${hole
-                        .map((pt) => printSvg.proj(pt).map((n) => n.toFixed(1)).join(','))
-                        .join(' L ')} Z`;
-                      return (
-                        <path
-                          key={hIdx}
-                          d={d}
-                          fill="none"
-                          stroke="#b45309"
-                          strokeWidth={1.5}
-                          strokeDasharray="6 3"
-                        />
-                      );
-                    })}
-                  </g>
-                );
-              })}
-              {analysis.edges.map((e) => {
-                const [vx, vy] = printSvg.proj([e.longitude, e.latitude]);
-                return (
-                  <g key={e.id}>
-                    <circle cx={vx} cy={vy} r={7} fill="#ffffff" stroke="#20252B" strokeWidth={1.5} />
-                    <text
-                      x={vx}
-                      y={vy + 3}
-                      textAnchor="middle"
-                      fontSize={8.5}
-                      fontWeight={600}
-                      fill="#20252B"
-                      className="font-mono"
-                    >
-                      {e.sequence}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-
-            <div className="absolute top-3 right-3 px-2 py-1 bg-white border border-slate-300 text-[10px] font-mono flex items-center gap-1">
-              <Compass className="w-3 h-3" /> True North (WGS84)
-            </div>
-            <div className="absolute bottom-3 left-3 px-2.5 py-1 bg-white border border-slate-300 text-[10px] font-mono">
-              Calibration bar: 50 mm on 100% print scale
-              <div className="mt-1 h-1.5 w-32 border-x border-b border-slate-900" />
-            </div>
-          </div>
-
-          {/* Frozen Geodesic Totals */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 py-3 border-y border-slate-200 text-xs">
-            <div>
-              <div className="text-slate-500">Net Area</div>
-              <div className="font-mono font-bold tabular-nums text-sm text-ms-ink">
-                {formatArea(revision.metrics.netM2, areaUnit)}
-              </div>
-            </div>
-            <div>
-              <div className="text-slate-500">Gross Area</div>
-              <div className="font-mono font-medium tabular-nums">
-                {formatArea(revision.metrics.grossM2, areaUnit)}
-              </div>
-            </div>
-            <div>
-              <div className="text-slate-500">Excluded Area</div>
-              <div className="font-mono tabular-nums">
-                {formatArea(revision.metrics.excludedM2, areaUnit)}
-              </div>
-            </div>
-            <div>
-              <div className="text-slate-500">Outer Perimeter</div>
-              <div className="font-mono tabular-nums">
-                {formatLength(revision.metrics.outerM, lengthUnit)}
-              </div>
-            </div>
-            <div>
-              <div className="text-slate-500">All Edges</div>
-              <div className="font-mono tabular-nums">
-                {formatLength(revision.metrics.allEdgesM, lengthUnit)}
-              </div>
-            </div>
-          </div>
-
-          {/* Printed Coordinate & Bearing Register (REP02) */}
-          <div>
-            <h3 className="text-xs font-semibold text-ms-ink mb-2">
-              Coordinate, Bearing & Interior Angle Register (WGS84 / UTM)
-            </h3>
-            <table className="w-full text-left border-collapse text-[11px] border border-slate-200">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                  <th className="py-1.5 px-2.5 font-medium">Beacon</th>
-                  <th className="py-1.5 px-2.5 font-medium text-right">Longitude</th>
-                  <th className="py-1.5 px-2.5 font-medium text-right">Latitude</th>
-                  <th className="py-1.5 px-2.5 font-medium text-right">UTM Easting / Northing</th>
-                  <th className="py-1.5 px-2.5 font-medium text-right">Outgoing Leg</th>
-                  <th className="py-1.5 px-2.5 font-medium text-right">True Bearing</th>
-                  <th className="py-1.5 px-2.5 font-medium text-right">Int. Angle</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {analysis.edges.map((e) => {
-                  const utm = wgs84ToUtm(e.longitude, e.latitude);
-                  return (
-                    <tr key={e.id}>
-                      <td className="py-1.5 px-2.5 font-mono">
-                        P{e.partIndex}·{e.ringKind === 'exterior' ? 'Ext' : `H${e.ringIndex}`}#
-                        {e.sequence}
-                      </td>
-                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">
-                        {e.longitude.toFixed(6)}°
-                      </td>
-                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">
-                        {e.latitude.toFixed(6)}°
-                      </td>
-                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">
-                        {utm.easting.toFixed(2)}E, {utm.northing.toFixed(2)}N ({utm.zone}
-                        {utm.hemisphere})
-                      </td>
-                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">
-                        {formatLength(e.outgoingLengthM, lengthUnit)}
-                      </td>
-                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">
-                        {formatBearing(e.trueBearingDeg)}
-                      </td>
-                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">
-                        {e.interiorAngleDeg !== null ? `${e.interiorAngleDeg.toFixed(1)}°` : '—'}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mandatory Indicative Disclosure Footer */}
-          <div className="pt-3 border-t border-slate-200 flex flex-wrap justify-between gap-2 text-[11px] text-slate-600">
-            <span>
-              <strong>Indicative measurement:</strong> Source methods ({revision.methods.join(', ')}
-              ). This vector plan does not establish a legal or cadastral boundary.
+      {/* Batch Booklet Selector */}
+      {subTab === 'print' && printMode === 'booklet' && (
+        <div className="no-print bg-ms-surface p-3 space-y-2 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-ms-ink">
+              Select Parcels for Multi-Page Deed-Plan Booklet ({bookletIds.length} selected)
             </span>
-            <span className="font-mono">No third-party raster imagery embedded</span>
+            <button
+              type="button"
+              onClick={() =>
+                setBookletIds(
+                  bookletIds.length === allParcels.length ? [] : allParcels.map((p) => p.id)
+                )
+              }
+              className="text-ms-brand underline font-medium"
+            >
+              {bookletIds.length === allParcels.length ? 'Clear all' : 'Select all'}
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {allParcels.map((p) => {
+              const active = bookletIds.includes(p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() =>
+                    setBookletIds((prev) =>
+                      active ? prev.filter((id) => id !== p.id) : [...prev, p.id]
+                    )
+                  }
+                  className={`px-2.5 py-1 text-xs transition-colors ${
+                    active
+                      ? 'bg-ms-brand text-white'
+                      : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
+                  }`}
+                >
+                  {p.revision.alias}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* TAB 2: Deterministic Validation Suite (DATA-01, T01, V01-V02, V15) */}
+      {/* TAB 1: Vector-First Print Plan Sheet(s) */}
+      {subTab === 'print' && (
+        <div className="space-y-6">
+          {sheetsToRender.map((s, idx) =>
+            renderDeedSheet(s.record, s.analysis, idx, sheetsToRender.length)
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: Deterministic Validation Suite */}
       {subTab === 'validation' && (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
+        <div className="bg-ms-surface overflow-hidden">
+          <div className="px-4 py-3 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-ms-ink">
-                Deterministic Geometry & Interoperability Test Suite
+              <h2 className="text-sm font-semibold text-ms-ink">
+                Deterministic Geometry &amp; Interoperability Test Suite
               </h2>
-              <p className="mt-0.5 text-xs text-slate-600">
-                Live browser execution of DATA-01 schema fixtures, T01 winding invariance, and the
-                V15 200 × 200 ft subdivision reconciliation benchmark.
+              <p className="mt-0.5 text-xs text-ms-secondary">
+                Live browser execution of DATA-01 schema fixtures, T01 winding invariance, and V15
+                200 × 200 ft subdivision reconciliation benchmark.
               </p>
             </div>
-            <div className="text-right font-mono text-xs">
-              <div className="font-semibold text-ms-brand">
-                {passedCount} / {suiteResults.length} checks passed
-              </div>
-              <div className="text-slate-500">Algorithm: wgs84-geodesic-v1</div>
-            </div>
+            <Badge tone={passedCount === suiteResults.length ? 'success' : 'warning'}>
+              {passedCount} / {suiteResults.length} passed · wgs84-geodesic-v1
+            </Badge>
           </div>
 
-          <div className="divide-y divide-slate-200">
+          <div className="divide-y divide-ms-surface-secondary">
             {suiteResults.map((r) => {
               const isOpen = expandedCase === r.id;
               return (
-                <div key={r.id} className="px-5 py-3.5">
+                <div key={r.id} className="px-4 py-3">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-start gap-2.5 min-w-0">
                       {r.passed ? (
-                        <CheckCircle2 className="w-4 h-4 text-ms-brand shrink-0 mt-0.5" />
+                        <CheckCircle2 className="w-4 h-4 text-ms-success shrink-0 mt-0.5" />
                       ) : (
-                        <XCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+                        <XCircle className="w-4 h-4 text-ms-error shrink-0 mt-0.5" />
                       )}
                       <div className="min-w-0">
-                        <div className="text-sm font-medium text-ms-ink">{r.name}</div>
-                        <div className="text-xs text-slate-500 mt-0.5">
+                        <div className="text-[13px] font-medium text-ms-ink">{r.name}</div>
+                        <div className="text-xs text-ms-muted mt-0.5">
                           {r.ticketRef} · Expected: {r.expectedLabel} · Observed: {r.actualLabel}
                         </div>
-                        <p className="text-xs text-slate-600 mt-1">{r.description}</p>
+                        <p className="text-xs text-ms-secondary mt-1">{r.description}</p>
                         {r.issues.length > 0 && (
-                          <ul className="mt-1.5 text-xs text-amber-900 space-y-0.5 font-mono">
+                          <ul className="mt-1.5 text-xs text-ms-warning space-y-0.5 font-mono">
                             {r.issues.map((iss, idx) => (
                               <li key={idx}>
                                 [{iss.code}] {iss.message}
@@ -590,22 +731,22 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => setExpandedCase(isOpen ? null : r.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-slate-200 text-slate-700 hover:bg-slate-50 shrink-0 whitespace-nowrap"
                     >
                       {isOpen ? (
                         <ChevronDown className="w-3.5 h-3.5" />
                       ) : (
                         <ChevronRight className="w-3.5 h-3.5" />
                       )}
-                      Inspect JSON
-                    </button>
+                      JSON
+                    </Button>
                   </div>
 
                   {isOpen && (
-                    <pre className="mt-3 p-3 rounded-md bg-slate-900 text-slate-100 text-[11px] font-mono overflow-x-auto max-h-64">
+                    <pre className="mt-2.5 p-3 bg-[#181D23] text-slate-100 text-[11px] font-mono overflow-x-auto max-h-64">
                       {JSON.stringify(
                         r.payload,
                         (_k, v) => (typeof v === 'number' && Number.isNaN(v) ? 'NaN' : v),
@@ -620,117 +761,102 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         </div>
       )}
 
-      {/* TAB 3: Delivery Roadmap & Status Ledger */}
+      {/* TAB 3: Core Invariants */}
       {subTab === 'specs' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200">
-              <h2 className="text-sm font-semibold text-ms-ink">
-                Ordered Delivery Backlog (plan.md)
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Offline-first mobile field capture with shared WGS84 interchange contracts.
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="bg-ms-surface overflow-hidden">
+            <div className="px-4 py-3 bg-ms-surface-secondary/70">
+              <h2 className="text-sm font-semibold text-ms-ink">Ordered Delivery Capabilities</h2>
+              <p className="text-xs text-ms-secondary mt-0.5">
+                Offline-first field capture with shared WGS84 &amp; Arc 1960 interchange contracts.
               </p>
             </div>
-            <div className="divide-y divide-slate-200 text-xs">
+            <div className="divide-y divide-ms-surface-secondary text-xs">
               {[
                 {
-                  id: 'P0',
-                  title: 'Reproducible baseline',
-                  detail: 'Adopt shared examples and JSON Schema; bootstrap native builds independently.',
-                },
-                {
-                  id: 'P1',
-                  title: 'First usable offline plot',
-                  detail: 'Enter four corners, draw, undo, validate, measure, save, recover, and export.',
+                  id: 'P0–P1',
+                  title: 'Canonical WGS84 baseline & offline plots',
+                  detail: 'Four-corner capture, direct map drawing, undo, validate, measure, and recover.',
                 },
                 {
                   id: 'P2',
-                  title: 'Reliable field observations',
-                  detail: 'Foreground GPS, stationary medoid quality window, provenance, retakes, stale fix checks.',
+                  title: 'Reliable field observations & external RTK',
+                  detail: 'Stationary medoid quality window, Web Serial NMEA streaming, walk tracks, and corner monument photos.',
                 },
                 {
                   id: 'P3',
-                  title: 'Portfolio and editing',
-                  detail: 'Multipart plots, holes, immutable revisions, search, units, archive, private backup.',
+                  title: 'Portfolio, properties & IndexedDB evidence',
+                  detail: 'Multipart plots, holes, immutable revisions, area discrepancy checks, mutation history, and 20 MB offline vault.',
                 },
                 {
                   id: 'P4',
-                  title: 'Advanced surveying tools',
-                  detail: 'Traverse, UTM/CRS conversion, fencing, reporting, multi-format import, subdivision planner.',
+                  title: 'COGO, geodesy & subdivision engineering',
+                  detail: 'Inverse/direct, intersections, 3-point resection, Arc 1960 ↔ UTM ↔ WGS84, AutoCAD DXF, and road-access subdivision.',
                 },
                 {
-                  id: 'S1 / W1–W2',
-                  title: 'Optional sync & web land viewer',
-                  detail: 'Authenticated immutable publication, owner-only lists, map + list inspector, print plans.',
+                  id: 'S1–W2',
+                  title: 'PostgreSQL cloud sync, RBAC & Client Portal',
+                  detail: 'Multi-tenant isolation, deterministic conflict resolution, scope-enforced REST API, webhooks, and deed-plan booklets.',
                 },
               ].map((m) => (
-                <div key={m.id} className="px-5 py-3 flex items-start gap-3">
-                  <span className="font-mono font-semibold text-ms-brand w-16 shrink-0">
+                <div key={m.id} className="px-4 py-2.5 flex items-start gap-3">
+                  <span className="font-mono font-semibold text-ms-brand w-14 shrink-0">
                     {m.id}
                   </span>
                   <div>
                     <div className="font-medium text-ms-ink">{m.title}</div>
-                    <div className="text-slate-600 mt-0.5">{m.detail}</div>
+                    <div className="text-ms-secondary mt-0.5">{m.detail}</div>
                   </div>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200">
-              <h2 className="text-sm font-semibold text-ms-ink">
-                Core Surveying Invariants (docs/survey-engine.md)
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Non-negotiable accuracy, privacy, and non-cadastral rules enforced across clients.
+          <div className="bg-ms-surface overflow-hidden">
+            <div className="px-4 py-3 bg-ms-surface-secondary/70">
+              <h2 className="text-sm font-semibold text-ms-ink">Core Surveying Invariants</h2>
+              <p className="text-xs text-ms-secondary mt-0.5">
+                Non-negotiable accuracy, privacy, and non-cadastral rules enforced everywhere.
               </p>
             </div>
-            <ul className="divide-y divide-slate-200 text-xs text-slate-700">
-              <li className="px-5 py-3">
+            <ul className="divide-y divide-ms-surface-secondary text-xs text-ms-secondary">
+              <li className="px-4 py-2.5">
                 <strong className="text-ms-ink">WGS84 Ellipsoidal Geodesics:</strong> Area,
                 perimeter, and true forward bearings are computed on the WGS84 ellipsoid
                 (GeographicLib) — never in Web Mercator pixels or square degrees.
               </li>
-              <li className="px-5 py-3">
+              <li className="px-4 py-2.5">
                 <strong className="text-ms-ink">Canonical RFC 7946 Geometry:</strong> Exterior
                 rings wind counter-clockwise, holes wind clockwise, closure is emitted explicitly,
-                and invalid topology (bow-ties, outside holes, overlaps) is rejected.
+                and invalid topology is rejected.
               </li>
-              <li className="px-5 py-3">
+              <li className="px-4 py-2.5">
                 <strong className="text-ms-ink">Offline-First Private Storage:</strong> Zero
                 mandatory login or network requirement for capture, calculation, validation, print
-                plans, or local GIS file exchange.
+                plans, or local GIS/CAD file exchange.
               </li>
-              <li className="px-5 py-3">
-                <strong className="text-ms-ink">Indicative Disclosure:</strong> Phone GPS
-                clusters, imagery traces, and subdivision proposals never constitute an official
-                cadastral boundary or legal determination.
-              </li>
-              <li className="px-5 py-3">
-                <strong className="text-ms-ink">Exact Unit Divisors (MET02):</strong> 1 acre =
-                4,046.8564224 m², 1 decimal = 40.468564224 m², 1 ha = 10,000 m², 1 ft = 0.3048 m.
-                Calculated unrounded in base SI units and formatted on display only.
+              <li className="px-4 py-2.5">
+                <strong className="text-ms-ink">Indicative Disclosure:</strong> GNSS clusters,
+                imagery traces, and subdivision proposals never constitute a legal title boundary.
               </li>
             </ul>
           </div>
         </div>
       )}
 
-      {/* TAB 4: Settings & Verified SHA-256 Backup / Restore (IO09) */}
+      {/* TAB 4: Preferences & Verified SHA-256 Backup */}
       {subTab === 'settings' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="bg-ms-surface overflow-hidden">
+            <div className="px-4 py-3 bg-ms-surface-secondary/70">
               <h2 className="text-sm font-semibold text-ms-ink">
-                Default Measurement & Capture Preferences
+                Device Display &amp; GNSS Screening Preferences
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Stored privately on this device. Switching units never alters stored WGS84 geometry.
+              <p className="text-xs text-ms-secondary mt-0.5">
+                Stored locally on device. Switching units never alters canonical WGS84 geometry.
               </p>
             </div>
-            <div className="p-5 space-y-4 text-xs">
+            <div className="p-4 space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1">
                   <span className="font-medium text-ms-ink">Default Area Unit</span>
@@ -742,7 +868,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                         areaUnit: e.target.value as AreaUnit,
                       })
                     }
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-md bg-white"
+                    className="w-full h-8 px-2"
                   >
                     <option value="m2">Square Metres (m²)</option>
                     <option value="ha">Hectares (ha)</option>
@@ -764,7 +890,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                         lengthUnit: e.target.value as LengthUnit,
                       })
                     }
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-md bg-white"
+                    className="w-full h-8 px-2"
                   >
                     <option value="m">Metres (m)</option>
                     <option value="ft">Feet (ft)</option>
@@ -784,7 +910,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                         coordFormat: e.target.value as 'dd' | 'dms' | 'utm',
                       })
                     }
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-md bg-white"
+                    className="w-full h-8 px-2"
                   >
                     <option value="dd">WGS84 Decimal Degrees</option>
                     <option value="dms">Degrees Minutes Seconds (DMS)</option>
@@ -802,7 +928,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                         gnssGateM: Number(e.target.value) as 3 | 5 | 10,
                       })
                     }
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-md bg-white"
+                    className="w-full h-8 px-2"
                   >
                     <option value={3}>3 m Tight Screening</option>
                     <option value={5}>5 m Standard Profile</option>
@@ -813,31 +939,31 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200">
+          <div className="bg-ms-surface overflow-hidden">
+            <div className="px-4 py-3 bg-ms-surface-secondary/70">
               <h2 className="text-sm font-semibold text-ms-ink">
-                Local Storage & SHA-256 Verified Backup (IO09)
+                Local Storage &amp; SHA-256 Verified Backup
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Offline-first backup archives include a SHA-256 digest checked before restore.
+              <p className="text-xs text-ms-secondary mt-0.5">
+                Offline backup archives include a SHA-256 digest checked automatically before restore.
               </p>
             </div>
-            <div className="p-5 space-y-4 text-xs">
-              <dl className="grid grid-cols-3 gap-3 p-3 rounded-md bg-slate-50 border border-slate-200">
+            <div className="p-4 space-y-3 text-xs">
+              <dl className="grid grid-cols-3 gap-2.5 p-3 bg-ms-surface-secondary">
                 <div>
-                  <dt className="text-slate-500">Saved Parcels</dt>
+                  <dt className="text-ms-muted">Saved Parcels</dt>
                   <dd className="font-mono font-semibold tabular-nums text-ms-ink mt-0.5">
                     {allParcels.length}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">Total Revisions</dt>
+                  <dt className="text-ms-muted">Total Revisions</dt>
                   <dd className="font-mono font-semibold tabular-nums text-ms-ink mt-0.5">
                     {allParcels.reduce((acc, p) => acc + p.history.length, 0)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">Local Footprint</dt>
+                  <dt className="text-ms-muted">Local Footprint</dt>
                   <dd className="font-mono font-semibold tabular-nums text-ms-ink mt-0.5">
                     {(estimateLocalStorageBytes() / 1024).toFixed(1)} KB
                   </dd>
@@ -845,26 +971,16 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               </dl>
 
               {backupStatus && (
-                <div
-                  className={`p-3 rounded-md border ${
-                    backupStatus.kind === 'ok'
-                      ? 'bg-ms-brand-subtle border-ms-brand/25 text-ms-ink'
-                      : 'bg-red-50 border-red-200 text-red-900'
-                  }`}
-                >
+                <NoticeBanner tone={backupStatus.kind === 'ok' ? 'success' : 'error'}>
                   {backupStatus.text}
-                </div>
+                </NoticeBanner>
               )}
 
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleExportBackup}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-ms-brand text-white font-medium hover:bg-ms-brand-hover"
-                >
+                <Button variant="primary" size="sm" onClick={handleExportBackup}>
                   <Download className="w-3.5 h-3.5" />
                   Export Verified Backup
-                </button>
+                </Button>
                 <input
                   ref={restoreInputRef}
                   type="file"
@@ -872,18 +988,17 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                   onChange={handleRestoreFile}
                   className="hidden"
                 />
-                <button
-                  type="button"
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => restoreInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-slate-200 bg-white text-slate-700 font-medium hover:bg-slate-50"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  Verify & Restore Archive
-                </button>
+                  Verify &amp; Restore Archive
+                </Button>
               </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
+              <p className="text-[11px] text-ms-muted leading-relaxed">
                 Restoring merges verified parcels by ID without discarding existing local work.
-                Tampered or corrupted archives fail the SHA-256 integrity check automatically.
               </p>
             </div>
           </div>

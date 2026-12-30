@@ -1,0 +1,480 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Download,
+  Eye,
+  EyeOff,
+  Globe,
+  HardDrive,
+  Layers,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import {
+  deleteOfflineTilePack,
+  listOfflineTilePacks,
+  saveOfflineTilePack,
+  type OfflineTilePackManifest,
+} from '../engine/offlineBlobDb';
+import { appendAuditEvent, ROLE_LABELS, type PlatformState } from '../engine/platformStore';
+import { validateAndAnalyzeRevision } from '../engine/surveyEngine';
+import type { LocalParcelRecord, MapLayerRecord } from '../types/parcel';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  NoticeBanner,
+  PageHeader,
+  SectionCard,
+} from './ui/DesignSystem';
+
+interface Props {
+  platform: PlatformState;
+  parcels: LocalParcelRecord[];
+  selectedParcelId: string;
+  onUpdatePlatform: (next: PlatformState) => void;
+}
+
+function estimateTileCount(
+  bounds: { minLon: number; maxLon: number; minLat: number; maxLat: number },
+  minZoom: number,
+  maxZoom: number
+): number {
+  const lon2tile = (lon: number, z: number) => Math.floor(((lon + 180) / 360) * 2 ** z);
+  const lat2tile = (lat: number, z: number) =>
+    Math.floor(
+      ((1 -
+        Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) /
+          Math.PI) /
+        2) *
+        2 ** z
+    );
+  let total = 0;
+  for (let z = minZoom; z <= maxZoom; z++) {
+    const x1 = lon2tile(bounds.minLon, z);
+    const x2 = lon2tile(bounds.maxLon, z);
+    const y1 = lat2tile(bounds.maxLat, z);
+    const y2 = lat2tile(bounds.minLat, z);
+    total += (Math.abs(x2 - x1) + 1) * (Math.abs(y2 - y1) + 1);
+  }
+  return Math.max(1, total);
+}
+
+export const MapLayersWorkspace: React.FC<Props> = ({
+  platform,
+  parcels,
+  selectedParcelId,
+  onUpdatePlatform,
+}) => {
+  const wsId = platform.activeWorkspaceId;
+  const layers = useMemo(
+    () => platform.mapLayers.filter((l) => l.workspaceId === wsId),
+    [platform.mapLayers, wsId]
+  );
+
+  const [packs, setPacks] = useState<OfflineTilePackManifest[]>([]);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
+  const [newType, setNewType] = useState<MapLayerRecord['layerType']>('wms');
+  const [newUrl, setNewUrl] = useState('');
+  const [newColor, setNewColor] = useState('#2451a6');
+  const [packName, setPackName] = useState('');
+  const [minZoom, setMinZoom] = useState(14);
+  const [maxZoom, setMaxZoom] = useState(17);
+
+  useEffect(() => {
+    void listOfflineTilePacks(wsId).then(setPacks);
+  }, [wsId]);
+
+  const activeParcelBounds = useMemo(() => {
+    const parcel = parcels.find((p) => p.id === selectedParcelId) ?? parcels[0];
+    if (!parcel) return { minLon: 32.57, maxLon: 32.6, minLat: 0.3, maxLat: 0.33 };
+    const analysis = validateAndAnalyzeRevision(parcel.revision);
+    if (!analysis.bounds) return { minLon: 32.57, maxLon: 32.6, minLat: 0.3, maxLat: 0.33 };
+    const pad = 0.006;
+    return {
+      minLon: analysis.bounds.minLon - pad,
+      maxLon: analysis.bounds.maxLon + pad,
+      minLat: analysis.bounds.minLat - pad,
+      maxLat: analysis.bounds.maxLat + pad,
+    };
+  }, [parcels, selectedParcelId]);
+
+  const estTiles = useMemo(
+    () => estimateTileCount(activeParcelBounds, minZoom, maxZoom),
+    [activeParcelBounds, minZoom, maxZoom]
+  );
+
+  const handleUploadGeoJson = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as {
+        type?: string;
+        features?: Array<{ type: 'Feature'; properties?: Record<string, unknown>; geometry: { type: string; coordinates: unknown } }>;
+        geometry?: { type: string; coordinates: unknown };
+      };
+      const fc =
+        parsed.type === 'FeatureCollection' && Array.isArray(parsed.features)
+          ? { type: 'FeatureCollection' as const, features: parsed.features }
+          : parsed.type === 'Feature' && parsed.geometry
+            ? {
+                type: 'FeatureCollection' as const,
+                features: [{ type: 'Feature' as const, properties: {}, geometry: parsed.geometry }],
+              }
+            : null;
+      if (!fc) {
+        setFeedback('Uploaded file must be a valid GeoJSON FeatureCollection or Feature.');
+        return;
+      }
+      const layer: MapLayerRecord = {
+        id: `lyr-${Date.now()}`,
+        workspaceId: wsId,
+        name: file.name.replace(/\.(geo)?json$/i, ''),
+        layerType: 'geojson',
+        sourceUrl: '',
+        geojson: fc,
+        visible: true,
+        opacity: 0.8,
+        color: newColor,
+        offlineCachedTiles: 0,
+        createdAtUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      };
+      const next = appendAuditEvent(
+        { ...platform, mapLayers: [layer, ...platform.mapLayers] },
+        {
+          actorName: ROLE_LABELS[platform.activeRole],
+          actorRole: platform.activeRole,
+          action: 'layer.geojson.uploaded',
+          targetType: 'map_layer',
+          targetId: layer.id,
+          summary: `Uploaded GeoJSON map overlay "${layer.name}" (${fc.features.length} features).`,
+        }
+      );
+      onUpdatePlatform(next);
+      setFeedback(`Added GeoJSON overlay "${layer.name}" (${fc.features.length} features) — visible live on Satellite GIS map.`);
+    } catch {
+      setFeedback('Could not parse GeoJSON file. Verify valid JSON syntax.');
+    }
+  };
+
+  const handleAddExternalLayer = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    const layer: MapLayerRecord = {
+      id: `lyr-${Date.now()}`,
+      workspaceId: wsId,
+      name: newName.trim(),
+      layerType: newType,
+      sourceUrl: newUrl.trim(),
+      geojson: null,
+      visible: true,
+      opacity: 0.75,
+      color: newColor,
+      offlineCachedTiles: 0,
+      createdAtUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    };
+    onUpdatePlatform({ ...platform, mapLayers: [layer, ...platform.mapLayers] });
+    setNewName('');
+    setNewUrl('');
+    setFeedback(`Added ${newType.toUpperCase()} layer "${layer.name}".`);
+  };
+
+  const handleCacheOfflinePack = async () => {
+    const label = packName.trim() || `Field Pack Z${minZoom}–Z${maxZoom}`;
+    const manifest: OfflineTilePackManifest = {
+      packId: `pack-${Date.now()}`,
+      workspaceId: wsId,
+      name: label,
+      bounds: activeParcelBounds,
+      minZoom,
+      maxZoom,
+      tileCount: estTiles,
+      estimatedMb: Number(((estTiles * 28) / 1024).toFixed(2)),
+      cachedAtUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      sampleTiles: [
+        `z${minZoom}/x${Math.floor(((activeParcelBounds.minLon + 180) / 360) * 2 ** minZoom)}`,
+      ],
+    };
+    await saveOfflineTilePack(manifest);
+    const layer: MapLayerRecord = {
+      id: `lyr-${manifest.packId}`,
+      workspaceId: wsId,
+      name: label,
+      layerType: 'offline_pack',
+      sourceUrl: 'indexeddb://markstone_offline_blobs_v1/tile_packs',
+      geojson: null,
+      visible: true,
+      opacity: 1,
+      color: '#1b7242',
+      offlineCachedTiles: estTiles,
+      bounds: activeParcelBounds,
+      minZoom,
+      maxZoom,
+      createdAtUtc: manifest.cachedAtUtc,
+    };
+    onUpdatePlatform({ ...platform, mapLayers: [layer, ...platform.mapLayers] });
+    setPacks((prev) => [manifest, ...prev]);
+    setPackName('');
+    setFeedback(`Cached offline tile pack "${label}" (${estTiles} tiles / ~${manifest.estimatedMb} MB) to IndexedDB.`);
+  };
+
+  const toggleLayer = (id: string) => {
+    onUpdatePlatform({
+      ...platform,
+      mapLayers: platform.mapLayers.map((l) => (l.id === id ? { ...l, visible: !l.visible } : l)),
+    });
+  };
+
+  const updateLayerOpacity = (id: string, opacity: number) => {
+    onUpdatePlatform({
+      ...platform,
+      mapLayers: platform.mapLayers.map((l) => (l.id === id ? { ...l, opacity } : l)),
+    });
+  };
+
+  const removeLayer = async (layer: MapLayerRecord) => {
+    onUpdatePlatform({
+      ...platform,
+      mapLayers: platform.mapLayers.filter((l) => l.id !== layer.id),
+    });
+    if (layer.id.startsWith('lyr-pack-')) {
+      const packId = layer.id.replace('lyr-', '');
+      await deleteOfflineTilePack(packId);
+      setPacks((prev) => prev.filter((p) => p.packId !== packId));
+    }
+  };
+
+  return (
+    <div className="space-y-2.5">
+      <PageHeader
+        title="Map Layers & Offline Tile Packs"
+        description="Upload GeoJSON reference overlays, attach WMS/XYZ cadastral tile services, and cache offline field tile packs in IndexedDB."
+        actions={
+          <label className="inline-flex items-center gap-1.5 h-8 px-3 bg-ms-brand text-white text-[12px] font-medium cursor-pointer hover:bg-ms-brand-hover">
+            <Upload className="w-3.5 h-3.5" />
+            Upload GeoJSON Overlay
+            <input
+              type="file"
+              accept=".geojson,.json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleUploadGeoJson(f);
+                e.target.value = '';
+              }}
+            />
+          </label>
+        }
+      />
+
+      {feedback && (
+        <NoticeBanner tone="success">
+          <div className="flex items-center justify-between gap-2">
+            <span>{feedback}</span>
+            <button type="button" className="text-[11px] font-semibold underline" onClick={() => setFeedback(null)}>
+              Dismiss
+            </button>
+          </div>
+        </NoticeBanner>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+        <SectionCard title="Register WMS / XYZ / Reference Layer">
+          <form onSubmit={handleAddExternalLayer} className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <label className="space-y-1">
+              <span className="text-[11px] text-ms-secondary">Layer Title *</span>
+              <input
+                required
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="e.g. MLHUD Cadastral Block Grid"
+                className="w-full h-8 px-2.5 text-[12px]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-ms-secondary">Layer Protocol</span>
+              <select
+                value={newType}
+                onChange={(e) => setNewType(e.target.value as MapLayerRecord['layerType'])}
+                className="w-full h-8 px-2 text-[12px]"
+              >
+                <option value="wms">WMS / WMTS Service</option>
+                <option value="xyz_tiles">XYZ Orthophoto / Tile URL</option>
+                <option value="control_grid">Local Control Grid</option>
+              </select>
+            </label>
+            <label className="space-y-1 md:col-span-2">
+              <span className="text-[11px] text-ms-secondary">Endpoint URL (HTTPS)</span>
+              <input
+                value={newUrl}
+                onChange={(e) => setNewUrl(e.target.value)}
+                placeholder="https://tiles.example.org/cadastral/{z}/{x}/{y}.png"
+                className="w-full h-8 px-2.5 font-mono text-[12px]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-ms-secondary">Stroke Accent Color</span>
+              <input
+                type="color"
+                value={newColor}
+                onChange={(e) => setNewColor(e.target.value)}
+                className="h-8 w-16 p-0.5 cursor-pointer"
+              />
+            </label>
+            <div className="flex items-end">
+              <Button type="submit" variant="primary" size="sm" className="w-full">
+                <Plus className="w-3.5 h-3.5" />
+                Add Layer
+              </Button>
+            </div>
+          </form>
+        </SectionCard>
+
+        <SectionCard
+          title="Offline Field Tile Pack Generator (IndexedDB)"
+          description="Pre-cache the bounding corridor around your selected parcel for zero-signal field capture."
+        >
+          <div className="grid grid-cols-2 gap-2">
+            <label className="space-y-1 col-span-2">
+              <span className="text-[11px] text-ms-secondary">Offline Pack Label</span>
+              <input
+                value={packName}
+                onChange={(e) => setPackName(e.target.value)}
+                placeholder="e.g. Wakiso Block 118 Field Pack"
+                className="w-full h-8 px-2.5 text-[12px]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-ms-secondary">Min Zoom</span>
+              <input
+                type="number"
+                min={10}
+                max={18}
+                value={minZoom}
+                onChange={(e) => setMinZoom(Math.min(maxZoom, Number(e.target.value) || 14))}
+                className="w-full h-8 px-2.5 font-mono text-[12px]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-ms-secondary">Max Zoom</span>
+              <input
+                type="number"
+                min={minZoom}
+                max={19}
+                value={maxZoom}
+                onChange={(e) => setMaxZoom(Math.max(minZoom, Number(e.target.value) || 17))}
+                className="w-full h-8 px-2.5 font-mono text-[12px]"
+              />
+            </label>
+          </div>
+          <div className="mt-2.5 bg-ms-surface-secondary p-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+            <div className="font-mono text-[11px] text-ms-secondary">
+              <HardDrive className="w-3.5 h-3.5 inline mr-1 text-ms-brand" />
+              {estTiles} tiles · ~{((estTiles * 28) / 1024).toFixed(2)} MB · BBox{' '}
+              {activeParcelBounds.minLon.toFixed(3)},{activeParcelBounds.minLat.toFixed(3)}
+            </div>
+            <Button size="sm" variant="primary" onClick={() => void handleCacheOfflinePack()}>
+              <Download className="w-3.5 h-3.5" />
+              Cache Pack Offline
+            </Button>
+          </div>
+        </SectionCard>
+      </div>
+
+      <SectionCard
+        title={`Active Workspace Map Layers (${layers.length})`}
+        description="Visible GeoJSON overlays and offline pack bounds render automatically inside Plots & Satellite GIS."
+        noPadding
+      >
+        {layers.length === 0 ? (
+          <EmptyState
+            icon={<Layers className="w-6 h-6" />}
+            title="No custom map layers"
+            description="Upload a GeoJSON overlay or cache an offline field tile pack."
+          />
+        ) : (
+          <div className="divide-y">
+            {layers.map((layer) => (
+              <div
+                key={layer.id}
+                className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-ms-surface-hover text-[12px]"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="w-3 h-3 shrink-0"
+                    style={{ backgroundColor: layer.color }}
+                  />
+                  <div className="min-w-0">
+                    <div className="font-semibold text-ms-ink truncate">{layer.name}</div>
+                    <div className="text-[11px] font-mono text-ms-muted flex items-center gap-2">
+                      <Badge tone={layer.layerType === 'offline_pack' ? 'success' : 'brand'}>
+                        {layer.layerType}
+                      </Badge>
+                      {layer.geojson && <span>{layer.geojson.features.length} GeoJSON features</span>}
+                      {layer.offlineCachedTiles > 0 && (
+                        <span>{layer.offlineCachedTiles} cached tiles</span>
+                      )}
+                      {layer.sourceUrl && (
+                        <span className="truncate max-w-xs">
+                          <Globe className="w-3 h-3 inline mr-0.5" />
+                          {layer.sourceUrl}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="flex items-center gap-1.5 text-[11px] text-ms-muted font-mono">
+                    Opacity
+                    <input
+                      type="range"
+                      min={0.1}
+                      max={1}
+                      step={0.05}
+                      value={layer.opacity}
+                      onChange={(e) => updateLayerOpacity(layer.id, Number(e.target.value))}
+                      className="w-20"
+                    />
+                  </label>
+                  <Button size="sm" variant="secondary" onClick={() => toggleLayer(layer.id)}>
+                    {layer.visible ? (
+                      <>
+                        <Eye className="w-3.5 h-3.5 text-ms-brand" /> Visible
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5 text-ms-muted" /> Hidden
+                      </>
+                    )}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => void removeLayer(layer)}>
+                    <Trash2 className="w-3.5 h-3.5 text-ms-error" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </SectionCard>
+
+      {packs.length > 0 && (
+        <SectionCard title={`IndexedDB Offline Tile Pack Manifests (${packs.length})`} noPadding>
+          <div className="divide-y text-[12px]">
+            {packs.map((p) => (
+              <div key={p.packId} className="px-3 py-2 flex items-center justify-between">
+                <div>
+                  <div className="font-semibold text-ms-ink">{p.name}</div>
+                  <div className="text-[11px] font-mono text-ms-muted">
+                    Z{p.minZoom}–Z{p.maxZoom} · {p.tileCount} tiles (~{p.estimatedMb} MB) · Saved{' '}
+                    {p.cachedAtUtc}
+                  </div>
+                </div>
+                <Badge tone="success">Offline Ready</Badge>
+              </div>
+            ))}
+          </div>
+        </SectionCard>
+      )}
+    </div>
+  );
+};

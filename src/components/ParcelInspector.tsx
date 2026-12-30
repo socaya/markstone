@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Building,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -20,17 +21,20 @@ import {
   formatDms,
   wgs84ToUtm,
 } from '../engine/advancedSurvey';
+import { exportParcelsToDxf, wgs84ToArc1960Utm } from '../engine/geodesyTools';
 import { exportParcelsToShapefileZip } from '../engine/shapefileEngine';
 import {
   formatArea,
   formatBearing,
   formatLength,
+  normalizeGeometryToParts,
 } from '../engine/surveyEngine';
 import type {
   AreaUnit,
   LengthUnit,
   LocalParcelRecord,
   ParcelRevision,
+  PropertyRecord,
   SurveyAnalysis,
 } from '../types/parcel';
 
@@ -44,6 +48,7 @@ interface ParcelInspectorProps {
   defaultCoordFormat?: 'dd' | 'dms' | 'utm';
   selectedEdgeId: string | null;
   focusPartIndex: number | null;
+  linkedProperty?: PropertyRecord | null;
   onAreaUnitChange: (unit: AreaUnit) => void;
   onLengthUnitChange: (unit: LengthUnit) => void;
   onSelectEdge: (edgeId: string | null) => void;
@@ -52,7 +57,17 @@ interface ParcelInspectorProps {
   onToggleCompareRevision: (revisionId: string | null) => void;
   onEditInField: (parcel: LocalParcelRecord) => void;
   onOpenPrintPlan: (parcel: LocalParcelRecord) => void;
+  onOpenProperty?: (propertyId: string) => void;
   onShapefileExported?: () => void;
+  onDxfExported?: () => void;
+}
+
+function countVertices(rev: ParcelRevision): number {
+  const parts = normalizeGeometryToParts(rev.geometry);
+  return parts.reduce(
+    (sum, poly) => sum + poly.reduce((rSum, ring) => rSum + Math.max(0, ring.length - 1), 0),
+    0
+  );
 }
 
 export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
@@ -65,6 +80,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
   defaultCoordFormat = 'dd',
   selectedEdgeId,
   focusPartIndex,
+  linkedProperty = null,
   onAreaUnitChange,
   onLengthUnitChange,
   onSelectEdge,
@@ -73,12 +89,16 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
   onToggleCompareRevision,
   onEditInField,
   onOpenPrintPlan,
+  onOpenProperty,
   onShapefileExported,
+  onDxfExported,
 }) => {
   const [showParts, setShowParts] = useState(true);
   const [showFence, setShowFence] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [coordDisplay, setCoordDisplay] = useState<'dd' | 'dms' | 'utm'>(defaultCoordFormat);
+  const [coordDisplay, setCoordDisplay] = useState<'dd' | 'dms' | 'utm' | 'arc1960'>(
+    defaultCoordFormat
+  );
   const [copiedId, setCopiedId] = useState(false);
 
   // Fencing estimator state (MET01)
@@ -93,6 +113,37 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
     if (!analysis.centroid) return null;
     return wgs84ToUtm(analysis.centroid[0], analysis.centroid[1]);
   }, [analysis.centroid]);
+
+  const centroidArc = useMemo(() => {
+    if (!analysis.centroid) return null;
+    return wgs84ToArc1960Utm(analysis.centroid[0], analysis.centroid[1]);
+  }, [analysis.centroid]);
+
+  const revisionDiff = useMemo(() => {
+    const compareRev = compareRevisionId
+      ? parcel.history.find((r) => r.revisionId === compareRevisionId) ?? null
+      : null;
+    const activeIdx = parcel.history.findIndex(
+      (r) => r.revisionId === activeRevision.revisionId
+    );
+    const baseline =
+      compareRev ?? (activeIdx > 0 ? parcel.history[activeIdx - 1] : null);
+    if (!baseline || baseline.revisionId === activeRevision.revisionId) return null;
+
+    const deltaNetM2 = activeRevision.metrics.netM2 - baseline.metrics.netM2;
+    const deltaPct =
+      baseline.metrics.netM2 > 0 ? (deltaNetM2 / baseline.metrics.netM2) * 100 : 0;
+    const deltaPerimM = activeRevision.metrics.outerM - baseline.metrics.outerM;
+    const deltaVertices = countVertices(activeRevision) - countVertices(baseline);
+    return {
+      baseline,
+      isExplicitCompare: Boolean(compareRev),
+      deltaNetM2,
+      deltaPct,
+      deltaPerimM,
+      deltaVertices,
+    };
+  }, [parcel.history, activeRevision, compareRevisionId]);
 
   const fenceStats = useMemo(() => {
     const baseLen = fenceScope === 'outer' ? displayMetrics.outerM : displayMetrics.allEdgesM;
@@ -138,25 +189,25 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
   return (
     <aside
       aria-label="Parcel inspector"
-      className="flex flex-col h-full bg-white border border-slate-200 rounded-lg overflow-hidden"
+      className="flex flex-col h-full bg-ms-surface overflow-hidden"
     >
       {/* Header */}
-      <div className="px-4 py-3.5 border-b border-slate-200 space-y-2.5">
+      <div className="px-3.5 py-2.5 bg-ms-surface-secondary space-y-2">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-ms-ink truncate">
+            <h2 className="text-[14px] font-semibold text-ms-ink truncate">
               {activeRevision.alias}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-[11px] text-ms-muted">
               {originText} · Schema v{activeRevision.schemaVersion} · {activeRevision.geometry.type}
               {parcel.metadata?.reference ? ` · ${parcel.metadata.reference}` : ''}
             </p>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => onEditInField(parcel)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 bg-white text-ms-ink hover:bg-slate-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11.5px] font-medium bg-ms-surface text-ms-ink hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
               title="Open in Field Editor"
             >
               <Edit3 className="w-3.5 h-3.5" />
@@ -166,7 +217,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
               type="button"
               onClick={() => onOpenPrintPlan(parcel)}
               disabled={!analysis.valid}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md bg-ms-brand text-white hover:bg-ms-brand-hover disabled:opacity-40 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11.5px] font-medium bg-ms-brand text-white hover:bg-ms-brand-hover disabled:opacity-40 whitespace-nowrap shrink-0"
               title="Open A4/A3 Vector Print Sheet"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -175,37 +226,54 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
           </div>
         </div>
 
-        <p className="text-xs text-slate-600 leading-relaxed">
+        {linkedProperty && onOpenProperty && (
+          <div className="flex items-center justify-between gap-2 bg-ms-surface px-2.5 py-1.5 text-[11px]">
+            <div className="min-w-0 truncate text-ms-secondary">
+              <Building className="w-3 h-3 inline mr-1 text-ms-brand" />
+              <span className="font-medium text-ms-ink">{linkedProperty.title}</span>
+              {linkedProperty.volumeNumber ? ` · ${linkedProperty.volumeNumber}` : ''}
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenProperty(linkedProperty.id)}
+              className="text-ms-brand font-semibold hover:underline shrink-0 whitespace-nowrap"
+            >
+              Open Dossier →
+            </button>
+          </div>
+        )}
+
+        <p className="text-[11px] text-ms-secondary leading-snug">
           Status: <span className="font-medium text-ms-ink">Indicative measurement</span> — not an
           official cadastral determination.
         </p>
       </div>
 
       {/* Scrollable Inspector Content */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-200">
+      <div className="flex-1 overflow-y-auto divide-y divide-ms-border">
         {/* Verification Status */}
-        <div className="px-4 py-3">
+        <div className="px-3.5 py-2.5">
           {analysis.valid && analysis.metricsMatch ? (
-            <div className="flex items-start gap-2 text-xs text-ms-ink bg-ms-brand-subtle border border-ms-brand/25 rounded-md px-3 py-2">
+            <div className="flex items-start gap-2 text-[11.5px] text-ms-ink bg-ms-brand-subtle px-2.5 py-2">
               <CheckCircle2 className="w-4 h-4 text-ms-brand shrink-0 mt-0.5" />
               <div>
-                <div className="font-medium">Topology & geodesic totals verified</div>
-                <div className="text-slate-700 mt-0.5">
+                <div className="font-medium">Topology &amp; geodesic totals verified</div>
+                <div className="text-ms-secondary mt-0.5">
                   Independent <span className="font-mono">wgs84-geodesic-v1</span> check matches
                   stored metrics within tolerance.
                 </div>
               </div>
             </div>
           ) : (
-            <div className="flex items-start gap-2 text-xs text-amber-950 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
-              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 text-[11.5px] text-ms-warning bg-ms-warning-subtle px-2.5 py-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <div className="font-medium">
                   {analysis.valid
                     ? 'Verification warning: metric discrepancy'
                     : 'Topology or schema validation failed'}
                 </div>
-                <ul className="space-y-0.5 text-amber-900">
+                <ul className="space-y-0.5">
                   {analysis.issues.map((issue, i) => (
                     <li key={`${issue.code}-${i}`}>{issue.message}</li>
                   ))}
@@ -215,16 +283,56 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
           )}
         </div>
 
-        {/* Unit Switchers & Metrics Summary (Full MET02) */}
-        <div className="px-4 py-3.5 space-y-3">
+        {/* Numeric Revision Diff Summary */}
+        {revisionDiff && (
+          <div className="px-3.5 py-2 bg-ms-info-subtle text-[11px] space-y-1">
+            <div className="flex items-center justify-between font-semibold text-ms-info">
+              <span>
+                {revisionDiff.isExplicitCompare
+                  ? 'Active Diff Overlay Summary'
+                  : 'Delta vs Previous Revision'}
+              </span>
+              <span className="font-mono text-[10px]">
+                vs {revisionDiff.baseline.savedAt.slice(0, 10)}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 font-mono tabular-nums text-ms-ink">
+              <div>
+                <span className="text-ms-muted block font-sans text-[10px]">Δ Net Area</span>
+                <span className="font-semibold">
+                  {revisionDiff.deltaNetM2 >= 0 ? '+' : ''}
+                  {revisionDiff.deltaNetM2.toFixed(2)} m² ({revisionDiff.deltaPct >= 0 ? '+' : ''}
+                  {revisionDiff.deltaPct.toFixed(2)}%)
+                </span>
+              </div>
+              <div>
+                <span className="text-ms-muted block font-sans text-[10px]">Δ Perimeter</span>
+                <span className="font-semibold">
+                  {revisionDiff.deltaPerimM >= 0 ? '+' : ''}
+                  {revisionDiff.deltaPerimM.toFixed(2)} m
+                </span>
+              </div>
+              <div>
+                <span className="text-ms-muted block font-sans text-[10px]">Δ Corners</span>
+                <span className="font-semibold">
+                  {revisionDiff.deltaVertices >= 0 ? '+' : ''}
+                  {revisionDiff.deltaVertices}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Unit Switchers & Metrics Summary */}
+        <div className="px-3.5 py-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-ms-ink">Geodesic Totals</span>
-            <div className="flex items-center gap-1.5">
+            <span className="text-[11.5px] font-semibold text-ms-ink">Geodesic Totals</span>
+            <div className="flex items-center gap-1">
               <select
                 aria-label="Area display unit"
                 value={areaUnit}
                 onChange={(e) => onAreaUnitChange(e.target.value as AreaUnit)}
-                className="text-xs border border-slate-200 rounded px-2 py-1 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-ms-brand"
+                className="text-[11px] h-7 px-1.5 bg-ms-surface-secondary text-ms-ink"
               >
                 <option value="m2">m²</option>
                 <option value="ha">Hectares (ha)</option>
@@ -238,7 +346,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                 aria-label="Length display unit"
                 value={lengthUnit}
                 onChange={(e) => onLengthUnitChange(e.target.value as LengthUnit)}
-                className="text-xs border border-slate-200 rounded px-2 py-1 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-ms-brand"
+                className="text-[11px] h-7 px-1.5 bg-ms-surface-secondary text-ms-ink"
               >
                 <option value="m">Metres (m)</option>
                 <option value="ft">Feet (ft)</option>
@@ -249,40 +357,40 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
             </div>
           </div>
 
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
             <div>
-              <dt className="text-slate-500">Net Area</dt>
-              <dd className="mt-0.5 text-base font-semibold font-mono tabular-nums text-ms-ink">
+              <dt className="text-ms-muted text-[11px]">Net Area</dt>
+              <dd className="mt-0.5 text-[15px] font-semibold font-mono tabular-nums text-ms-ink">
                 {formatArea(displayMetrics.netM2, areaUnit)}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Gross Area</dt>
-              <dd className="mt-0.5 text-sm font-medium font-mono tabular-nums text-slate-800">
+              <dt className="text-ms-muted text-[11px]">Gross Area</dt>
+              <dd className="mt-0.5 text-[13px] font-medium font-mono tabular-nums text-ms-ink">
                 {formatArea(displayMetrics.grossM2, areaUnit)}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Excluded Area</dt>
-              <dd className="mt-0.5 font-mono tabular-nums text-slate-800">
+              <dt className="text-ms-muted text-[11px]">Excluded Area</dt>
+              <dd className="mt-0.5 font-mono tabular-nums text-ms-secondary">
                 {formatArea(displayMetrics.excludedM2, areaUnit)}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Outer Perimeter</dt>
-              <dd className="mt-0.5 font-mono tabular-nums text-slate-800">
+              <dt className="text-ms-muted text-[11px]">Outer Perimeter</dt>
+              <dd className="mt-0.5 font-mono tabular-nums text-ms-secondary">
                 {formatLength(displayMetrics.outerM, lengthUnit)}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">All Boundary Edges</dt>
-              <dd className="mt-0.5 font-mono tabular-nums text-slate-800">
+              <dt className="text-ms-muted text-[11px]">All Boundary Edges</dt>
+              <dd className="mt-0.5 font-mono tabular-nums text-ms-secondary">
                 {formatLength(displayMetrics.allEdgesM, lengthUnit)}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Parts / Holes</dt>
-              <dd className="mt-0.5 font-mono tabular-nums text-slate-800">
+              <dt className="text-ms-muted text-[11px]">Parts / Holes</dt>
+              <dd className="mt-0.5 font-mono tabular-nums text-ms-secondary">
                 {analysis.parts.length} part{analysis.parts.length === 1 ? '' : 's'} ·{' '}
                 {analysis.parts.reduce((acc, p) => acc + p.holes.length, 0)} hole
                 {analysis.parts.reduce((acc, p) => acc + p.holes.length, 0) === 1 ? '' : 's'}
@@ -292,29 +400,39 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
 
           {/* Reference Frame & Centroid */}
           {analysis.centroid && centroidUtm && (
-            <div className="pt-2.5 border-t border-slate-100 text-[11px] space-y-1">
-              <div className="flex items-center justify-between text-slate-500">
-                <span>Weighted Centroid (WGS84)</span>
-                <span className="font-mono tabular-nums text-slate-800">
+            <div className="pt-2 bg-ms-surface-secondary/70 p-2 text-[11px] space-y-1">
+              <div className="flex items-center justify-between text-ms-muted">
+                <span>Centroid (WGS84)</span>
+                <span className="font-mono tabular-nums text-ms-ink">
                   {analysis.centroid[0].toFixed(6)}°E, {analysis.centroid[1].toFixed(6)}°N
                 </span>
               </div>
-              <div className="flex items-center justify-between text-slate-500">
-                <span>WGS84 UTM (EPSG:{centroidUtm.epsg})</span>
-                <span className="font-mono tabular-nums text-slate-800">
+              <div className="flex items-center justify-between text-ms-muted">
+                <span>UTM (EPSG:{centroidUtm.epsg})</span>
+                <span className="font-mono tabular-nums text-ms-ink">
                   {centroidUtm.zone}
-                  {centroidUtm.hemisphere} · {centroidUtm.easting.toFixed(1)} E,{' '}
-                  {centroidUtm.northing.toFixed(1)} N
+                  {centroidUtm.hemisphere} · {centroidUtm.easting.toFixed(1)}E,{' '}
+                  {centroidUtm.northing.toFixed(1)}N
                 </span>
               </div>
+              {centroidArc && (
+                <div className="flex items-center justify-between text-ms-muted">
+                  <span>Arc 1960 UTM</span>
+                  <span className="font-mono tabular-nums text-ms-secondary">
+                    {centroidArc.zone}
+                    {centroidArc.hemisphere} · {centroidArc.easting.toFixed(1)}E,{' '}
+                    {centroidArc.northing.toFixed(1)}N
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Multi-Format Local Export Strip (IO01, IO02, IO04, ESRI SHP) */}
-        <div className="px-4 py-3 space-y-2">
-          <div className="text-xs font-semibold text-ms-ink">Local File Exchange</div>
-          <div className="grid grid-cols-5 gap-1.5">
+        {/* Multi-Format Local Export Strip (JSON, GeoJSON, SHP, DXF, KML, CSV) */}
+        <div className="px-3.5 py-2.5 space-y-1.5">
+          <div className="text-[11.5px] font-semibold text-ms-ink">Local File Exchange</div>
+          <div className="grid grid-cols-6 gap-1">
             <button
               type="button"
               disabled={!analysis.valid}
@@ -325,7 +443,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                   'application/json'
                 )
               }
-              className="inline-flex items-center justify-center gap-1 py-1.5 px-1.5 text-[11px] font-medium rounded border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-0.5 py-1.5 px-1 text-[10.5px] font-medium bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 whitespace-nowrap"
             >
               <Download className="w-3 h-3" />
               JSON
@@ -340,10 +458,10 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                   'application/geo+json'
                 )
               }
-              className="inline-flex items-center justify-center gap-1 py-1.5 px-1.5 text-[11px] font-medium rounded border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-0.5 py-1.5 px-1 text-[10.5px] font-medium bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 whitespace-nowrap"
             >
               <Download className="w-3 h-3" />
-              GeoJSON
+              Geo
             </button>
             <button
               type="button"
@@ -364,11 +482,25 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                 URL.revokeObjectURL(url);
                 onShapefileExported?.();
               }}
-              className="inline-flex items-center justify-center gap-1 py-1.5 px-1.5 text-[11px] font-medium rounded border border-ms-brand/40 bg-ms-brand-subtle/60 text-ms-ink hover:bg-ms-brand-subtle disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-0.5 py-1.5 px-1 text-[10.5px] font-medium bg-ms-brand-subtle text-ms-brand hover:bg-ms-brand hover:text-white disabled:opacity-40 whitespace-nowrap"
               title="Download ESRI Shapefile Archive (.shp, .shx, .dbf, .prj)"
             >
               <Download className="w-3 h-3" />
               SHP
+            </button>
+            <button
+              type="button"
+              disabled={!analysis.valid}
+              onClick={() => {
+                const dxf = exportParcelsToDxf([{ ...parcel, revision: activeRevision }]);
+                triggerDownload(dxf.dxfText, `${slug}-utm.dxf`, 'application/dxf');
+                onDxfExported?.();
+              }}
+              className="inline-flex items-center justify-center gap-0.5 py-1.5 px-1 text-[10.5px] font-medium bg-ms-brand-subtle text-ms-brand hover:bg-ms-brand hover:text-white disabled:opacity-40 whitespace-nowrap"
+              title="Download AutoCAD DXF (Projected UTM)"
+            >
+              <Download className="w-3 h-3" />
+              DXF
             </button>
             <button
               type="button"
@@ -380,7 +512,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                   'application/vnd.google-earth.kml+xml'
                 )
               }
-              className="inline-flex items-center justify-center gap-1 py-1.5 px-1.5 text-[11px] font-medium rounded border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-0.5 py-1.5 px-1 text-[10.5px] font-medium bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 whitespace-nowrap"
             >
               <Download className="w-3 h-3" />
               KML
@@ -395,7 +527,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                   'text/csv'
                 )
               }
-              className="inline-flex items-center justify-center gap-1 py-1.5 px-1.5 text-[11px] font-medium rounded border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-0.5 py-1.5 px-1 text-[10.5px] font-medium bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 whitespace-nowrap"
             >
               <Download className="w-3 h-3" />
               CSV
@@ -403,45 +535,45 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
           </div>
         </div>
 
-        {/* Provenance & Revision History (LAND04) */}
-        <div className="px-4 py-3 text-xs space-y-2">
+        {/* Provenance & Revision History */}
+        <div className="px-3.5 py-2.5 text-xs space-y-2">
           <button
             type="button"
             onClick={() => setShowHistory((v) => !v)}
             className="w-full flex items-center justify-between font-semibold text-ms-ink"
           >
             <span className="inline-flex items-center gap-1.5">
-              <History className="w-3.5 h-3.5 text-slate-500" />
+              <History className="w-3.5 h-3.5 text-ms-muted" />
               Revision Lineage ({parcel.history.length})
             </span>
             {showHistory ? (
-              <ChevronDown className="w-4 h-4 text-slate-500" />
+              <ChevronDown className="w-4 h-4 text-ms-muted" />
             ) : (
-              <ChevronRight className="w-4 h-4 text-slate-500" />
+              <ChevronRight className="w-4 h-4 text-ms-muted" />
             )}
           </button>
 
-          <div className="grid grid-cols-[105px_1fr] gap-y-1 text-slate-600 text-[11px]">
+          <div className="grid grid-cols-[95px_1fr] gap-y-1 text-ms-secondary text-[11px]">
             <span>Saved UTC</span>
-            <span className="font-mono tabular-nums text-slate-800">{activeRevision.savedAt}</span>
+            <span className="font-mono tabular-nums text-ms-ink">{activeRevision.savedAt}</span>
             <span>Methods</span>
-            <span className="text-slate-800">{activeRevision.methods.join(', ')}</span>
+            <span className="text-ms-ink">{activeRevision.methods.join(', ')}</span>
             {parcel.metadata?.tenure && (
               <>
                 <span>Tenure</span>
-                <span className="text-slate-800">{parcel.metadata.tenure}</span>
+                <span className="text-ms-ink">{parcel.metadata.tenure}</span>
               </>
             )}
             {parcel.metadata?.location && (
               <>
                 <span>Location</span>
-                <span className="text-slate-800">{parcel.metadata.location}</span>
+                <span className="text-ms-ink">{parcel.metadata.location}</span>
               </>
             )}
           </div>
 
           {showHistory && (
-            <div className="pt-1 space-y-1.5">
+            <div className="pt-1 space-y-1">
               {parcel.history.map((rev, idx) => {
                 const isCurrent = rev.revisionId === activeRevision.revisionId;
                 const isCompared = rev.revisionId === compareRevisionId;
@@ -450,12 +582,12 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                 return (
                   <div
                     key={rev.revisionId}
-                    className={`px-2.5 py-2 rounded-md border text-[11px] transition-colors ${
+                    className={`px-2.5 py-2 text-[11px] transition-colors ${
                       isCurrent
-                        ? 'bg-ms-brand-subtle border-ms-brand/40 text-ms-ink'
+                        ? 'bg-ms-brand-subtle text-ms-ink'
                         : isCompared
-                          ? 'bg-blue-50 border-blue-300 text-blue-950'
-                          : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                          ? 'bg-ms-info-subtle text-ms-info'
+                          : 'bg-ms-surface-secondary hover:bg-ms-surface-hover text-ms-secondary'
                     }`}
                   >
                     <button
@@ -463,7 +595,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                       onClick={() => onSelectRevision(rev.revisionId)}
                       className="w-full text-left"
                     >
-                      <div className="flex items-center justify-between font-medium">
+                      <div className="flex items-center justify-between font-medium text-ms-ink">
                         <span>
                           Rev #{idx + 1} · {rev.methods.join(', ')}
                         </span>
@@ -471,7 +603,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                           {formatArea(rev.metrics.netM2, areaUnit)}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between text-slate-500 mt-0.5 font-mono">
+                      <div className="flex items-center justify-between text-ms-muted mt-0.5 font-mono">
                         <span>{rev.savedAt.slice(0, 19).replace('T', ' ')}</span>
                         {prev && (
                           <span>
@@ -482,10 +614,10 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                       </div>
                     </button>
                     {!isCurrent && (
-                      <div className="mt-1.5 pt-1 border-t border-slate-200/70 flex items-center justify-between">
-                        <span className="text-[10px] text-slate-500">
+                      <div className="mt-1.5 pt-1 flex items-center justify-between">
+                        <span className="text-[10px] text-ms-muted">
                           Δ vs active:{' '}
-                          <span className="font-mono tabular-nums">
+                          <span className="font-mono tabular-nums text-ms-ink">
                             {activeRevision.metrics.netM2 - rev.metrics.netM2 >= 0 ? '+' : ''}
                             {(activeRevision.metrics.netM2 - rev.metrics.netM2).toFixed(2)} m²
                           </span>
@@ -495,10 +627,10 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                           onClick={() =>
                             onToggleCompareRevision(isCompared ? null : rev.revisionId)
                           }
-                          className={`px-2 py-0.5 rounded text-[10px] font-medium border ${
+                          className={`px-2 py-0.5 text-[10px] font-medium ${
                             isCompared
-                              ? 'bg-blue-700 text-white border-blue-700'
-                              : 'bg-white text-blue-800 border-blue-200 hover:bg-blue-50'
+                              ? 'bg-ms-brand text-white'
+                              : 'bg-ms-surface text-ms-brand hover:bg-ms-brand-subtle'
                           }`}
                         >
                           {isCompared ? 'Hide Diff' : 'Overlay Diff'}
@@ -512,62 +644,62 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
           )}
         </div>
 
-        {/* Fencing & Materials Estimator (MET01) */}
-        <div className="px-4 py-3 text-xs">
+        {/* Fencing & Materials Estimator */}
+        <div className="px-3.5 py-2.5 text-xs">
           <button
             type="button"
             onClick={() => setShowFence((v) => !v)}
             className="w-full flex items-center justify-between font-semibold text-ms-ink"
           >
             <span className="inline-flex items-center gap-1.5">
-              <Fence className="w-3.5 h-3.5 text-slate-500" />
-              Fencing & Post Estimator
+              <Fence className="w-3.5 h-3.5 text-ms-muted" />
+              Fencing &amp; Post Estimator
             </span>
             {showFence ? (
-              <ChevronDown className="w-4 h-4 text-slate-500" />
+              <ChevronDown className="w-4 h-4 text-ms-muted" />
             ) : (
-              <ChevronRight className="w-4 h-4 text-slate-500" />
+              <ChevronRight className="w-4 h-4 text-ms-muted" />
             )}
           </button>
 
           {showFence && (
-            <div className="mt-2.5 space-y-2.5 text-[11px]">
-              <div className="grid grid-cols-2 gap-2">
+            <div className="mt-2 space-y-2 text-[11px]">
+              <div className="grid grid-cols-2 gap-1.5">
                 <label className="space-y-1">
-                  <span className="text-slate-600">Boundary scope</span>
+                  <span className="text-ms-secondary">Boundary scope</span>
                   <select
                     value={fenceScope}
                     onChange={(e) => setFenceScope(e.target.value as 'outer' | 'all')}
-                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                    className="w-full h-7 px-2 bg-ms-surface-secondary text-ms-ink"
                   >
                     <option value="outer">Outer perimeter only</option>
                     <option value="all">Outer + exclusion holes</option>
                   </select>
                 </label>
                 <label className="space-y-1">
-                  <span className="text-slate-600">Gate deduction (m)</span>
+                  <span className="text-ms-secondary">Gate deduction (m)</span>
                   <input
                     type="number"
                     min={0}
                     step={0.5}
                     value={gateDeductionM}
                     onChange={(e) => setGateDeductionM(Number(e.target.value) || 0)}
-                    className="w-full border border-slate-200 rounded px-2 py-1 font-mono tabular-nums"
+                    className="w-full h-7 px-2 font-mono tabular-nums"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-slate-600">Post spacing (m)</span>
+                  <span className="text-ms-secondary">Post spacing (m)</span>
                   <input
                     type="number"
                     min={0.5}
                     step={0.25}
                     value={postSpacingM}
                     onChange={(e) => setPostSpacingM(Number(e.target.value) || 2.5)}
-                    className="w-full border border-slate-200 rounded px-2 py-1 font-mono tabular-nums"
+                    className="w-full h-7 px-2 font-mono tabular-nums"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-slate-600">Waste allowance (%)</span>
+                  <span className="text-ms-secondary">Waste allowance (%)</span>
                   <input
                     type="number"
                     min={0}
@@ -575,25 +707,25 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                     step={1}
                     value={wastePct}
                     onChange={(e) => setWastePct(Number(e.target.value) || 0)}
-                    className="w-full border border-slate-200 rounded px-2 py-1 font-mono tabular-nums"
+                    className="w-full h-7 px-2 font-mono tabular-nums"
                   />
                 </label>
               </div>
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+              <div className="grid grid-cols-3 gap-1.5 bg-ms-surface-secondary p-2">
                 <div>
-                  <div className="text-slate-500">Net Run</div>
+                  <div className="text-ms-muted">Net Run</div>
                   <div className="font-mono font-semibold tabular-nums text-ms-ink">
                     {formatLength(fenceStats.netRun, lengthUnit)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">With Waste</div>
+                  <div className="text-ms-muted">With Waste</div>
                   <div className="font-mono font-semibold tabular-nums text-ms-ink">
                     {formatLength(fenceStats.materialLen, lengthUnit)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Est. Posts</div>
+                  <div className="text-ms-muted">Est. Posts</div>
                   <div className="font-mono font-semibold tabular-nums text-ms-ink">
                     {fenceStats.posts} posts
                   </div>
@@ -604,28 +736,28 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
         </div>
 
         {/* Multipart & Hole Breakdown */}
-        <div className="px-4 py-3">
+        <div className="px-3.5 py-2.5">
           <button
             type="button"
             onClick={() => setShowParts((v) => !v)}
             className="w-full flex items-center justify-between text-xs font-semibold text-ms-ink"
           >
-            <span>Parts & Exclusions ({analysis.parts.length})</span>
+            <span>Parts &amp; Exclusions ({analysis.parts.length})</span>
             {showParts ? (
-              <ChevronDown className="w-4 h-4 text-slate-500" />
+              <ChevronDown className="w-4 h-4 text-ms-muted" />
             ) : (
-              <ChevronRight className="w-4 h-4 text-slate-500" />
+              <ChevronRight className="w-4 h-4 text-ms-muted" />
             )}
           </button>
 
           {showParts && (
-            <div className="mt-2.5 space-y-2">
+            <div className="mt-2 space-y-1.5">
               {analysis.parts.map((part) => {
                 const isFocused = focusPartIndex === part.partIndex;
                 return (
                   <div
                     key={part.partIndex}
-                    className="border border-slate-200 rounded-md p-2.5 text-xs space-y-1.5 bg-slate-50/50"
+                    className="p-2 text-xs space-y-1 bg-ms-surface-secondary"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-ms-ink">
@@ -634,24 +766,24 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                       <button
                         type="button"
                         onClick={() => onFocusPart(isFocused ? null : part.partIndex)}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium border whitespace-nowrap shrink-0 ${
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 ${
                           isFocused
-                            ? 'bg-ms-brand text-white border-ms-brand'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                            ? 'bg-ms-brand text-white'
+                            : 'bg-ms-surface text-ms-ink hover:bg-ms-surface-hover'
                         }`}
                       >
                         <Focus className="w-3 h-3" />
                         {isFocused ? 'All Parts' : 'Focus'}
                       </button>
                     </div>
-                    <div className="flex items-center justify-between text-slate-600 font-mono tabular-nums">
+                    <div className="flex items-center justify-between text-ms-secondary font-mono tabular-nums text-[11px]">
                       <span>Net: {formatArea(part.netAreaM2, areaUnit)}</span>
                       <span>Outer: {formatLength(part.exteriorPerimeterM, lengthUnit)}</span>
                     </div>
                     {part.holes.map((hole) => (
                       <div
                         key={hole.holeIndex}
-                        className="pt-1.5 border-t border-slate-200/80 flex items-center justify-between text-[11px] text-amber-900 font-mono tabular-nums"
+                        className="pt-1 flex items-center justify-between text-[11px] text-ms-warning font-mono tabular-nums"
                       >
                         <span>
                           Hole {hole.holeIndex} ({hole.vertexCount} corners)
@@ -667,29 +799,32 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
         </div>
 
         {/* Accessible Corner & Outgoing Edge Table */}
-        <div className="px-4 py-3">
+        <div className="px-3.5 py-2.5">
           <div className="flex items-center justify-between gap-2 mb-2">
             <div>
-              <h3 className="text-xs font-semibold text-ms-ink">Corner & Bearing Register</h3>
-              <p className="text-[11px] text-slate-500">
-                Select row to highlight vertex & outgoing leg.
+              <h3 className="text-xs font-semibold text-ms-ink">Corner &amp; Bearing Register</h3>
+              <p className="text-[11px] text-ms-muted">
+                Select row to highlight vertex &amp; outgoing leg.
               </p>
             </div>
             <div className="flex items-center gap-1">
               <select
                 aria-label="Coordinate display format"
                 value={coordDisplay}
-                onChange={(e) => setCoordDisplay(e.target.value as 'dd' | 'dms' | 'utm')}
-                className="text-[11px] border border-slate-200 rounded px-1.5 py-1 bg-white text-slate-700"
+                onChange={(e) =>
+                  setCoordDisplay(e.target.value as 'dd' | 'dms' | 'utm' | 'arc1960')
+                }
+                className="text-[11px] h-7 px-1.5 bg-ms-surface-secondary text-ms-ink"
               >
                 <option value="dd">DD</option>
                 <option value="dms">DMS</option>
                 <option value="utm">UTM</option>
+                <option value="arc1960">Arc 1960</option>
               </select>
               <button
                 type="button"
                 onClick={handleCopyCoords}
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-slate-200 text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2 h-7 text-[11px] font-medium bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
               >
                 <Copy className="w-3 h-3" />
                 {copiedId ? 'Copied' : 'Copy'}
@@ -698,32 +833,38 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
           </div>
 
           {analysis.edges.length === 0 ? (
-            <div className="py-6 text-center text-xs text-slate-500 flex flex-col items-center gap-1.5">
-              <ShieldAlert className="w-4 h-4 text-slate-400" />
+            <div className="py-5 text-center text-xs text-ms-muted flex flex-col items-center gap-1.5">
+              <ShieldAlert className="w-4 h-4 text-ms-muted" />
               <span>No valid boundary edges available.</span>
             </div>
           ) : (
-            <div className="overflow-x-auto border border-slate-200 rounded-md">
+            <div className="overflow-x-auto bg-ms-surface-secondary/40">
               <table className="w-full text-left border-collapse text-[11px]">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                    <th className="py-2 px-2 font-medium">Ref</th>
-                    <th className="py-2 px-2 font-medium text-right">
+                  <tr className="bg-ms-surface-secondary text-ms-secondary">
+                    <th className="py-1.5 px-2 font-medium">Ref</th>
+                    <th className="py-1.5 px-2 font-medium text-right">
                       {coordDisplay === 'dd'
                         ? 'Lon / Lat'
                         : coordDisplay === 'dms'
                           ? 'DMS'
-                          : 'UTM E / N'}
+                          : coordDisplay === 'arc1960'
+                            ? 'Arc 1960 E / N'
+                            : 'UTM E / N'}
                     </th>
-                    <th className="py-2 px-2 font-medium text-right">Leg</th>
-                    <th className="py-2 px-2 font-medium text-right">Bearing</th>
+                    <th className="py-1.5 px-2 font-medium text-right">Leg</th>
+                    <th className="py-1.5 px-2 font-medium text-right">Bearing</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-ms-border">
                   {analysis.edges.map((edge) => {
                     const isSelected = edge.id === selectedEdgeId;
                     const utm =
                       coordDisplay === 'utm' ? wgs84ToUtm(edge.longitude, edge.latitude) : null;
+                    const arc =
+                      coordDisplay === 'arc1960'
+                        ? wgs84ToArc1960Utm(edge.longitude, edge.latitude)
+                        : null;
                     return (
                       <tr
                         key={edge.id}
@@ -735,18 +876,18 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                             onSelectEdge(isSelected ? null : edge.id);
                           }
                         }}
-                        className={`cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ms-brand ${
+                        className={`cursor-pointer transition-colors focus:outline-none ${
                           isSelected
                             ? 'bg-ms-brand-subtle text-ms-ink font-medium'
-                            : 'hover:bg-slate-50 text-slate-700'
+                            : 'hover:bg-ms-surface-hover text-ms-secondary'
                         }`}
                       >
-                        <td className="py-2 px-2 whitespace-nowrap font-mono">
+                        <td className="py-1.5 px-2 whitespace-nowrap font-mono text-ms-ink">
                           P{edge.partIndex}·
                           {edge.ringKind === 'exterior' ? 'E' : `H${edge.ringIndex}`}#
                           {edge.sequence}
                         </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                        <td className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
                           {coordDisplay === 'dd' &&
                             `${edge.longitude.toFixed(5)}, ${edge.latitude.toFixed(5)}`}
                           {coordDisplay === 'dms' &&
@@ -754,11 +895,14 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                           {coordDisplay === 'utm' &&
                             utm &&
                             `${utm.easting.toFixed(1)}E, ${utm.northing.toFixed(1)}N`}
+                          {coordDisplay === 'arc1960' &&
+                            arc &&
+                            `${arc.easting.toFixed(1)}E, ${arc.northing.toFixed(1)}N`}
                         </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                        <td className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
                           {formatLength(edge.outgoingLengthM, lengthUnit)}
                         </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                        <td className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
                           {formatBearing(edge.trueBearingDeg)}
                         </td>
                       </tr>

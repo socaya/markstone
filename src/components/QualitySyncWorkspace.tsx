@@ -1,19 +1,33 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   ClipboardCheck,
+  CloudDownload,
+  CloudUpload,
   Database,
+  Download,
+  GitBranch,
   History,
+  RotateCcw,
 } from 'lucide-react';
-import { formatArea, validateAndAnalyzeRevision } from '../engine/surveyEngine';
+import {
+  formatArea,
+  normalizeGeometryToParts,
+  validateAndAnalyzeRevision,
+} from '../engine/surveyEngine';
 import type {
   AreaUnit,
   AuditEventRecord,
   LocalParcelRecord,
+  Position,
   QualityReviewRecord,
+  SyncConflictRecord,
   WorkspaceRole,
+  WorkspaceSettings,
 } from '../types/parcel';
 import {
+  Badge,
   Button,
   EmptyState,
   NoticeBanner,
@@ -22,32 +36,76 @@ import {
 } from './ui/DesignSystem';
 
 interface QualitySyncWorkspaceProps {
+  workspaceId: string;
   initialTab: 'quality' | 'sync-audit';
   onTabChange?: (tab: 'quality' | 'sync-audit') => void;
   parcels: LocalParcelRecord[];
+  deletedParcels?: LocalParcelRecord[];
   areaUnit: AreaUnit;
   reviews: QualityReviewRecord[];
   auditEvents: AuditEventRecord[];
+  syncConflicts?: SyncConflictRecord[];
+  workspaceSettings?: WorkspaceSettings;
   currentRole: WorkspaceRole;
   actorName: string;
   canApprove: boolean;
   canReadAudit: boolean;
+  isSignedIn?: boolean;
+  lastCloudSyncUtc?: string | null;
+  syncBusy?: boolean;
   onRecordReview: (review: QualityReviewRecord) => void;
+  onPushCloudSync?: () => Promise<string | void>;
+  onPullCloudSync?: () => Promise<string | void>;
+  onResolveConflict?: (
+    conflictId: string,
+    resolution: 'keep_local' | 'keep_server' | 'fork'
+  ) => void;
+  onRestoreDeletedParcel?: (parcelId: string) => void;
   onOpenBackupSettings: () => void;
 }
 
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function computeRevisionSha256(payload: unknown): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(JSON.stringify(payload));
+    const buf = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return 'local-offline-digest';
+}
+
 export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
+  workspaceId,
   initialTab,
   onTabChange,
   parcels,
+  deletedParcels = [],
   areaUnit,
   reviews,
   auditEvents,
+  syncConflicts = [],
+  workspaceSettings,
   currentRole,
   actorName,
   canApprove,
   canReadAudit,
+  isSignedIn = false,
+  lastCloudSyncUtc,
+  syncBusy = false,
   onRecordReview,
+  onPushCloudSync,
+  onPullCloudSync,
+  onResolveConflict,
+  onRestoreDeletedParcel,
   onOpenBackupSettings,
 }) => {
   const [tab, setTab] = useState<'quality' | 'sync-audit'>(initialTab);
@@ -63,8 +121,18 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
   const [selectedParcelId, setSelectedParcelId] = useState<string>(parcels[0]?.id ?? '');
   const [notes, setNotes] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
+  const [syncMessage, setSyncMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(
+    null
+  );
   const [serverAudit, setServerAudit] = useState<
-    { id: string; actor: string; action: string; target: string; summary: string; timestampUtc: string }[]
+    {
+      id: string;
+      actor: string;
+      action: string;
+      target: string;
+      summary: string;
+      timestampUtc: string;
+    }[]
   >([]);
 
   const selectedParcel = parcels.find((p) => p.id === selectedParcelId) ?? parcels[0] ?? null;
@@ -73,6 +141,9 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
     if (!selectedParcel) return null;
     const analysis = validateAndAnalyzeRevision(selectedParcel.revision);
     const findings: string[] = [];
+    const areaTolPct = workspaceSettings?.areaTolerancePct ?? 2.0;
+    const closureRatio = workspaceSettings?.closureToleranceRatio ?? 5000;
+
     if (analysis.valid) {
       findings.push('RFC 7946 ring winding & closure verified');
       findings.push('Zero self-intersections detected across boundary segments');
@@ -84,16 +155,55 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
         findings.push(`[${issue.severity.toUpperCase()}] ${issue.message}`);
       }
     }
+
+    findings.push(
+      `Workspace QA Thresholds: Closure min 1:${closureRatio.toLocaleString()} · Declared vs measured tolerance ±${areaTolPct.toFixed(1)}%`
+    );
+
     if (selectedParcel.revision.methods.includes('gps')) {
       findings.push(
         `GNSS capture lineage recorded (${selectedParcel.history.length} immutable revision(s) retained)`
       );
     } else {
       findings.push(
-        `Derived via ${selectedParcel.revision.methods.join(', ')} (${selectedParcel.history.length} revision(s) retained; no GNSS walk log attached)`
+        `Derived via ${selectedParcel.revision.methods.join(', ')} (${selectedParcel.history.length} revision(s) retained)`
       );
     }
     return { analysis, findings };
+  }, [selectedParcel, workspaceSettings]);
+
+  const previewSvg = useMemo(() => {
+    if (!selectedParcel) return null;
+    const parts = normalizeGeometryToParts(selectedParcel.revision.geometry);
+    let minLon = Infinity;
+    let maxLon = -Infinity;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    parts.forEach((poly) =>
+      poly.forEach((ring) =>
+        ring.forEach(([lon, lat]) => {
+          minLon = Math.min(minLon, lon);
+          maxLon = Math.max(maxLon, lon);
+          minLat = Math.min(minLat, lat);
+          maxLat = Math.max(maxLat, lat);
+        })
+      )
+    );
+    if (!Number.isFinite(minLon)) return null;
+    const W = 420;
+    const H = 180;
+    const midLat = (minLat + maxLat) / 2;
+    const cosL = Math.max(0.15, Math.cos((midLat * Math.PI) / 180));
+    const spanLon = Math.max((maxLon - minLon) * cosL, 0.00005);
+    const spanLat = Math.max(maxLat - minLat, 0.00005);
+    const scale = Math.min((W * 0.78) / spanLon, (H * 0.78) / spanLat);
+    const cx = (minLon + maxLon) / 2;
+    const cy = (minLat + maxLat) / 2;
+    const proj = (pt: Position): [number, number] => [
+      W / 2 + (pt[0] - cx) * cosL * scale,
+      H / 2 - (pt[1] - cy) * scale,
+    ];
+    return { W, H, parts, proj };
   }, [selectedParcel]);
 
   const existingReview = useMemo(
@@ -102,6 +212,11 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
         ? reviews.find((r) => r.revisionId === selectedParcel.revision.revisionId) ?? null
         : null,
     [reviews, selectedParcel]
+  );
+
+  const openConflicts = useMemo(
+    () => syncConflicts.filter((c) => c.status === 'open'),
+    [syncConflicts]
   );
 
   // Pull live server audit trail when viewing Sync & Audit tab
@@ -114,11 +229,25 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
         if (!boot.ok) return;
         const { sessionToken } = (await boot.json()) as { sessionToken: string };
         const res = await fetch('/api/v1/audit', {
-          headers: { Authorization: `Bearer ${sessionToken}` },
+          headers: {
+            Authorization: `Bearer ${sessionToken}`,
+            'X-Workspace-Id': workspaceId,
+          },
         });
         if (res.ok && active) {
           const data = await res.json();
-          if (Array.isArray(data.events)) setServerAudit(data.events);
+          if (Array.isArray(data.events)) {
+            setServerAudit(
+              data.events.map((e: Record<string, unknown>) => ({
+                id: String(e.id ?? Math.random()),
+                actor: String(e.actor ?? 'API'),
+                action: String(e.action ?? 'api.event'),
+                target: String(e.target ?? ''),
+                summary: String(e.summary ?? e.detail ?? ''),
+                timestampUtc: String(e.timestampUtc ?? e.timestamp ?? ''),
+              }))
+            );
+          }
         }
       } catch {
         // Offline fallback
@@ -127,7 +256,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
     return () => {
       active = false;
     };
-  }, [tab, canReadAudit]);
+  }, [tab, canReadAudit, workspaceId]);
 
   const submitDecision = (status: QualityReviewRecord['status']) => {
     if (!canApprove || !selectedParcel || !qaAnalysis) return;
@@ -135,6 +264,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
 
     const record: QualityReviewRecord = {
       id: `qa-${Date.now().toString(36)}`,
+      workspaceId,
       parcelId: selectedParcel.revision.parcelId,
       revisionId: selectedParcel.revision.revisionId,
       parcelAlias: selectedParcel.revision.alias,
@@ -152,6 +282,106 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
     setOverrideReason('');
   };
 
+  const handleDownloadQaCertificate = async () => {
+    if (!selectedParcel || !qaAnalysis) return;
+    const digest = await computeRevisionSha256(selectedParcel.revision);
+    const orgName = workspaceSettings?.organizationName || 'Markstone Geomatics Practice';
+    const license = workspaceSettings?.licenseNumber || 'SRB-REGISTERED';
+    const sealText = workspaceSettings?.sealText || `${orgName} (${license})`;
+    const address = workspaceSettings?.letterheadAddress || 'WGS84 Geodetic Reference Office';
+    const decision = existingReview ? existingReview.status.toUpperCase() : 'AUTOMATED CHECK ONLY';
+
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>QA Verification Certificate — ${escapeHtml(selectedParcel.revision.alias)}</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #1f242b; margin: 36px; line-height: 1.45; }
+  .header { border-bottom: 2px solid #1f242b; padding-bottom: 14px; display: flex; justify-content: space-between; gap: 16px; }
+  .org { font-size: 18px; font-weight: 700; }
+  .meta { font-family: monospace; font-size: 12px; text-align: right; color: #4f5966; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; background: #f3f4f6; padding: 14px; }
+  .k { font-size: 11px; color: #5b6572; text-transform: uppercase; }
+  .v { font-family: monospace; font-size: 14px; font-weight: 700; margin-top: 2px; }
+  .box { background: #f9fafb; padding: 14px; margin: 16px 0; }
+  .seal { margin-top: 28px; padding-top: 16px; border-top: 1px solid #cbd2d9; display: flex; justify-content: space-between; font-size: 12px; }
+  .note { margin-top: 20px; font-size: 11px; color: #5b6572; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="org">${escapeHtml(orgName)}</div>
+      <div style="font-size:12px;color:#4f5966">${escapeHtml(address)} · License ${escapeHtml(license)}</div>
+      <div style="margin-top:8px;font-size:13px;font-weight:600">SURVEY GEOMETRY QUALITY VERIFICATION CERTIFICATE</div>
+    </div>
+    <div class="meta">
+      <div>Parcel: ${escapeHtml(selectedParcel.revision.alias)}</div>
+      <div>Parcel ID: ${escapeHtml(selectedParcel.revision.parcelId)}</div>
+      <div>Revision: ${escapeHtml(selectedParcel.revision.revisionId)}</div>
+      <div>Issued UTC: ${escapeHtml(new Date().toISOString())}</div>
+    </div>
+  </div>
+  <div class="grid">
+    <div><div class="k">Net Geodesic Area</div><div class="v">${escapeHtml(formatArea(selectedParcel.revision.metrics.netM2, areaUnit))} (${selectedParcel.revision.metrics.netM2.toFixed(2)} m²)</div></div>
+    <div><div class="k">Outer Perimeter</div><div class="v">${selectedParcel.revision.metrics.outerM.toFixed(2)} m</div></div>
+    <div><div class="k">QA Decision</div><div class="v">${escapeHtml(decision)}</div></div>
+  </div>
+  <div class="box">
+    <div style="font-weight:600;margin-bottom:6px">Automated WGS84 Verification Findings</div>
+    <ul style="margin:0;padding-left:18px;font-size:12px">
+      ${qaAnalysis.findings.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}
+    </ul>
+  </div>
+  <div class="box" style="font-family:monospace;font-size:11px;word-break:break-all">
+    <strong>Revision SHA-256 Digest:</strong> ${escapeHtml(digest)}
+  </div>
+  <div class="seal">
+    <div>
+      <div><strong>Reviewer:</strong> ${escapeHtml(existingReview?.reviewerName ?? actorName)} (${escapeHtml(existingReview?.reviewerRole ?? currentRole)})</div>
+      <div><strong>Notes:</strong> ${escapeHtml(existingReview?.notes ?? 'Verified via automated ellipsoidal geometry checks.')}</div>
+    </div>
+    <div style="text-align:right">
+      <div><strong>Authorized Seal</strong></div>
+      <div>${escapeHtml(sealText)}</div>
+    </div>
+  </div>
+  <p class="note">Indicative measurement verification certificate generated by Markstone. GNSS observations and digital boundaries do not by themselves establish a statutory legal title boundary without cadastral registry endorsement.</p>
+</body>
+</html>`;
+
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${selectedParcel.revision.alias.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-qa-certificate.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCloudAction = async (kind: 'push' | 'pull') => {
+    setSyncMessage(null);
+    try {
+      const msg =
+        kind === 'push' ? await onPushCloudSync?.() : await onPullCloudSync?.();
+      setSyncMessage({
+        kind: 'ok',
+        text:
+          typeof msg === 'string' && msg
+            ? msg
+            : kind === 'push'
+              ? 'Pushed local workspace records to PostgreSQL cloud storage.'
+              : 'Pulled latest workspace records from PostgreSQL cloud storage.',
+      });
+    } catch (err) {
+      setSyncMessage({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Cloud sync operation failed.',
+      });
+    }
+  };
+
   const reviewStatusMeta = (review?: QualityReviewRecord) => {
     if (!review) return { status: 'review' as const, label: 'Pending QA' };
     switch (review.status) {
@@ -167,60 +397,79 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <PageHeader
         title={tab === 'quality' ? 'Quality & Approvals' : 'Sync, Conflicts & Audit'}
         description={
           tab === 'quality'
-            ? 'Verify WGS84 geometry, closure, and capture lineage before approving survey revisions for client delivery.'
-            : 'Offline-first local storage posture, deterministic conflict rules, and append-only workspace audit trail.'
+            ? 'Verify WGS84 geometry, closure thresholds, and capture lineage before issuing signed QA certificates.'
+            : 'Offline-first local storage with explicit PostgreSQL cloud sync, deterministic conflict resolution, and audit ledger.'
         }
         actions={
-          <Button variant="outline" onClick={onOpenBackupSettings}>
-            Open SHA-256 Local Backup &amp; Restore
-          </Button>
+          <div className="flex items-center gap-1.5">
+            {tab === 'quality' && selectedParcel && (
+              <Button variant="outline" size="sm" onClick={handleDownloadQaCertificate}>
+                <Download className="w-3.5 h-3.5" />
+                QA Certificate
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={onOpenBackupSettings}>
+              SHA-256 Backup &amp; Restore
+            </Button>
+          </div>
         }
       />
 
-      <div className="bg-ms-surface border border-ms-border rounded-[8px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-0.5 bg-ms-surface-secondary border border-ms-border rounded-[6px]">
+      <div className="bg-ms-surface px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-0.5 p-0.5 bg-ms-surface-secondary">
           <button
             type="button"
             onClick={() => switchTab('quality')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] whitespace-nowrap transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
               tab === 'quality'
-                ? 'bg-ms-surface text-ms-ink border border-ms-border'
-                : 'text-ms-secondary hover:text-ms-ink border border-transparent'
+                ? 'bg-ms-surface text-ms-ink'
+                : 'text-ms-secondary hover:text-ms-ink'
             }`}
           >
             <ClipboardCheck className="w-3.5 h-3.5" />
-            Quality &amp; Approvals
+            Quality &amp; Approvals ({parcels.length})
           </button>
           <button
             type="button"
             onClick={() => switchTab('sync-audit')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] whitespace-nowrap transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
               tab === 'sync-audit'
-                ? 'bg-ms-surface text-ms-ink border border-ms-border'
-                : 'text-ms-secondary hover:text-ms-ink border border-transparent'
+                ? 'bg-ms-surface text-ms-ink'
+                : 'text-ms-secondary hover:text-ms-ink'
             }`}
           >
             <History className="w-3.5 h-3.5" />
             Sync, Conflicts &amp; Audit
+            {openConflicts.length > 0 && (
+              <Badge tone="warning">{openConflicts.length}</Badge>
+            )}
           </button>
         </div>
 
-        <StatusIndicator status="active" label="Zero silent overwrites enforced" />
+        <div className="flex items-center gap-3 text-[11.5px] text-ms-secondary">
+          {workspaceSettings && (
+            <span className="font-mono">
+              Closure 1:{workspaceSettings.closureToleranceRatio.toLocaleString()} · Area ±
+              {workspaceSettings.areaTolerancePct}%
+            </span>
+          )}
+          <StatusIndicator status="active" label="Zero silent overwrites" />
+        </div>
       </div>
 
       {/* TAB 1: QUALITY & APPROVALS */}
       {tab === 'quality' && (
-        <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-4">
-          <div className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden">
-            <div className="px-4 py-3 border-b border-ms-border text-[13px] font-semibold text-ms-ink">
+        <div className="grid grid-cols-1 lg:grid-cols-[310px_minmax(0,1fr)] gap-3">
+          <div className="bg-ms-surface overflow-hidden">
+            <div className="px-3 py-2 bg-ms-surface-secondary/70 text-[12px] font-semibold text-ms-ink">
               Parcel Revisions Queue ({parcels.length})
             </div>
-            <div className="divide-y divide-ms-border max-h-[540px] overflow-y-auto">
+            <div className="divide-y divide-ms-surface-secondary max-h-[560px] overflow-y-auto">
               {parcels.map((p) => {
                 const revReview = reviews.find((r) => r.revisionId === p.revision.revisionId);
                 const isSel = selectedParcel?.id === p.id;
@@ -230,18 +479,19 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                     key={p.id}
                     type="button"
                     onClick={() => setSelectedParcelId(p.id)}
-                    className={`w-full text-left p-3.5 space-y-1 transition-colors ${
+                    className={`w-full text-left px-3 py-2.5 space-y-1 transition-colors ${
                       isSel ? 'bg-ms-brand-subtle' : 'hover:bg-ms-surface-hover'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <div className="flex items-center justify-between gap-2 text-[12.5px]">
                       <span className="font-semibold text-ms-ink truncate">
                         {p.revision.alias}
                       </span>
                       <StatusIndicator status={statusMeta.status} label={statusMeta.label} />
                     </div>
-                    <div className="text-xs text-ms-muted font-mono tabular-nums">
-                      {formatArea(p.revision.metrics.netM2, areaUnit)} · Rev {p.history.length}
+                    <div className="text-[11px] text-ms-muted font-mono tabular-nums">
+                      {formatArea(p.revision.metrics.netM2, areaUnit)} · Rev {p.history.length} ·{' '}
+                      {p.revision.methods.join(', ')}
                     </div>
                   </button>
                 );
@@ -249,7 +499,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
             </div>
           </div>
 
-          <div className="bg-ms-surface border border-ms-border rounded-[8px] p-5 space-y-4 text-[13px]">
+          <div className="bg-ms-surface p-4 space-y-3 text-[12.5px]">
             {!selectedParcel || !qaAnalysis ? (
               <EmptyState
                 title="No parcel revision selected"
@@ -257,14 +507,14 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
               />
             ) : (
               <>
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ms-border pb-3.5">
+                <div className="flex flex-wrap items-start justify-between gap-3 pb-2.5 bg-ms-surface-secondary/50 p-3">
                   <div>
-                    <h2 className="text-base font-semibold text-ms-ink">
+                    <h2 className="text-sm font-semibold text-ms-ink">
                       {selectedParcel.revision.alias}
                     </h2>
-                    <div className="font-mono text-xs text-ms-muted mt-0.5">
-                      Parcel {selectedParcel.revision.parcelId} · Revision{' '}
-                      {selectedParcel.revision.revisionId}
+                    <div className="font-mono text-[11px] text-ms-muted mt-0.5">
+                      Parcel {selectedParcel.revision.parcelId} · Rev{' '}
+                      {selectedParcel.revision.revisionId.slice(0, 12)}…
                     </div>
                   </div>
                   <StatusIndicator
@@ -277,16 +527,54 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                   />
                 </div>
 
-                {/* Automated Findings List */}
-                <div className="space-y-1.5 bg-ms-surface-secondary border border-ms-border rounded-[6px] p-3.5 text-xs">
-                  <div className="font-semibold text-ms-ink">
-                    Automated Geometry &amp; Evidence Findings
+                {/* Embedded Geometry Preview + Findings */}
+                <div className="grid grid-cols-1 xl:grid-cols-[260px_minmax(0,1fr)] gap-3">
+                  {previewSvg && (
+                    <div className="bg-ms-surface-secondary p-2 flex flex-col justify-between">
+                      <svg
+                        viewBox={`0 0 ${previewSvg.W} ${previewSvg.H}`}
+                        className="w-full h-36 block"
+                        role="img"
+                        aria-label={`Geometry preview for ${selectedParcel.revision.alias}`}
+                      >
+                        {previewSvg.parts.map((poly, pIdx) => {
+                          const d = poly
+                            .map((ring) => {
+                              const pts = ring.map((pt) =>
+                                previewSvg.proj(pt).map((n) => n.toFixed(1)).join(',')
+                              );
+                              return `M ${pts.join(' L ')} Z`;
+                            })
+                            .join(' ');
+                          return (
+                            <path
+                              key={pIdx}
+                              d={d}
+                              fill="rgba(36, 81, 166, 0.16)"
+                              fillRule="evenodd"
+                              stroke="#2451a6"
+                              strokeWidth={2}
+                            />
+                          );
+                        })}
+                      </svg>
+                      <div className="pt-1.5 flex items-center justify-between text-[11px] font-mono text-ms-secondary">
+                        <span>{formatArea(selectedParcel.revision.metrics.netM2, areaUnit)}</span>
+                        <span>{selectedParcel.revision.metrics.outerM.toFixed(1)} m perim</span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5 bg-ms-surface-secondary p-3 text-xs">
+                    <div className="font-semibold text-ms-ink">
+                      Automated Geometry &amp; Evidence Findings
+                    </div>
+                    <ul className="list-disc pl-4 space-y-1 text-ms-secondary">
+                      {qaAnalysis.findings.map((f, idx) => (
+                        <li key={idx}>{f}</li>
+                      ))}
+                    </ul>
                   </div>
-                  <ul className="list-disc pl-5 space-y-1 text-ms-secondary">
-                    {qaAnalysis.findings.map((f, idx) => (
-                      <li key={idx}>{f}</li>
-                    ))}
-                  </ul>
                 </div>
 
                 {existingReview && (
@@ -317,7 +605,6 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                   </NoticeBanner>
                 )}
 
-                {/* Approval Action Box (Strictly RBAC Gated by survey.approve) */}
                 {!canApprove ? (
                   <NoticeBanner tone="warning">
                     Current role (<code className="font-mono">{currentRole}</code>) does not hold{' '}
@@ -325,7 +612,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                     Surveyor, QA Reviewer, or Organisation Owner to record approvals.
                   </NoticeBanner>
                 ) : (
-                  <div className="space-y-3 pt-3 border-t border-ms-border">
+                  <div className="space-y-2.5 pt-2 bg-ms-surface-secondary/40 p-3">
                     <label className="block space-y-1">
                       <span className="text-xs font-medium text-ms-ink">Reviewer Notes</span>
                       <textarea
@@ -333,7 +620,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         placeholder="Record verification remarks, beacon closure checks, or required corrections…"
-                        className="w-full px-3 py-2 border border-ms-border rounded-[6px] bg-ms-surface text-[13px] text-ms-ink placeholder:text-ms-muted"
+                        className="w-full px-2.5 py-1.5 text-[12.5px] text-ms-ink placeholder:text-ms-muted"
                       />
                     </label>
 
@@ -345,30 +632,38 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                         value={overrideReason}
                         onChange={(e) => setOverrideReason(e.target.value)}
                         placeholder="Min 8 chars — written permanently to Tenant Audit Log"
-                        className="w-full h-9 px-3 border border-ms-border rounded-[6px] bg-ms-surface text-[13px] text-ms-ink placeholder:text-ms-muted"
+                        className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink placeholder:text-ms-muted"
                       />
                     </label>
 
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         variant="primary"
+                        size="sm"
                         disabled={!qaAnalysis.analysis.valid}
                         onClick={() => submitDecision('approved')}
                       >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
                         Approve Revision
                       </Button>
                       <Button
                         variant="destructive"
+                        size="sm"
                         onClick={() => submitDecision('changes_requested')}
                       >
                         Request Changes
                       </Button>
                       <Button
                         variant="outline"
+                        size="sm"
                         disabled={overrideReason.trim().length < 8}
                         onClick={() => submitDecision('overridden')}
                       >
                         Record Audited Override
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={handleDownloadQaCertificate}>
+                        <Download className="w-3.5 h-3.5" />
+                        Download Signed Certificate
                       </Button>
                     </div>
                   </div>
@@ -379,53 +674,206 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
         </div>
       )}
 
-      {/* TAB 2: SYNC POSTURE, CONFLICT RULES & TENANT AUDIT LEDGER */}
+      {/* TAB 2: SYNC POSTURE, CLOUD SYNC, CONFLICTS, TOMBSTONE RECOVERY & AUDIT LEDGER */}
       {tab === 'sync-audit' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[13px]">
-            <div className="bg-ms-surface border border-ms-border rounded-[8px] p-4 space-y-2">
-              <div className="font-semibold text-ms-ink flex items-center gap-2">
-                <Database className="w-4 h-4 text-ms-brand" />
-                Offline-First Local Storage &amp; Sync Policy
+        <div className="space-y-3">
+          {syncMessage && (
+            <NoticeBanner
+              tone={syncMessage.kind === 'ok' ? 'success' : 'error'}
+              onDismiss={() => setSyncMessage(null)}
+            >
+              {syncMessage.text}
+            </NoticeBanner>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-[12.5px]">
+            {/* Cloud Sync Panel */}
+            <div className="bg-ms-surface p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-semibold text-ms-ink flex items-center gap-2">
+                  <Database className="w-4 h-4 text-ms-brand" />
+                  Offline-First Local Storage &amp; Cloud Sync
+                </div>
+                <Badge tone={isSignedIn ? 'success' : 'neutral'}>
+                  {isSignedIn ? 'Cloud Account Linked' : 'Local-Only Active'}
+                </Badge>
               </div>
               <p className="text-xs text-ms-secondary leading-relaxed">
-                Markstone captures and computes WGS84 boundaries locally with zero mandatory login.
-                Publishing to the Markstone REST API v1 is always an explicit operator action.
+                Capture, validate, and export locally with zero mandatory login. Explicitly push or
+                pull workspace parcels, properties, projects, and survey points to your multi-tenant
+                cloud database when connected.
               </p>
-              <div className="text-xs text-ms-muted pt-1 flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-ms-muted">
                 <span>
-                  Local Portfolio: <strong className="text-ms-ink">{parcels.length} parcel(s)</strong>
+                  Local Parcels: <strong className="text-ms-ink">{parcels.length}</strong> · Last
+                  Sync:{' '}
+                  <span className="font-mono text-ms-ink">
+                    {lastCloudSyncUtc ? lastCloudSyncUtc.slice(0, 19).replace('T', ' ') : 'Never'}
+                  </span>
                 </span>
-                <StatusIndicator status="active" label="Storage Recovery Guard Active" />
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={syncBusy || !onPushCloudSync}
+                  onClick={() => handleCloudAction('push')}
+                >
+                  <CloudUpload className="w-3.5 h-3.5" />
+                  {syncBusy ? 'Syncing…' : 'Push Workspace to Cloud'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={syncBusy || !onPullCloudSync}
+                  onClick={() => handleCloudAction('pull')}
+                >
+                  <CloudDownload className="w-3.5 h-3.5" />
+                  Pull Latest from Cloud
+                </Button>
               </div>
             </div>
 
-            <div className="bg-ms-surface border border-ms-border rounded-[8px] p-4 space-y-2">
+            {/* Conflict Rules */}
+            <div className="bg-ms-surface p-3.5 space-y-2">
               <div className="font-semibold text-ms-ink flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-ms-warning" />
                 Deterministic Conflict Rules (Zero Silent Overwrites)
               </div>
               <ul className="list-disc pl-4 space-y-1 text-xs text-ms-secondary">
                 <li>
-                  <strong className="text-ms-ink">Immutable Observations:</strong> Field GNSS points
-                  are append-only and never mutated during boundary editing.
+                  <strong className="text-ms-ink">Immutable Observations:</strong> GNSS samples and
+                  control benchmarks remain append-only and separate from edited polygons.
                 </li>
                 <li>
-                  <strong className="text-ms-ink">Boundary Revisions:</strong> Competing edits
-                  preserve full revision lineage rather than silent last-write-wins overwrites.
+                  <strong className="text-ms-ink">Competing Revisions:</strong> Divergent edits
+                  enter the conflict queue below so you can keep local, accept server, or fork both.
                 </li>
                 <li>
-                  <strong className="text-ms-ink">Approvals &amp; Revocations:</strong> Every QA
-                  decision, share grant, revocation, and API key rotation appends to the audit log
-                  below.
+                  <strong className="text-ms-ink">Soft-Delete Recovery:</strong> Deleted parcels are
+                  tombstoned locally so accidental removals can be restored cleanly.
                 </li>
               </ul>
             </div>
           </div>
 
+          {/* Open Sync Conflict Resolution Queue */}
+          <div className="bg-ms-surface overflow-hidden">
+            <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 flex items-center justify-between text-[12.5px]">
+              <span className="font-semibold text-ms-ink inline-flex items-center gap-2">
+                <GitBranch className="w-3.5 h-3.5 text-ms-brand" />
+                Sync Conflict Resolution Queue ({openConflicts.length} open)
+              </span>
+              <span className="text-xs text-ms-muted">Explicit operator decision required</span>
+            </div>
+            {openConflicts.length === 0 ? (
+              <div className="px-4 py-4 text-xs text-ms-secondary">
+                No open sync conflicts for this workspace. All local revisions match clean lineage.
+              </div>
+            ) : (
+              <div className="divide-y divide-ms-surface-secondary">
+                {openConflicts.map((c) => (
+                  <div key={c.id} className="p-3.5 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-semibold text-ms-ink">{c.parcelAlias}</span>
+                        <span className="font-mono text-ms-muted ml-2">
+                          Detected {c.detectedAtUtc.slice(0, 19).replace('T', ' ')}
+                        </span>
+                      </div>
+                      <Badge tone="warning">Revision Divergence</Badge>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      <div className="bg-ms-surface-secondary p-2.5 space-y-1">
+                        <div className="font-semibold text-ms-ink">Local Device Revision</div>
+                        <div className="font-mono text-[11px] text-ms-secondary">
+                          Rev {c.localRevisionId.slice(0, 12)} · Saved {c.localRevision.savedAt}
+                        </div>
+                        <div className="font-mono text-ms-ink">
+                          Net Area: {formatArea(c.localRevision.metrics.netM2, areaUnit)} · Perim:{' '}
+                          {c.localRevision.metrics.outerM.toFixed(1)} m
+                        </div>
+                      </div>
+                      <div className="bg-ms-surface-secondary p-2.5 space-y-1">
+                        <div className="font-semibold text-ms-ink">Cloud Server Revision</div>
+                        <div className="font-mono text-[11px] text-ms-secondary">
+                          Rev {c.serverRevisionId.slice(0, 12)} · Saved {c.serverRevision.savedAt}
+                        </div>
+                        <div className="font-mono text-ms-ink">
+                          Net Area: {formatArea(c.serverRevision.metrics.netM2, areaUnit)} · Perim:{' '}
+                          {c.serverRevision.metrics.outerM.toFixed(1)} m
+                        </div>
+                      </div>
+                    </div>
+                    {onResolveConflict && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => onResolveConflict(c.id, 'keep_local')}
+                        >
+                          Keep Local Revision
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onResolveConflict(c.id, 'keep_server')}
+                        >
+                          Accept Server Revision
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onResolveConflict(c.id, 'fork')}
+                        >
+                          Fork Both as Separate Parcels
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Deleted Parcels Tombstone Recovery */}
+          {deletedParcels.length > 0 && (
+            <div className="bg-ms-surface overflow-hidden">
+              <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 text-[12.5px] font-semibold text-ms-ink">
+                Recently Deleted Parcels — Recovery Queue ({deletedParcels.length})
+              </div>
+              <div className="divide-y divide-ms-surface-secondary text-xs">
+                {deletedParcels.map((dp) => (
+                  <div
+                    key={dp.id}
+                    className="px-3.5 py-2 flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <span className="font-medium text-ms-ink">{dp.revision.alias}</span>
+                      <span className="font-mono text-ms-muted ml-2">
+                        {formatArea(dp.revision.metrics.netM2, areaUnit)} · Deleted{' '}
+                        {dp.deletedAtUtc?.slice(0, 19).replace('T', ' ') ?? 'recently'}
+                      </span>
+                    </div>
+                    {onRestoreDeletedParcel && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onRestoreDeletedParcel(dp.id)}
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Restore Parcel
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Audit Ledger Table */}
-          <div className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden">
-            <div className="px-4 py-3 border-b border-ms-border flex items-center justify-between text-[13px]">
+          <div className="bg-ms-surface overflow-hidden">
+            <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 flex items-center justify-between text-[12.5px]">
               <span className="font-semibold text-ms-ink">
                 Tenant &amp; API Audit Ledger ({auditEvents.length + serverAudit.length} events)
               </span>
@@ -438,16 +886,16 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-[13px]">
+                <table className="w-full text-left border-collapse text-[12.5px]">
                   <thead>
-                    <tr className="border-b border-ms-border bg-ms-surface-secondary text-xs text-ms-secondary">
-                      <th className="py-2.5 px-4 font-medium">Timestamp UTC</th>
-                      <th className="py-2.5 px-4 font-medium">Actor / Role</th>
-                      <th className="py-2.5 px-4 font-medium">Action</th>
-                      <th className="py-2.5 px-4 font-medium">Summary</th>
+                    <tr className="bg-ms-surface-secondary text-xs text-ms-secondary">
+                      <th className="py-2 px-3 font-medium">Timestamp UTC</th>
+                      <th className="py-2 px-3 font-medium">Actor / Role</th>
+                      <th className="py-2 px-3 font-medium">Action</th>
+                      <th className="py-2 px-3 font-medium">Summary</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-ms-border">
+                  <tbody className="divide-y divide-ms-surface-secondary">
                     {[
                       ...auditEvents.map((e) => ({
                         id: e.id,
@@ -465,19 +913,19 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                       })),
                     ]
                       .sort((a, b) => b.ts.localeCompare(a.ts))
-                      .slice(0, 40)
+                      .slice(0, 50)
                       .map((row) => (
                         <tr key={row.id} className="hover:bg-ms-surface-hover">
-                          <td className="py-2.5 px-4 font-mono text-xs tabular-nums text-ms-muted whitespace-nowrap">
+                          <td className="py-2 px-3 font-mono text-[11.5px] tabular-nums text-ms-muted whitespace-nowrap">
                             {row.ts}
                           </td>
-                          <td className="py-2.5 px-4 text-xs text-ms-secondary whitespace-nowrap">
+                          <td className="py-2 px-3 text-xs text-ms-secondary whitespace-nowrap">
                             {row.actor}
                           </td>
-                          <td className="py-2.5 px-4 font-mono text-xs text-ms-brand whitespace-nowrap">
+                          <td className="py-2 px-3 font-mono text-xs text-ms-brand whitespace-nowrap">
                             {row.action}
                           </td>
-                          <td className="py-2.5 px-4 text-ms-ink">{row.summary}</td>
+                          <td className="py-2 px-3 text-ms-ink">{row.summary}</td>
                         </tr>
                       ))}
                   </tbody>

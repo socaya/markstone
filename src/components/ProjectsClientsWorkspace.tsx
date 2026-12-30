@@ -1,13 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Briefcase,
+  Check,
   CheckSquare,
+  Copy,
+  Edit3,
   Plus,
   Share2,
   ShieldOff,
   Square,
+  Trash2,
   Users,
 } from 'lucide-react';
+import { loadInvoices, loadJobs } from '../engine/saasStore';
 import type {
   ClientDirectoryRecord,
   LocalParcelRecord,
@@ -27,16 +32,20 @@ interface ProjectsClientsWorkspaceProps {
   actorName: string;
   canManageProjects: boolean;
   canManageSharing: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
   onAddProject: (project: SurveyProjectRecord) => void;
   onUpdateProject: (project: SurveyProjectRecord) => void;
+  onDeleteProject?: (projectId: string) => void;
   onAddClient: (client: ClientDirectoryRecord) => void;
+  onUpdateClient?: (client: ClientDirectoryRecord) => void;
+  onDeleteClient?: (clientId: string) => void;
   onGrantShare: (grant: ShareGrantRecord) => void;
   onRevokeShare: (grantId: string) => void;
   onOpenClientPortal: (clientId: string) => void;
 }
 
 const INPUT_CLASS =
-  'w-full h-9 px-3 border border-ms-border rounded-[6px] bg-ms-surface text-[13px] text-ms-ink placeholder:text-ms-muted';
+  'w-full h-8 px-2.5 text-[12.5px] text-ms-ink placeholder:text-ms-muted';
 
 export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> = ({
   workspaceId,
@@ -48,37 +57,87 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
   actorName,
   canManageProjects,
   canManageSharing,
+  onDirtyChange,
   onAddProject,
   onUpdateProject,
+  onDeleteProject,
   onAddClient,
+  onUpdateClient,
+  onDeleteClient,
   onGrantShare,
   onRevokeShare,
   onOpenClientPortal,
 }) => {
   const [subTab, setSubTab] = useState<'projects' | 'clients' | 'shares'>('projects');
+  const [copiedGrantId, setCopiedGrantId] = useState<string | null>(null);
 
-  // New Project form
+  // Project create / edit form
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [projTitle, setProjTitle] = useState('');
   const [projClientId, setProjClientId] = useState(clients[0]?.id ?? '');
   const [projPropId, setProjPropId] = useState(properties[0]?.id ?? '');
   const [projBudget, setProjBudget] = useState(1500);
   const [projDue, setProjDue] = useState('2026-07-15');
+  const [newTaskDrafts, setNewTaskDrafts] = useState<Record<string, string>>({});
 
-  // New Client form
+  // Client create / edit form
+  const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [clientName, setClientName] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [clientPhone, setClientPhone] = useState('+256 700 000 300');
   const [clientType, setClientType] =
     useState<ClientDirectoryRecord['organisationType']>('developer');
 
-  // New Explicit Revision Share Grant form
+  // Explicit Revision Share Grant form
   const [shareClientId, setShareClientId] = useState(clients[0]?.id ?? '');
   const [shareParcelId, setShareParcelId] = useState(parcels[0]?.revision.parcelId ?? '');
+  const [shareRevisionId, setShareRevisionId] = useState(parcels[0]?.revision.revisionId ?? '');
   const [shareScope, setShareScope] = useState<ShareGrantRecord['scope']>('view_and_download');
+  const [shareExpiryDays, setShareExpiryDays] = useState(90);
 
-  const handleCreateProject = (e: React.FormEvent) => {
+  const selectedShareParcel =
+    parcels.find((p) => p.revision.parcelId === shareParcelId) ?? parcels[0] ?? null;
+
+  useEffect(() => {
+    if (selectedShareParcel) {
+      const exists = selectedShareParcel.history.some((r) => r.revisionId === shareRevisionId);
+      if (!exists) setShareRevisionId(selectedShareParcel.revision.revisionId);
+    }
+  }, [selectedShareParcel, shareRevisionId]);
+
+  useEffect(() => {
+    const dirty =
+      projTitle.trim().length > 0 ||
+      clientName.trim().length > 0 ||
+      Boolean(editingProjectId) ||
+      Boolean(editingClientId);
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [projTitle, clientName, editingProjectId, editingClientId, onDirtyChange]);
+
+  const workspaceJobs = loadJobs(workspaceId);
+  const workspaceInvoices = loadInvoices(workspaceId);
+
+  const handleSaveProject = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageProjects || !projTitle.trim()) return;
+    if (editingProjectId) {
+      const existing = projects.find((p) => p.id === editingProjectId);
+      if (existing) {
+        onUpdateProject({
+          ...existing,
+          title: projTitle.trim(),
+          clientId: projClientId || existing.clientId,
+          propertyId: projPropId || existing.propertyId,
+          budgetUsd: projBudget,
+          dueDate: projDue,
+        });
+      }
+      setEditingProjectId(null);
+      setProjTitle('');
+      return;
+    }
+
     const next: SurveyProjectRecord = {
       id: `proj-${Date.now().toString(36)}`,
       workspaceId,
@@ -100,9 +159,53 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
     setProjTitle('');
   };
 
-  const handleCreateClient = (e: React.FormEvent) => {
+  const handleStartEditProject = (proj: SurveyProjectRecord) => {
+    setEditingProjectId(proj.id);
+    setProjTitle(proj.title);
+    setProjClientId(proj.clientId);
+    setProjPropId(proj.propertyId);
+    setProjBudget(proj.budgetUsd);
+    setProjDue(proj.dueDate);
+  };
+
+  const handleAddTaskToProject = (proj: SurveyProjectRecord) => {
+    const text = (newTaskDrafts[proj.id] ?? '').trim();
+    if (!canManageProjects || !text) return;
+    onUpdateProject({
+      ...proj,
+      tasks: [...proj.tasks, { id: `t-${Date.now().toString(36)}`, label: text, done: false }],
+    });
+    setNewTaskDrafts((prev) => ({ ...prev, [proj.id]: '' }));
+  };
+
+  const handleDeleteTaskFromProject = (proj: SurveyProjectRecord, taskId: string) => {
+    if (!canManageProjects) return;
+    onUpdateProject({
+      ...proj,
+      tasks: proj.tasks.filter((t) => t.id !== taskId),
+    });
+  };
+
+  const handleSaveClient = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageProjects || !clientName.trim()) return;
+    if (editingClientId && onUpdateClient) {
+      const existing = clients.find((c) => c.id === editingClientId);
+      if (existing) {
+        onUpdateClient({
+          ...existing,
+          name: clientName.trim(),
+          contactEmail: clientEmail.trim() || existing.contactEmail,
+          phone: clientPhone.trim(),
+          organisationType: clientType,
+        });
+      }
+      setEditingClientId(null);
+      setClientName('');
+      setClientEmail('');
+      return;
+    }
+
     const next: ClientDirectoryRecord = {
       id: `cli-${Date.now().toString(36)}`,
       workspaceId,
@@ -119,24 +222,33 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
     setClientEmail('');
   };
 
+  const handleStartEditClient = (c: ClientDirectoryRecord) => {
+    setEditingClientId(c.id);
+    setClientName(c.name);
+    setClientEmail(c.contactEmail);
+    setClientPhone(c.phone);
+    setClientType(c.organisationType);
+  };
+
   const handleCreateShare = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageSharing) return;
     const client = clients.find((c) => c.id === shareClientId) ?? clients[0];
-    const parcel =
-      parcels.find((p) => p.revision.parcelId === shareParcelId) ?? parcels[0];
+    const parcel = selectedShareParcel;
     if (!client || !parcel) return;
 
+    const chosenRev =
+      parcel.history.find((r) => r.revisionId === shareRevisionId) ?? parcel.revision;
     const now = new Date();
-    const exp = new Date(now.getTime() + 90 * 24 * 3600 * 1000);
+    const exp = new Date(now.getTime() + Math.max(1, shareExpiryDays) * 24 * 3600 * 1000);
     const grant: ShareGrantRecord = {
       id: `shr-${Date.now().toString(36)}`,
       workspaceId,
       clientId: client.id,
       clientName: client.name,
       parcelId: parcel.revision.parcelId,
-      revisionId: parcel.revision.revisionId,
-      parcelAlias: parcel.revision.alias,
+      revisionId: chosenRev.revisionId,
+      parcelAlias: chosenRev.alias,
       scope: shareScope,
       status: 'active',
       grantedBy: actorName,
@@ -144,6 +256,17 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
       expiresAtUtc: exp.toISOString(),
     };
     onGrantShare(grant);
+  };
+
+  const handleCopyShareLink = async (grant: ShareGrantRecord) => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}#/client?client=${encodeURIComponent(grant.clientId)}&grant=${encodeURIComponent(grant.id)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedGrantId(grant.id);
+      setTimeout(() => setCopiedGrantId(null), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
   };
 
   const toggleProjectTask = (proj: SurveyProjectRecord, taskId: string) => {
@@ -176,15 +299,15 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <PageHeader
         title="Projects, Clients & Explicit Sharing"
-        description="Coordinate survey deliverables, manage client organisations, and grant or revoke explicit read-only parcel revision access."
+        description="Coordinate survey deliverables, manage client organisations with linked billing rollups, and grant or revoke explicit read-only parcel revision access."
       />
 
       {/* Sub-navigation bar */}
-      <div className="bg-ms-surface border border-ms-border rounded-[8px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-0.5 bg-ms-surface-secondary border border-ms-border rounded-[6px]">
+      <div className="bg-ms-surface px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1 bg-ms-surface-secondary p-0.5">
           {(
             [
               { id: 'projects', label: `Projects (${projects.length})`, icon: Briefcase },
@@ -202,10 +325,10 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] whitespace-nowrap transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                   subTab === t.id
-                    ? 'bg-ms-surface text-ms-ink border border-ms-border'
-                    : 'text-ms-secondary hover:text-ms-ink border border-transparent'
+                    ? 'bg-ms-brand text-white'
+                    : 'text-ms-secondary hover:text-ms-ink'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -214,21 +337,37 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
             );
           })}
         </div>
-        <div className="text-xs text-ms-secondary">
+        <div className="text-[11.5px] text-ms-secondary">
           Sharing is strictly owner-controlled by explicit parcel revision grant.
         </div>
       </div>
 
       {/* TAB 1: PROJECTS */}
       {subTab === 'projects' && (
-        <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-[330px_minmax(0,1fr)] gap-3">
           <form
-            onSubmit={handleCreateProject}
-            className="bg-ms-surface border border-ms-border rounded-[8px] p-4 space-y-3 text-[13px] h-fit"
+            onSubmit={handleSaveProject}
+            className="bg-ms-surface p-3.5 space-y-2.5 text-[12.5px] h-fit"
           >
-            <h2 className="text-sm font-semibold text-ms-ink">Create Survey Project</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-[13.5px] font-semibold text-ms-ink">
+                {editingProjectId ? 'Edit Survey Project' : 'Create Survey Project'}
+              </h2>
+              {editingProjectId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingProjectId(null);
+                    setProjTitle('');
+                  }}
+                  className="text-[11px] text-ms-muted hover:text-ms-ink"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-ms-ink">Project Title</span>
+              <span className="text-[11.5px] font-medium text-ms-ink">Project Title</span>
               <input
                 required
                 value={projTitle}
@@ -238,7 +377,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-ms-ink">Client</span>
+              <span className="text-[11.5px] font-medium text-ms-ink">Client</span>
               <select
                 value={projClientId}
                 onChange={(e) => setProjClientId(e.target.value)}
@@ -252,7 +391,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-ms-ink">Property Holding</span>
+              <span className="text-[11.5px] font-medium text-ms-ink">Property Holding</span>
               <select
                 value={projPropId}
                 onChange={(e) => setProjPropId(e.target.value)}
@@ -265,9 +404,9 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                 ))}
               </select>
             </label>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-ms-ink">Budget (USD)</span>
+                <span className="text-[11.5px] font-medium text-ms-ink">Budget (USD)</span>
                 <input
                   type="number"
                   min={0}
@@ -277,7 +416,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-ms-ink">Target Date</span>
+                <span className="text-[11.5px] font-medium text-ms-ink">Target Date</span>
                 <input
                   type="date"
                   value={projDue}
@@ -293,34 +432,39 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               className="w-full"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add Project
+              {editingProjectId ? 'Update Project' : 'Add Project'}
             </Button>
           </form>
 
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {projects.map((proj) => {
               const client = clients.find((c) => c.id === proj.clientId);
               const prop = properties.find((p) => p.id === proj.propertyId);
               const doneCount = proj.tasks.filter((t) => t.done).length;
               const statusMeta = projectStatusIndicator(proj.status);
+              const linkedJobsCount = workspaceJobs.filter(
+                (j) => j.projectId === proj.id || j.clientId === proj.clientId
+              ).length;
               return (
-                <div
-                  key={proj.id}
-                  className="bg-ms-surface border border-ms-border rounded-[8px] p-4 space-y-3 text-[13px]"
-                >
+                <div key={proj.id} className="bg-ms-surface p-3.5 space-y-2.5 text-[12.5px]">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2.5">
-                        <span className="font-mono text-xs text-ms-muted">{proj.code}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[11px] text-ms-muted">{proj.code}</span>
                         <StatusIndicator status={statusMeta.status} label={statusMeta.label} />
+                        {linkedJobsCount > 0 && (
+                          <span className="text-[10.5px] font-mono text-ms-muted">
+                            · {linkedJobsCount} dispatch job{linkedJobsCount === 1 ? '' : 's'}
+                          </span>
+                        )}
                       </div>
-                      <h3 className="text-sm font-semibold text-ms-ink mt-0.5">{proj.title}</h3>
+                      <h3 className="text-[14px] font-semibold text-ms-ink mt-0.5">{proj.title}</h3>
                       <div className="text-xs text-ms-secondary mt-0.5">
                         Client: <strong className="text-ms-ink font-medium">{client?.name ?? 'Unassigned'}</strong> ·
                         Property: <span>{prop?.title ?? 'Unassigned'}</span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-1.5">
                       <select
                         aria-label={`Project status for ${proj.title}`}
                         disabled={!canManageProjects}
@@ -331,44 +475,105 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                             e.target.value as SurveyProjectRecord['status']
                           )
                         }
-                        className="h-8 px-2.5 border border-ms-border rounded-[6px] bg-ms-surface text-xs font-medium text-ms-ink"
+                        className="h-7 px-2 bg-ms-surface-secondary text-xs font-medium text-ms-ink"
                       >
                         <option value="planning">Planning</option>
                         <option value="fieldwork">Fieldwork</option>
                         <option value="qa_review">QA Review</option>
                         <option value="delivered">Delivered</option>
                       </select>
-                      <span className="font-mono tabular-nums font-semibold text-ms-brand">
+                      <span className="font-mono tabular-nums font-semibold text-ms-brand px-1.5">
                         ${proj.budgetUsd.toLocaleString()}
                       </span>
+                      {canManageProjects && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditProject(proj)}
+                            className="p-1 text-ms-secondary hover:text-ms-ink"
+                            title="Edit project"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          {onDeleteProject && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteProject(proj.id)}
+                              className="p-1 text-ms-muted hover:text-ms-error"
+                              title="Delete project"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
 
-                  <div className="border-t border-ms-border pt-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs text-ms-muted">
+                  <div className="bg-ms-surface-secondary/50 p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-ms-muted">
                       <span>
                         Deliverable Checklist ({doneCount}/{proj.tasks.length} complete)
                       </span>
                       <span className="font-mono tabular-nums">Due {proj.dueDate}</span>
                     </div>
                     {proj.tasks.map((task) => (
-                      <button
+                      <div
                         key={task.id}
-                        type="button"
-                        disabled={!canManageProjects}
-                        onClick={() => toggleProjectTask(proj, task.id)}
-                        className="w-full text-left flex items-center gap-2 py-1 text-xs text-ms-ink hover:text-ms-brand disabled:opacity-60"
+                        className="flex items-center justify-between gap-2 py-0.5 text-xs"
                       >
-                        {task.done ? (
-                          <CheckSquare className="w-3.5 h-3.5 text-ms-brand shrink-0" />
-                        ) : (
-                          <Square className="w-3.5 h-3.5 text-ms-muted shrink-0" />
+                        <button
+                          type="button"
+                          disabled={!canManageProjects}
+                          onClick={() => toggleProjectTask(proj, task.id)}
+                          className="text-left flex items-center gap-2 text-ms-ink hover:text-ms-brand disabled:opacity-60"
+                        >
+                          {task.done ? (
+                            <CheckSquare className="w-3.5 h-3.5 text-ms-brand shrink-0" />
+                          ) : (
+                            <Square className="w-3.5 h-3.5 text-ms-muted shrink-0" />
+                          )}
+                          <span className={task.done ? 'line-through text-ms-muted' : ''}>
+                            {task.label}
+                          </span>
+                        </button>
+                        {canManageProjects && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTaskFromProject(proj, task.id)}
+                            className="text-ms-muted hover:text-ms-error p-0.5"
+                            title="Remove task"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
                         )}
-                        <span className={task.done ? 'line-through text-ms-muted' : ''}>
-                          {task.label}
-                        </span>
-                      </button>
+                      </div>
                     ))}
+                    {canManageProjects && (
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <input
+                          value={newTaskDrafts[proj.id] ?? ''}
+                          onChange={(e) =>
+                            setNewTaskDrafts((prev) => ({ ...prev, [proj.id]: e.target.value }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddTaskToProject(proj);
+                            }
+                          }}
+                          placeholder="Add custom deliverable task..."
+                          className="flex-1 h-7 px-2 bg-ms-surface text-xs text-ms-ink"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleAddTaskToProject(proj)}
+                          className="px-2.5 h-7 bg-ms-brand text-white text-[11px] font-medium"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -379,14 +584,31 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
 
       {/* TAB 2: CLIENT DIRECTORY */}
       {subTab === 'clients' && (
-        <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-[330px_minmax(0,1fr)] gap-3">
           <form
-            onSubmit={handleCreateClient}
-            className="bg-ms-surface border border-ms-border rounded-[8px] p-4 space-y-3 text-[13px] h-fit"
+            onSubmit={handleSaveClient}
+            className="bg-ms-surface p-3.5 space-y-2.5 text-[12.5px] h-fit"
           >
-            <h2 className="text-sm font-semibold text-ms-ink">Add Client Organisation</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-[13.5px] font-semibold text-ms-ink">
+                {editingClientId ? 'Edit Client Organisation' : 'Add Client Organisation'}
+              </h2>
+              {editingClientId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingClientId(null);
+                    setClientName('');
+                    setClientEmail('');
+                  }}
+                  className="text-[11px] text-ms-muted hover:text-ms-ink"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-ms-ink">Client Name</span>
+              <span className="text-[11.5px] font-medium text-ms-ink">Client Name</span>
               <input
                 required
                 value={clientName}
@@ -396,7 +618,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-ms-ink">Contact Email</span>
+              <span className="text-[11.5px] font-medium text-ms-ink">Contact Email</span>
               <input
                 type="email"
                 required
@@ -407,7 +629,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-ms-ink">Phone</span>
+              <span className="text-[11.5px] font-medium text-ms-ink">Phone</span>
               <input
                 value={clientPhone}
                 onChange={(e) => setClientPhone(e.target.value)}
@@ -415,7 +637,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-ms-ink">Client Type</span>
+              <span className="text-[11.5px] font-medium text-ms-ink">Client Type</span>
               <select
                 value={clientType}
                 onChange={(e) =>
@@ -435,19 +657,20 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               disabled={!canManageProjects}
               className="w-full"
             >
-              Add Client
+              {editingClientId ? 'Update Client' : 'Add Client'}
             </Button>
           </form>
 
-          <div className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden">
+          <div className="bg-ms-surface overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[13px]">
+              <table className="w-full text-left border-collapse text-[12.5px]">
                 <thead>
-                  <tr className="border-b border-ms-border bg-ms-surface-secondary text-xs text-ms-secondary">
-                    <th className="py-2.5 px-4 font-medium">Client</th>
-                    <th className="py-2.5 px-4 font-medium">Type</th>
-                    <th className="py-2.5 px-4 font-medium">Active Shares</th>
-                    <th className="py-2.5 px-4 font-medium text-right">Portal View</th>
+                  <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary">
+                    <th className="py-2 px-3 font-medium">Client</th>
+                    <th className="py-2 px-3 font-medium">Type</th>
+                    <th className="py-2 px-3 font-medium text-right">Jobs / Billed</th>
+                    <th className="py-2 px-3 font-medium text-right">Active Shares</th>
+                    <th className="py-2 px-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ms-border">
@@ -455,28 +678,62 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                     const activeCount = shareGrants.filter(
                       (g) => g.clientId === c.id && g.status === 'active'
                     ).length;
+                    const cliJobs = workspaceJobs.filter(
+                      (j) =>
+                        j.clientId === c.id ||
+                        j.clientName.toLowerCase() === c.name.toLowerCase()
+                    );
+                    const cliInvoices = workspaceInvoices.filter(
+                      (inv) =>
+                        inv.clientId === c.id ||
+                        inv.clientName.toLowerCase() === c.name.toLowerCase()
+                    );
+                    const cliBilled = cliInvoices.reduce((s, inv) => s + inv.grandTotal, 0);
                     return (
                       <tr key={c.id} className="hover:bg-ms-surface-hover">
-                        <td className="py-3 px-4">
+                        <td className="py-2.5 px-3">
                           <div className="font-medium text-ms-ink">{c.name}</div>
-                          <div className="text-xs text-ms-muted">
+                          <div className="text-[11px] text-ms-muted">
                             {c.contactEmail} · {c.phone}
                           </div>
                         </td>
-                        <td className="py-3 px-4 capitalize text-ms-secondary">
+                        <td className="py-2.5 px-3 capitalize text-ms-secondary">
                           {c.organisationType}
                         </td>
-                        <td className="py-3 px-4 font-mono tabular-nums text-ms-brand font-semibold">
+                        <td className="py-2.5 px-3 text-right font-mono text-[11.5px] tabular-nums text-ms-secondary">
+                          {cliJobs.length} jobs · ${cliBilled.toLocaleString()}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-ms-brand font-semibold">
                           {activeCount}
                         </td>
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap space-x-2">
                           <button
                             type="button"
                             onClick={() => onOpenClientPortal(c.id)}
                             className="text-xs text-ms-brand font-medium hover:underline"
                           >
-                            Preview Client Portal →
+                            Portal →
                           </button>
+                          {canManageProjects && onUpdateClient && (
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditClient(c)}
+                              className="text-ms-secondary hover:text-ms-ink"
+                              title="Edit client"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 inline" />
+                            </button>
+                          )}
+                          {canManageProjects && onDeleteClient && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteClient(c.id)}
+                              className="text-ms-muted hover:text-ms-error"
+                              title="Delete client"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 inline" />
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -490,22 +747,22 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
 
       {/* TAB 3: EXPLICIT OWNER-CONTROLLED REVISION SHARING & REVOCATION */}
       {subTab === 'shares' && (
-        <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-[350px_minmax(0,1fr)] gap-3">
           <form
             onSubmit={handleCreateShare}
-            className="bg-ms-surface border border-ms-border rounded-[8px] p-4 space-y-3 text-[13px] h-fit"
+            className="bg-ms-surface p-3.5 space-y-2.5 text-[12.5px] h-fit"
           >
             <div>
-              <h2 className="text-sm font-semibold text-ms-ink">
+              <h2 className="text-[13.5px] font-semibold text-ms-ink">
                 Grant Explicit Revision Share
               </h2>
-              <p className="text-xs text-ms-secondary mt-0.5">
+              <p className="text-[11.5px] text-ms-secondary mt-0.5">
                 Clients only see parcel revisions explicitly granted here. Revocation takes effect
                 immediately in the Client Portal and writes an audit event.
               </p>
             </div>
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-ms-ink">Recipient Client</span>
+              <span className="text-[11.5px] font-medium text-ms-ink">Recipient Client</span>
               <select
                 value={shareClientId}
                 onChange={(e) => setShareClientId(e.target.value)}
@@ -519,7 +776,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-ms-ink">Parcel Revision</span>
+              <span className="text-[11.5px] font-medium text-ms-ink">Parcel</span>
               <select
                 value={shareParcelId}
                 onChange={(e) => setShareParcelId(e.target.value)}
@@ -527,22 +784,51 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               >
                 {parcels.map((p) => (
                   <option key={p.id} value={p.revision.parcelId}>
-                    {p.revision.alias} (Rev {p.history.length})
+                    {p.revision.alias}
                   </option>
                 ))}
               </select>
             </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-ms-ink">Access Scope</span>
-              <select
-                value={shareScope}
-                onChange={(e) => setShareScope(e.target.value as ShareGrantRecord['scope'])}
-                className={INPUT_CLASS}
-              >
-                <option value="view_and_download">View &amp; Download Boundary JSON</option>
-                <option value="view_only">Read-Only Inspection</option>
-              </select>
-            </label>
+            {selectedShareParcel && (
+              <label className="block space-y-1">
+                <span className="text-[11.5px] font-medium text-ms-ink">Specific Revision</span>
+                <select
+                  value={shareRevisionId}
+                  onChange={(e) => setShareRevisionId(e.target.value)}
+                  className={`${INPUT_CLASS} font-mono`}
+                >
+                  {selectedShareParcel.history.map((rev, idx) => (
+                    <option key={rev.revisionId} value={rev.revisionId}>
+                      Rev #{idx + 1} · {rev.savedAt.slice(0, 10)} ({rev.metrics.netM2.toFixed(0)} m²)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block space-y-1">
+                <span className="text-[11.5px] font-medium text-ms-ink">Access Scope</span>
+                <select
+                  value={shareScope}
+                  onChange={(e) => setShareScope(e.target.value as ShareGrantRecord['scope'])}
+                  className={INPUT_CLASS}
+                >
+                  <option value="view_and_download">View &amp; Download</option>
+                  <option value="view_only">Read-Only</option>
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[11.5px] font-medium text-ms-ink">Validity (Days)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={shareExpiryDays}
+                  onChange={(e) => setShareExpiryDays(Number(e.target.value) || 30)}
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </label>
+            </div>
             <Button
               type="submit"
               variant="primary"
@@ -558,42 +844,66 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
             )}
           </form>
 
-          <div className="bg-ms-surface border border-ms-border rounded-[8px] overflow-hidden">
-            <div className="px-4 py-3 border-b border-ms-border text-[13px] font-semibold text-ms-ink">
+          <div className="bg-ms-surface overflow-hidden">
+            <div className="px-3.5 py-2.5 bg-ms-surface-secondary text-[13px] font-semibold text-ms-ink">
               Revision Share Grants ({shareGrants.length})
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[13px]">
+              <table className="w-full text-left border-collapse text-[12.5px]">
                 <thead>
-                  <tr className="border-b border-ms-border bg-ms-surface-secondary text-xs text-ms-secondary">
-                    <th className="py-2.5 px-4 font-medium">Parcel / Revision</th>
-                    <th className="py-2.5 px-4 font-medium">Client</th>
-                    <th className="py-2.5 px-4 font-medium">Status</th>
-                    <th className="py-2.5 px-4 font-medium text-right">Action</th>
+                  <tr className="bg-ms-surface-secondary/70 text-[11px] text-ms-secondary">
+                    <th className="py-2 px-3 font-medium">Parcel / Revision</th>
+                    <th className="py-2 px-3 font-medium">Client</th>
+                    <th className="py-2 px-3 font-medium">Expiry</th>
+                    <th className="py-2 px-3 font-medium">Status</th>
+                    <th className="py-2 px-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ms-border">
                   {shareGrants.map((g) => (
                     <tr key={g.id} className="hover:bg-ms-surface-hover">
-                      <td className="py-2.5 px-4">
+                      <td className="py-2 px-3">
                         <div className="font-medium text-ms-ink">{g.parcelAlias}</div>
-                        <div className="text-xs font-mono text-ms-muted">
+                        <div className="text-[11px] font-mono text-ms-muted">
                           Rev {g.revisionId.slice(0, 12)}… · {g.scope}
                         </div>
                       </td>
-                      <td className="py-2.5 px-4 text-ms-secondary">{g.clientName}</td>
-                      <td className="py-2.5 px-4">
+                      <td className="py-2 px-3 text-ms-secondary">{g.clientName}</td>
+                      <td className="py-2 px-3 font-mono text-[11px] text-ms-muted">
+                        {g.expiresAtUtc.slice(0, 10)}
+                      </td>
+                      <td className="py-2 px-3">
                         <StatusIndicator
                           status={g.status === 'active' ? 'active' : 'revoked'}
                           label={g.status === 'active' ? 'Active' : 'Revoked'}
                         />
                         {g.revokedAtUtc && (
-                          <div className="text-[11px] font-mono text-ms-muted mt-0.5">
+                          <div className="text-[10.5px] font-mono text-ms-muted mt-0.5">
                             Revoked {g.revokedAtUtc.slice(0, 10)}
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 text-right">
+                      <td className="py-2 px-3 text-right whitespace-nowrap space-x-1.5">
+                        {g.status === 'active' && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyShareLink(g)}
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-ink text-[11px] hover:bg-ms-surface-hover"
+                            title="Copy direct Client Portal share link"
+                          >
+                            {copiedGrantId === g.id ? (
+                              <>
+                                <Check className="w-3 h-3 text-ms-brand" />
+                                Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                Link
+                              </>
+                            )}
+                          </button>
+                        )}
                         {g.status === 'active' ? (
                           <Button
                             variant="destructive"

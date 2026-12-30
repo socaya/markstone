@@ -58,11 +58,13 @@ export interface PropertyMetadata {
 
 export interface LocalParcelRecord {
   id: string;
+  workspaceId?: string;
   origin: ParcelOrigin;
   sourceLabel: string;
   revision: ParcelRevision;
   history: ParcelRevision[];
   metadata?: PropertyMetadata;
+  deletedAtUtc?: string | null;
 }
 
 export type AreaUnit = 'm2' | 'km2' | 'ft2' | 'yd2' | 'ha' | 'acres' | 'decimals';
@@ -246,8 +248,11 @@ export type JobCardStatus =
 
 export interface SurveyJobCard {
   id: string;
+  workspaceId?: string;
   jobCode: string;
   title: string;
+  clientId?: string;
+  projectId?: string;
   clientName: string;
   clientContact: string;
   serviceType: SurveyServiceType;
@@ -291,9 +296,11 @@ export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'overdue';
 
 export interface SurveyInvoice {
   id: string;
+  workspaceId?: string;
   invoiceNumber: string;
   jobId: string | null;
   jobCode: string;
+  clientId?: string;
   clientName: string;
   clientEmail: string;
   currency: PricingRateCard['currency'];
@@ -301,10 +308,12 @@ export interface SurveyInvoice {
   dueDate: string;
   status: InvoiceStatus;
   items: InvoiceLineItem[];
+  payments?: InvoicePaymentRecord[];
   subtotal: number;
   taxRatePct: number;
   taxAmount: number;
   grandTotal: number;
+  amountPaid?: number;
   paidAt: string | null;
   notes: string;
 }
@@ -383,6 +392,7 @@ export type WorkspaceRole =
 
 export type PermissionKey =
   | 'workspace.manage'
+  | 'team.manage'
   | 'platform.operate'
   | 'modules.configure'
   | 'survey.capture'
@@ -405,8 +415,10 @@ export interface WorkspaceTenant {
   country: string;
   defaultUnit: AreaUnit;
   seatCount: number;
+  seatLimit?: number;
   activeParcelsCount: number;
   status: 'active' | 'trial' | 'suspended';
+  settings?: WorkspaceSettings;
 }
 
 export interface ModuleRegistryItem {
@@ -456,6 +468,7 @@ export interface PropertyDocumentRecord {
   mimeType?: string;
   fileSizeBytes?: number;
   sha256?: string;
+  blobKey?: string;
   dataUrl?: string;
   uploadedBy: string;
   uploadedAtUtc: string;
@@ -552,6 +565,7 @@ export interface PropertyRecord {
 
   // Proof of Ownership & Conveyance Document Vault
   documents?: PropertyDocumentRecord[];
+  mutationHistory?: PropertyMutationEvent[];
 }
 
 export interface SurveyProjectRecord {
@@ -593,10 +607,12 @@ export interface ShareGrantRecord {
   grantedAtUtc: string;
   revokedAtUtc?: string;
   expiresAtUtc: string;
+  clientComments?: ClientShareComment[];
 }
 
 export interface QualityReviewRecord {
   id: string;
+  workspaceId?: string;
   parcelId: string;
   revisionId: string;
   parcelAlias: string;
@@ -621,6 +637,191 @@ export interface AuditEventRecord {
   summary: string;
   timestampUtc: string;
 }
+
+export interface PropertyMutationEvent {
+  id: string;
+  date: string;
+  eventType:
+    | 'initial_registration'
+    | 'sale_transfer'
+    | 'subdivision_mutation'
+    | 'caveat_lodged'
+    | 'caveat_lifted'
+    | 'mortgage_charge'
+    | 'succession_probate'
+    | 'boundary_re_survey';
+  instrumentNumber: string;
+  fromParty: string;
+  toParty: string;
+  notes: string;
+}
+
+export interface WorkspaceSettings {
+  organizationName: string;
+  licenseNumber: string;
+  sealText: string;
+  letterheadAddress: string;
+  contactPhone: string;
+  contactEmail: string;
+  defaultAreaUnit: AreaUnit;
+  defaultLengthUnit: LengthUnit;
+  defaultCurrency: 'USD' | 'UGX' | 'KES' | 'EUR';
+  defaultTaxRatePct: number;
+  closureToleranceRatio: number; // e.g. 5000 for 1:5000
+  areaTolerancePct: number; // e.g. 0.5%
+  notifyQaPending: boolean;
+  notifyShareExpiry: boolean;
+  notifySyncConflicts: boolean;
+}
+
+export interface WorkspaceMemberRecord {
+  id: string;
+  workspaceId: string;
+  email: string;
+  fullName: string;
+  role: WorkspaceRole;
+  licenseNumber: string;
+  department: string;
+  status: 'active' | 'invited' | 'suspended';
+  invitedBy: string;
+  createdAtUtc: string;
+}
+
+export type SurveyPointType =
+  | 'control_benchmark'
+  | 'boundary_beacon'
+  | 'traverse_station'
+  | 'stakeout_target';
+
+export type MonumentType =
+  | 'concrete_markstone'
+  | 'iron_pin'
+  | 'brass_plaque'
+  | 'cairn'
+  | 'wooden_peg'
+  | 'virtual';
+
+export interface SurveyPointRecord {
+  id: string;
+  workspaceId: string;
+  parcelId: string;
+  code: string;
+  name: string;
+  pointType: SurveyPointType;
+  monumentType: MonumentType;
+  lon: number;
+  lat: number;
+  elevationM: number | null;
+  accuracyM: number | null;
+  status: 'observed' | 'verified' | 'staked' | 'damaged';
+  notes: string;
+  photoBlobKey?: string;
+  photoDataUrl?: string;
+  observedAtUtc: string;
+}
+
+export interface MapLayerRecord {
+  id: string;
+  workspaceId: string;
+  name: string;
+  layerType: 'geojson' | 'wms' | 'xyz_tiles' | 'control_grid' | 'offline_pack';
+  sourceUrl: string;
+  geojson?: {
+    type: 'FeatureCollection';
+    features: Array<{
+      type: 'Feature';
+      properties?: Record<string, unknown>;
+      geometry: {
+        type: string;
+        coordinates: unknown;
+      };
+    }>;
+  } | null;
+  visible: boolean;
+  opacity: number;
+  color: string;
+  offlineCachedTiles: number;
+  bounds?: { minLon: number; maxLon: number; minLat: number; maxLat: number } | null;
+  minZoom?: number;
+  maxZoom?: number;
+  createdAtUtc: string;
+}
+
+export interface WorkspaceDocumentRecord {
+  id: string;
+  workspaceId: string;
+  entityType: 'property' | 'parcel' | 'project' | 'client' | 'workspace';
+  entityId: string;
+  entityLabel: string;
+  category: PropertyDocumentCategory;
+  title: string;
+  referenceNumber: string;
+  issuingAuthority: string;
+  issueDate: string;
+  expiryDate?: string;
+  verificationStatus: PropertyDocumentVerificationStatus;
+  fileName?: string;
+  mimeType?: string;
+  fileSizeBytes?: number;
+  sha256?: string;
+  blobKey?: string;
+  dataUrl?: string;
+  notes: string;
+  uploadedBy: string;
+  uploadedAtUtc: string;
+}
+
+export interface InvoicePaymentRecord {
+  id: string;
+  date: string;
+  amount: number;
+  method: 'bank_transfer' | 'mobile_money' | 'cheque' | 'card' | 'cash';
+  reference: string;
+  notes: string;
+}
+
+export interface WebhookSubscriptionRecord {
+  id: string;
+  workspaceId: string;
+  url: string;
+  events: string[];
+  secretPreview: string;
+  active: boolean;
+  createdAt: string;
+  lastTriggeredAt: string | null;
+}
+
+export interface SyncConflictRecord {
+  id: string;
+  workspaceId: string;
+  parcelId: string;
+  parcelAlias: string;
+  localRevisionId: string;
+  serverRevisionId: string;
+  localRevision: ParcelRevision;
+  serverRevision: ParcelRevision;
+  detectedAtUtc: string;
+  status: 'open' | 'resolved_local' | 'resolved_server' | 'forked';
+}
+
+export interface ClientShareComment {
+  id: string;
+  authorName: string;
+  message: string;
+  decision: 'comment' | 'approved_by_client' | 'change_requested';
+  createdAtUtc: string;
+}
+
+export interface AppNotificationItem {
+  id: string;
+  title: string;
+  detail: string;
+  tone: 'info' | 'warning' | 'success' | 'error';
+  route?: string;
+  timestampUtc: string;
+  read: boolean;
+}
+
 
 
 

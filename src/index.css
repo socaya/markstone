@@ -57,6 +57,37 @@
   --ms-motion-fast: 140ms;
 }
 
+:root[data-theme="dark"] {
+  --ms-brand: #5b8def;
+  --ms-brand-hover: #7aa3f5;
+  --ms-brand-subtle: #1d2b45;
+  --ms-brass: #9fb0c7;
+  --ms-brass-subtle: #1d2531;
+  --ms-rail-bg: #0f141c;
+  --ms-rail-surface: #171f2b;
+  --ms-rail-hover: #212c3d;
+  --ms-rail-active: #2451a6;
+  --ms-rail-text: #eef2f6;
+  --ms-rail-muted: #8b99ad;
+  --ms-canvas: #121821;
+  --ms-topbar: #171f2b;
+  --ms-surface: #1c2533;
+  --ms-surface-secondary: #151c27;
+  --ms-surface-hover: #243043;
+  --ms-text: #edf1f7;
+  --ms-text-secondary: #b4c0d0;
+  --ms-text-muted: #8694a8;
+  --ms-hairline: rgba(237, 241, 247, 0.08);
+  --ms-success: #46b877;
+  --ms-success-subtle: #163022;
+  --ms-warning: #e59c44;
+  --ms-warning-subtle: #332413;
+  --ms-error: #e86b6b;
+  --ms-error-subtle: #361818;
+  --ms-info: #5b8def;
+  --ms-info-subtle: #1d2b45;
+}
+
 @theme {
   /* Self-hosted 2+1 Type System: Bricolage Grotesque (Display) + IBM Plex Sans (UI) + IBM Plex Mono (Data) */
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;

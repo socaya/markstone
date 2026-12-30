@@ -1,6 +1,7 @@
-import { M2_PER_ACRE, M2_PER_HECTARE } from './surveyEngine';
+import { SYNTHETIC_PARCELS } from '../data/fixtures';
 import type {
   InvoiceLineItem,
+  InvoicePaymentRecord,
   PricingRateCard,
   SubscriptionPlanId,
   SubscriptionState,
@@ -9,196 +10,234 @@ import type {
   SurveyServiceType,
 } from '../types/parcel';
 
-export const SAAS_JOBS_KEY = 'markstone_saas_jobs_v1';
-export const SAAS_RATES_KEY = 'markstone_saas_rates_v1';
-export const SAAS_INVOICES_KEY = 'markstone_saas_invoices_v1';
-export const SAAS_SUB_KEY = 'markstone_saas_subscription_v1';
+const JOBS_KEY = 'markstone_saas_jobs_v2';
+const RATES_KEY = 'markstone_saas_rates_v2';
+const INVOICES_KEY = 'markstone_saas_invoices_v2';
+const SUBSCRIPTION_KEY = 'markstone_saas_subscription_v2';
 
-export interface PlanDefinition {
-  id: SubscriptionPlanId;
-  name: string;
-  audience: string;
-  monthlyUsd: number;
-  annualUsd: number; // per month billed annually
-  limits: {
-    activeParcels: string;
-    largeLandMaxHa: string;
-    teamSeats: number;
-    subdivisionPlanner: string;
-    shapefileExportsPerMo: string;
-    restApiCalls: string;
-    satelliteGisRtk: string;
-  };
-}
+const P_ESTATE = SYNTHETIC_PARCELS[0]?.id ?? 'estate-456';
+const P_EAST = SYNTHETIC_PARCELS[1]?.id ?? '10ac1111-2222-4333-8444-555555555550';
+const P_V15 = SYNTHETIC_PARCELS[3]?.id ?? 'v15-benchmark';
 
-export const PLAN_CATALOG: PlanDefinition[] = [
+export const SUBSCRIPTION_PLANS: Record<
+  SubscriptionPlanId,
   {
+    id: SubscriptionPlanId;
+    name: string;
+    tagline: string;
+    monthlyUsd: number;
+    annualUsd: number;
+    seatLimit: number;
+    parcelLimitLabel: string;
+    apiQuotaLabel: string;
+    highlights: string[];
+  }
+> = {
+  solo: {
     id: 'solo',
-    name: 'Personal / Solo',
-    audience: 'For individual landowners & independent surveyors',
-    monthlyUsd: 39,
-    annualUsd: 31,
-    limits: {
-      activeParcels: 'Up to 100 plots',
-      largeLandMaxHa: 'Up to 25 ha / survey',
-      teamSeats: 1,
-      subdivisionPlanner: 'Perimeter & Auto Access Roads',
-      shapefileExportsPerMo: '25 exports / mo',
-      restApiCalls: '500 calls / mo',
-      satelliteGisRtk: 'Satellite + NMEA-0183 GNSS',
-    },
+    name: 'Solo Surveyor',
+    tagline: 'Independent land surveyors and small plot boundary capture',
+    monthlyUsd: 29,
+    annualUsd: 24,
+    seatLimit: 1,
+    parcelLimitLabel: 'Up to 150 parcels',
+    apiQuotaLabel: '1,000 API calls / mo',
+    highlights: [
+      'WGS84 geodesic plot & traverse calculator',
+      'Satellite GIS overlay & KML/GeoJSON exports',
+      'PDF/Print survey sheets & fencing estimator',
+      'Offline-first local capture + PostgreSQL sync',
+    ],
   },
-  {
+  practice: {
     id: 'practice',
-    name: 'Professional / Practice',
-    audience: 'For surveying firms, QA teams & estate developers',
-    monthlyUsd: 119,
-    annualUsd: 95,
-    limits: {
-      activeParcels: 'Unlimited plots',
-      largeLandMaxHa: 'Up to 500 ha / survey',
-      teamSeats: 8,
-      subdivisionPlanner: 'Full Road Network + Batch Export',
-      shapefileExportsPerMo: '500 exports / mo',
-      restApiCalls: '10,000 calls / mo',
-      satelliteGisRtk: 'Satellite + RTK NMEA + Setbacks',
-    },
+    name: 'Survey Practice',
+    tagline: 'Active geomatics firms handling subdivisions, clients & CAD handoff',
+    monthlyUsd: 99,
+    annualUsd: 79,
+    seatLimit: 12,
+    parcelLimitLabel: 'Unlimited parcels & estates',
+    apiQuotaLabel: '25,000 API calls / mo',
+    highlights: [
+      'Universal road-access subdivision planner',
+      'ESRI Shapefile + AutoCAD DXF + Arc 1960 CRS',
+      'Job cards, client-linked invoicing & partial receipts',
+      'Signed Boundary Package REST API + persistent webhooks',
+    ],
   },
-  {
+  enterprise: {
     id: 'enterprise',
-    name: 'Enterprise & API',
-    audience: 'For regional agencies, estates & GIS integrations',
+    name: 'Enterprise Geomatics & Estate API',
+    tagline: 'Multi-team cadastral agencies, developers & infrastructure operators',
     monthlyUsd: 299,
-    annualUsd: 239,
-    limits: {
-      activeParcels: 'Unlimited plots & archives',
-      largeLandMaxHa: 'Unlimited hectares',
-      teamSeats: 30,
-      subdivisionPlanner: 'Multi-Estate Road Network + API',
-      shapefileExportsPerMo: 'Unlimited Shapefile & GIS API',
-      restApiCalls: '250,000 calls / mo + Webhooks',
-      satelliteGisRtk: 'Dedicated RTK + Signed Boundary API',
-    },
+    annualUsd: 249,
+    seatLimit: 50,
+    parcelLimitLabel: 'Unlimited multi-workspace estates',
+    apiQuotaLabel: '250,000 API calls / mo',
+    highlights: [
+      'Dedicated PostgreSQL multi-tenant isolation & audit SLA',
+      'Scoped Bearer API tokens & HMAC secret rotation',
+      'Batch subdivision deed-plan booklets & custom seals',
+      'Client portal sign-off & operator console controls',
+    ],
   },
-];
+};
 
 export const DEFAULT_RATE_CARD: PricingRateCard = {
   currency: 'USD',
-  mobilizationBase: 280,
-  plotBoundaryPerAcre: 145,
-  largeLandPerHectare: 220,
+  mobilizationBase: 250,
+  plotBoundaryPerAcre: 180,
+  largeLandPerHectare: 380,
   subdivisionPerLot: 85,
-  roadNetworkDesignFee: 420,
-  shapefileBoundaryPack: 160,
+  roadNetworkDesignFee: 450,
+  shapefileBoundaryPack: 175,
   taxRatePct: 18,
 };
 
-export const INITIAL_JOBS: SurveyJobCard[] = [
+export const DEFAULT_JOBS: SurveyJobCard[] = [
   {
     id: 'job-001',
-    jobCode: 'MS-2026-0104',
-    title: 'Ntinda Ridge 4.56 ha Estate Subdivision & Road Layout',
-    clientName: 'Kampala Ridge Estates Ltd',
-    clientContact: 'projects@kampalaridge.example',
+    workspaceId: 'ws-meridian',
+    jobCode: 'MS-2026-104',
+    title: 'Kampala North 4.56 ha Estate Subdivision & Road Reserve',
+    clientId: 'cli-kampala-ridge',
+    projectId: 'proj-wakiso-subdiv',
+    clientName: 'Kampala Ridge Developers Ltd',
+    clientContact: 'estates@kampalaridge.example',
     serviceType: 'subdivision-beaconing',
-    parcelId: '30ac1111-2222-4333-8444-555555555577',
-    parcelAlias: 'Ntinda Ridge Estate (4.56 ha)',
-    location: 'Kampala Metro Corridor (UTM 36N)',
+    parcelId: P_ESTATE,
+    parcelAlias: SYNTHETIC_PARCELS[0]?.revision.alias ?? 'Large Estate',
+    location: 'Wakiso / Kampala Metro Corridor (UTM 36N)',
     estimatedAreaM2: 45600,
     targetLotCount: 64,
-    surveyorLead: 'R. K. Mukasa, Reg. Surveyor',
+    surveyorLead: 'Eng. E. Kato',
     equipmentKit: 'RTK Dual-Freq GNSS',
-    scheduledDate: '2026-12-30',
-    dueDate: '2027-01-08',
+    scheduledDate: '2026-12-28',
+    dueDate: '2027-01-05',
     status: 'in-progress',
     priority: 'priority',
     checklist: [
-      { id: 'c1', label: 'Control beacon verification (UTM 36N)', done: true },
-      { id: 'c2', label: 'Perimeter RTK boundary occupation', done: true },
-      { id: 'c3', label: 'Universal access road network & frontage audit', done: false },
-      { id: 'c4', label: 'Export ESRI Shapefile (.zip) & signed boundary JSON', done: false },
+      { id: 'c1', label: 'Verify perimeter monuments via static RTK window', done: true },
+      { id: 'c2', label: 'Design universal 9 m spine + 6 m feeder road layout', done: true },
+      { id: 'c3', label: 'Export ESRI Shapefile & AutoCAD DXF for district review', done: false },
+      { id: 'c4', label: 'Publish signed boundary package to client portal', done: false },
     ],
-    notes: 'Ensure 9 m main spine collector and 6 m internal feeder lanes serve 100% of subdivided plots.',
-    createdAt: '2026-12-27T08:00:00Z',
+    notes: 'Requires 100% road frontage audit and zero landlocked lots.',
+    createdAt: '2026-12-20T09:00:00Z',
   },
   {
     id: 'job-002',
-    jobCode: 'MS-2026-0105',
-    title: 'East Garden Plot Boundary Verification & CAD/GIS Handoff',
-    clientName: 'Studio Habitat Architects',
-    clientContact: 'cad@studiohabitat.example',
-    serviceType: 'gis-cad-handoff',
-    parcelId: '11111111-2222-4333-8444-555555555555',
-    parcelAlias: 'East Garden',
-    location: 'Equatorial Synthetic Datum (UTM 36N)',
-    estimatedAreaM2: 12309.07,
+    workspaceId: 'ws-meridian',
+    jobCode: 'MS-2026-105',
+    title: 'East Garden Plot Boundary Verification & Fencing Schedule',
+    clientId: 'cli-equatorial-coop',
+    projectId: 'proj-mukono-opening',
+    clientName: 'Equatorial Growers Cooperative',
+    clientContact: 'land@equatorialgrowers.example',
+    serviceType: 'plot-boundary',
+    parcelId: P_EAST,
+    parcelAlias: SYNTHETIC_PARCELS[1]?.revision.alias ?? 'East Garden',
+    location: 'Mukono / Seeta (UTM 36N)',
+    estimatedAreaM2: 12308,
     targetLotCount: 1,
-    surveyorLead: 'A. N. Ssempijja',
+    surveyorLead: 'R. Mukasa',
     equipmentKit: 'Total Station + GNSS',
-    scheduledDate: '2026-12-31',
+    scheduledDate: '2026-12-29',
     dueDate: '2027-01-03',
     status: 'qa-review',
     priority: 'standard',
     checklist: [
-      { id: 'c1', label: 'Verify 4 corner coordinates & interior angles', done: true },
-      { id: 'c2', label: 'Compute 3 m perimeter setback envelope', done: true },
-      { id: 'c3', label: 'Publish signed boundary package via Markstone API v1', done: false },
+      { id: 'c1', label: 'Record 4 corner control beacons', done: true },
+      { id: 'c2', label: 'Run Bowditch traverse closure verification', done: true },
+      { id: 'c3', label: 'Issue signed deed plan sheet & invoice', done: false },
     ],
-    notes: 'Client CAD team requires local metric ENU coordinates, UTM EPSG, and WGS84 GeoJSON via API.',
-    createdAt: '2026-12-28T11:20:00Z',
+    notes: 'Client needs exact post counts for perimeter chain-link fencing.',
+    createdAt: '2026-12-22T11:30:00Z',
   },
   {
     id: 'job-003',
-    jobCode: 'MS-2026-0106',
-    title: 'Two Fields Multi-Part Farm Survey & Wetland Exclusion',
-    clientName: 'Greenbelt Agro Holdings',
-    clientContact: 'ops@greenbeltagro.example',
-    serviceType: 'large-land-survey',
-    parcelId: '66666666-7777-4888-8999-000000000000',
-    parcelAlias: 'Two Fields',
-    location: 'Equatorial Synthetic Datum (UTM 36N)',
-    estimatedAreaM2: 21540.88,
-    targetLotCount: 2,
-    surveyorLead: 'D. Ochieng',
-    equipmentKit: 'RTK Dual-Freq GNSS',
-    scheduledDate: '2027-01-04',
-    dueDate: '2027-01-12',
-    status: 'planned',
+    workspaceId: 'ws-kigezi',
+    jobCode: 'KG-2026-011',
+    title: 'Kabale Block 12 Customary Boundary Capture',
+    clientId: 'cli-kigezi-assoc',
+    projectId: 'proj-kigezi-cco',
+    clientName: 'Kigezi Highland Farmers Association',
+    clientContact: 'records@kigezifarmers.example',
+    serviceType: 'plot-boundary',
+    parcelId: P_V15,
+    parcelAlias: SYNTHETIC_PARCELS[3]?.revision.alias ?? 'V15 Benchmark',
+    location: 'Kabale District (UTM 36S)',
+    estimatedAreaM2: 3716,
+    targetLotCount: 1,
+    surveyorLead: 'M. Turyahikayo',
+    equipmentKit: 'Handheld GNSS + Tape',
+    scheduledDate: '2026-12-27',
+    dueDate: '2027-01-10',
+    status: 'assigned',
     priority: 'standard',
     checklist: [
-      { id: 'c1', label: 'Capture Part 1 & Part 2 disjoint exteriors', done: false },
-      { id: 'c2', label: 'Survey central exclusion hole (clockwise)', done: false },
-      { id: 'c3', label: 'Deliver Shapefile & signed print certificate', done: false },
+      { id: 'c1', label: 'Neighbour boundary walk & concrete markstone placement', done: true },
+      { id: 'c2', label: 'Upload LC1 endorsement scan', done: false },
     ],
-    notes: 'Client needs net arable area excluding the internal reserve hole.',
-    createdAt: '2026-12-29T07:45:00Z',
+    notes: 'Customary CCO parcel capture.',
+    createdAt: '2026-12-21T08:00:00Z',
+  },
+  {
+    id: 'job-004',
+    workspaceId: 'ws-nile',
+    jobCode: 'NB-2026-042',
+    title: 'Jinja Industrial Corridor GIS & CAD Handoff',
+    clientId: 'cli-nile-authority',
+    projectId: 'proj-nile-corridor',
+    clientName: 'Nile Corridor Transport Unit',
+    clientContact: 'gis@nilecorridor.example',
+    serviceType: 'gis-cad-handoff',
+    parcelId: P_ESTATE,
+    parcelAlias: SYNTHETIC_PARCELS[0]?.revision.alias ?? 'Large Estate',
+    location: 'Jinja Industrial Corridor (UTM 36N)',
+    estimatedAreaM2: 45600,
+    targetLotCount: 1,
+    surveyorLead: 'Dr. J. Ochieng',
+    equipmentKit: 'UAV Photogrammetry + GCP',
+    scheduledDate: '2026-12-15',
+    dueDate: '2026-12-30',
+    status: 'completed',
+    priority: 'urgent',
+    checklist: [
+      { id: 'c1', label: 'Generate Arc 1960 & WGS84 coordinate schedule', done: true },
+      { id: 'c2', label: 'Deliver Shapefile ZIP & DXF drawing', done: true },
+    ],
+    notes: 'Completed ahead of infrastructure bid deadline.',
+    createdAt: '2026-12-12T07:00:00Z',
   },
 ];
 
-export const INITIAL_INVOICES: SurveyInvoice[] = [
+export const DEFAULT_INVOICES: SurveyInvoice[] = [
   {
     id: 'inv-001',
-    invoiceNumber: 'INV-2026-1042',
+    workspaceId: 'ws-meridian',
+    invoiceNumber: 'INV-2026-0041',
     jobId: 'job-001',
-    jobCode: 'MS-2026-0104',
-    clientName: 'Kampala Ridge Estates Ltd',
-    clientEmail: 'accounts@kampalaridge.example',
+    jobCode: 'MS-2026-104',
+    clientId: 'cli-kampala-ridge',
+    clientName: 'Kampala Ridge Developers Ltd',
+    clientEmail: 'estates@kampalaridge.example',
     currency: 'USD',
-    issuedDate: '2026-12-28',
-    dueDate: '2027-01-11',
+    issuedDate: '2026-12-26',
+    dueDate: '2027-01-09',
     status: 'issued',
     items: [
       {
         id: 'li-1',
-        description: 'Field Crew Mobilization & RTK Base Setup',
+        description: 'Survey Crew Mobilization & RTK Control Setup',
         quantity: 1,
-        unit: 'job',
-        unitPrice: 280,
-        total: 280,
+        unit: 'lump sum',
+        unitPrice: 180,
+        total: 180,
       },
       {
         id: 'li-2',
-        description: 'Large Land Perimeter Survey (4.56 ha)',
+        description: 'Large Estate Boundary Survey (4.56 ha)',
         quantity: 4.56,
         unit: 'ha',
         unitPrice: 220,
@@ -206,155 +245,280 @@ export const INITIAL_INVOICES: SurveyInvoice[] = [
       },
       {
         id: 'li-3',
-        description: 'Universal Road-Access Subdivision & Frontage Audit',
-        quantity: 1,
-        unit: 'network',
-        unitPrice: 420,
-        total: 420,
+        description: 'Residential Lot Subdivision & Beaconing (64 lots)',
+        quantity: 64,
+        unit: 'lots',
+        unitPrice: 45,
+        total: 2880,
       },
       {
         id: 'li-4',
-        description: 'Subdivision Lot Demarcation & Schedule',
-        quantity: 20,
-        unit: 'lots',
-        unitPrice: 85,
-        total: 1700,
+        description: 'Universal Spine & Feeder Access Road Reserve Engineering',
+        quantity: 1,
+        unit: 'network',
+        unitPrice: 320,
+        total: 320,
       },
       {
         id: 'li-5',
-        description: 'ESRI Shapefile (.zip) & Signed Boundary API Package',
+        description: 'ESRI Shapefile + DXF + Signed Boundary API Deliverable Pack',
         quantity: 1,
         unit: 'pack',
-        unitPrice: 160,
-        total: 160,
+        unitPrice: 125,
+        total: 125,
       },
     ],
-    subtotal: 3563.2,
+    payments: [
+      {
+        id: 'pay-001',
+        date: '2026-12-27',
+        amount: 2000,
+        method: 'bank_transfer',
+        reference: 'EFT-KRD-88412',
+        notes: 'Mobilization & fieldwork 40% deposit received.',
+      },
+    ],
+    subtotal: 4508.2,
     taxRatePct: 18,
-    taxAmount: 641.38,
-    grandTotal: 4204.58,
+    taxAmount: 811.48,
+    grandTotal: 5319.68,
+    amountPaid: 2000,
     paidAt: null,
-    notes: 'Indicative engineering & survey fee schedule. Payment via bank transfer or mobile money.',
+    notes: 'Payment via EFT or mobile money. Balance due prior to final Shapefile release.',
   },
   {
     id: 'inv-002',
-    invoiceNumber: 'INV-2026-1039',
+    workspaceId: 'ws-meridian',
+    invoiceNumber: 'INV-2026-0042',
     jobId: 'job-002',
-    jobCode: 'MS-2026-0105',
-    clientName: 'Studio Habitat Architects',
-    clientEmail: 'finance@studiohabitat.example',
+    jobCode: 'MS-2026-105',
+    clientId: 'cli-equatorial-coop',
+    clientName: 'Equatorial Growers Cooperative',
+    clientEmail: 'land@equatorialgrowers.example',
     currency: 'USD',
-    issuedDate: '2026-12-20',
-    dueDate: '2027-01-03',
+    issuedDate: '2026-12-28',
+    dueDate: '2027-01-11',
     status: 'paid',
     items: [
       {
         id: 'li-1',
-        description: 'Field Mobilization & Boundary Check',
+        description: 'Survey Crew Mobilization & Control Setup',
         quantity: 1,
-        unit: 'job',
-        unitPrice: 280,
-        total: 280,
+        unit: 'lump sum',
+        unitPrice: 180,
+        total: 180,
       },
       {
         id: 'li-2',
-        description: 'Plot Boundary Survey (3.04 acres)',
+        description: 'Plot Boundary Survey & Deed Plan (3.04 acres)',
         quantity: 3.04,
         unit: 'acres',
-        unitPrice: 145,
-        total: 440.8,
-      },
-      {
-        id: 'li-3',
-        description: 'Signed CAD/GIS Site Boundary Package & ESRI Shapefile',
-        quantity: 1,
-        unit: 'pack',
-        unitPrice: 160,
-        total: 160,
+        unitPrice: 140,
+        total: 425.6,
       },
     ],
-    subtotal: 880.8,
+    payments: [
+      {
+        id: 'pay-002',
+        date: '2026-12-29',
+        amount: 714.61,
+        method: 'mobile_money',
+        reference: 'MM-EQG-90211',
+        notes: 'Paid in full.',
+      },
+    ],
+    subtotal: 605.6,
     taxRatePct: 18,
-    taxAmount: 158.54,
-    grandTotal: 1039.34,
-    paidAt: '2026-12-23T14:10:00Z',
-    notes: 'Settled in full.',
+    taxAmount: 109.01,
+    grandTotal: 714.61,
+    amountPaid: 714.61,
+    paidAt: '2026-12-29T08:15:00Z',
+    notes: 'Settled in full. Deed plan released.',
+  },
+  {
+    id: 'inv-003',
+    workspaceId: 'ws-nile',
+    invoiceNumber: 'INV-NB-2026-009',
+    jobId: 'job-004',
+    jobCode: 'NB-2026-042',
+    clientId: 'cli-nile-authority',
+    clientName: 'Nile Corridor Transport Unit',
+    clientEmail: 'gis@nilecorridor.example',
+    currency: 'USD',
+    issuedDate: '2026-12-20',
+    dueDate: '2027-01-05',
+    status: 'paid',
+    items: [
+      {
+        id: 'li-n1',
+        description: 'Corridor UAV/RTK Survey & DXF/Shapefile Package',
+        quantity: 1,
+        unit: 'package',
+        unitPrice: 7500,
+        total: 7500,
+      },
+    ],
+    payments: [
+      {
+        id: 'pay-003',
+        date: '2026-12-24',
+        amount: 8850,
+        method: 'bank_transfer',
+        reference: 'GOV-NILE-2026-77',
+        notes: 'Treasury settlement complete.',
+      },
+    ],
+    subtotal: 7500,
+    taxRatePct: 18,
+    taxAmount: 1350,
+    grandTotal: 8850,
+    amountPaid: 8850,
+    paidAt: '2026-12-24T12:00:00Z',
+    notes: 'Government tender deliverable complete.',
   },
 ];
 
-export const INITIAL_SUBSCRIPTION: SubscriptionState = {
+export const DEFAULT_SUBSCRIPTION: SubscriptionState = {
   planId: 'practice',
   billingCycle: 'monthly',
-  organizationName: 'Markstone Geomatics Studio',
-  billingEmail: 'billing@markstone-studio.example',
+  organizationName: 'Meridian Geomatics & Survey LLP',
+  billingEmail: 'billing@meridian-geomatics.example',
   seatsUsed: 4,
-  apiCallsThisMonth: 1420,
-  shapefileExportsThisMonth: 38,
+  apiCallsThisMonth: 1842,
+  shapefileExportsThisMonth: 37,
   nextRenewalDate: '2027-01-29',
   status: 'active',
-  paymentMethodSummary: 'Corporate Visa ending in 4242',
+  paymentMethodSummary: 'Visa Corporate •••• 4242',
   billingHistory: [
     {
       id: 'bh-1',
       date: '2026-12-29',
-      description: 'Practice Pro — Monthly Subscription (8 seats)',
-      amountUsd: 119,
+      description: 'Survey Practice Plan — Monthly Subscription (up to 12 seats)',
+      amountUsd: 99,
       status: 'paid',
     },
     {
       id: 'bh-2',
       date: '2026-11-29',
-      description: 'Practice Pro — Monthly Subscription (8 seats)',
-      amountUsd: 119,
+      description: 'Survey Practice Plan — Monthly Subscription (up to 12 seats)',
+      amountUsd: 99,
       status: 'paid',
-    },
-    {
-      id: 'bh-3',
-      date: '2027-01-29',
-      description: 'Practice Pro — Scheduled Renewal',
-      amountUsd: 119,
-      status: 'upcoming',
     },
   ],
 };
 
-export function calculateSurveyQuote(params: {
+function safeRead<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWrite<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadJobs(workspaceId?: string): SurveyJobCard[] {
+  const all = safeRead<SurveyJobCard[]>(JOBS_KEY, DEFAULT_JOBS).map((j) => ({
+    ...j,
+    workspaceId: j.workspaceId ?? 'ws-meridian',
+  }));
+  return workspaceId ? all.filter((j) => j.workspaceId === workspaceId) : all;
+}
+
+export function saveJobs(jobs: SurveyJobCard[], workspaceId?: string): void {
+  if (!workspaceId) {
+    safeWrite(JOBS_KEY, jobs);
+    return;
+  }
+  const existing = loadJobs();
+  const others = existing.filter((j) => j.workspaceId !== workspaceId);
+  const scoped = jobs.map((j) => ({ ...j, workspaceId }));
+  safeWrite(JOBS_KEY, [...scoped, ...others]);
+}
+
+export function loadRateCard(workspaceId?: string): PricingRateCard {
+  const key = workspaceId ? `${RATES_KEY}_${workspaceId}` : RATES_KEY;
+  return safeRead<PricingRateCard>(key, DEFAULT_RATE_CARD);
+}
+
+export function saveRateCard(rates: PricingRateCard, workspaceId?: string): void {
+  const key = workspaceId ? `${RATES_KEY}_${workspaceId}` : RATES_KEY;
+  safeWrite(key, rates);
+}
+
+export function loadInvoices(workspaceId?: string): SurveyInvoice[] {
+  const all = safeRead<SurveyInvoice[]>(INVOICES_KEY, DEFAULT_INVOICES).map((inv) => ({
+    ...inv,
+    workspaceId: inv.workspaceId ?? 'ws-meridian',
+    payments: Array.isArray(inv.payments) ? inv.payments : [],
+    amountPaid:
+      typeof inv.amountPaid === 'number'
+        ? inv.amountPaid
+        : inv.status === 'paid'
+          ? inv.grandTotal
+          : 0,
+  }));
+  return workspaceId ? all.filter((i) => i.workspaceId === workspaceId) : all;
+}
+
+export function saveInvoices(invoices: SurveyInvoice[], workspaceId?: string): void {
+  if (!workspaceId) {
+    safeWrite(INVOICES_KEY, invoices);
+    return;
+  }
+  const existing = loadInvoices();
+  const others = existing.filter((i) => i.workspaceId !== workspaceId);
+  const scoped = invoices.map((i) => ({ ...i, workspaceId }));
+  safeWrite(INVOICES_KEY, [...scoped, ...others]);
+}
+
+export function loadSubscription(workspaceId?: string): SubscriptionState {
+  const key = workspaceId ? `${SUBSCRIPTION_KEY}_${workspaceId}` : SUBSCRIPTION_KEY;
+  return safeRead<SubscriptionState>(key, DEFAULT_SUBSCRIPTION);
+}
+
+export function saveSubscription(sub: SubscriptionState, workspaceId?: string): void {
+  const key = workspaceId ? `${SUBSCRIPTION_KEY}_${workspaceId}` : SUBSCRIPTION_KEY;
+  safeWrite(key, sub);
+}
+
+export function buildSurveyQuoteItems(params: {
   serviceType: SurveyServiceType;
   areaM2: number;
   lotCount: number;
-  includeRoadDesign: boolean;
-  includeShapefilePack: boolean;
+  includeRoadNetwork: boolean;
+  includeShapefileApiPack: boolean;
   rates: PricingRateCard;
-}): {
-  items: InvoiceLineItem[];
-  subtotal: number;
-  taxAmount: number;
-  grandTotal: number;
-} {
-  const { rates, serviceType, areaM2, lotCount, includeRoadDesign, includeShapefilePack } =
+}): { items: InvoiceLineItem[]; subtotal: number; taxAmount: number; grandTotal: number } {
+  const { serviceType, areaM2, lotCount, includeRoadNetwork, includeShapefileApiPack, rates } =
     params;
-  const items: InvoiceLineItem[] = [
-    {
-      id: 'q-mob',
-      description: 'Field Crew Mobilization & Datum Control Setup',
-      quantity: 1,
-      unit: 'job',
-      unitPrice: rates.mobilizationBase,
-      total: Number(rates.mobilizationBase.toFixed(2)),
-    },
-  ];
+  const items: InvoiceLineItem[] = [];
 
-  const acres = Math.max(0.1, areaM2 / M2_PER_ACRE);
-  const hectares = Math.max(0.1, areaM2 / M2_PER_HECTARE);
+  items.push({
+    id: `li-mob-${Date.now()}`,
+    description: 'Survey Crew Mobilization, Control Check & Equipment Setup',
+    quantity: 1,
+    unit: 'lump sum',
+    unitPrice: rates.mobilizationBase,
+    total: Number(rates.mobilizationBase.toFixed(2)),
+  });
 
-  if (serviceType === 'large-land-survey' || serviceType === 'topographic-gis') {
+  const acres = Math.max(0.1, areaM2 / 4046.8564224);
+  const hectares = Math.max(0.05, areaM2 / 10000);
+
+  if (serviceType === 'large-land-survey' || hectares >= 1.5) {
     const qty = Number(hectares.toFixed(2));
     items.push({
-      id: 'q-ha',
-      description:
-        serviceType === 'large-land-survey'
-          ? 'Large Land Geodesic Perimeter Survey'
-          : 'Topographic & Satellite GIS Feature Survey',
+      id: `li-ha-${Date.now()}`,
+      description: `Large Land Geodesic Boundary Survey (${qty} ha)`,
       quantity: qty,
       unit: 'ha',
       unitPrice: rates.largeLandPerHectare,
@@ -363,8 +527,8 @@ export function calculateSurveyQuote(params: {
   } else {
     const qty = Number(acres.toFixed(2));
     items.push({
-      id: 'q-ac',
-      description: 'Plot Boundary Survey & Corner Register',
+      id: `li-ac-${Date.now()}`,
+      description: `Plot Boundary Survey & Deed Plan (${qty} acres)`,
       quantity: qty,
       unit: 'acres',
       unitPrice: rates.plotBoundaryPerAcre,
@@ -372,10 +536,10 @@ export function calculateSurveyQuote(params: {
     });
   }
 
-  if (serviceType === 'subdivision-beaconing' && lotCount > 0) {
+  if (serviceType === 'subdivision-beaconing' && lotCount > 1) {
     items.push({
-      id: 'q-lots',
-      description: 'Subdivision Lot Allocation & Corner Beaconing',
+      id: `li-lots-${Date.now()}`,
+      description: `Parcel Subdivision Layout & Corner Beaconing (${lotCount} lots)`,
       quantity: lotCount,
       unit: 'lots',
       unitPrice: rates.subdivisionPerLot,
@@ -383,21 +547,21 @@ export function calculateSurveyQuote(params: {
     });
   }
 
-  if (includeRoadDesign || serviceType === 'subdivision-beaconing') {
+  if (includeRoadNetwork) {
     items.push({
-      id: 'q-road',
-      description: 'Universal Access Road Network & Frontage Audit',
+      id: `li-road-${Date.now()}`,
+      description: 'Universal Spine & Feeder Access Road Reserve Engineering',
       quantity: 1,
-      unit: 'design',
+      unit: 'network',
       unitPrice: rates.roadNetworkDesignFee,
       total: Number(rates.roadNetworkDesignFee.toFixed(2)),
     });
   }
 
-  if (includeShapefilePack || serviceType === 'gis-cad-handoff') {
+  if (includeShapefileApiPack || serviceType === 'gis-cad-handoff') {
     items.push({
-      id: 'q-pack',
-      description: 'ESRI Shapefile (.zip) & Signed Boundary API Package',
+      id: `li-shp-${Date.now()}`,
+      description: 'ESRI Shapefile + AutoCAD DXF + Signed Boundary Package Handoff',
       quantity: 1,
       unit: 'pack',
       unitPrice: rates.shapefileBoundaryPack,
@@ -408,80 +572,56 @@ export function calculateSurveyQuote(params: {
   const subtotal = Number(items.reduce((sum, i) => sum + i.total, 0).toFixed(2));
   const taxAmount = Number(((subtotal * rates.taxRatePct) / 100).toFixed(2));
   const grandTotal = Number((subtotal + taxAmount).toFixed(2));
-
   return { items, subtotal, taxAmount, grandTotal };
 }
 
-export function loadSaasJobs(): SurveyJobCard[] {
-  try {
-    const raw = localStorage.getItem(SAAS_JOBS_KEY);
-    if (!raw) return INITIAL_JOBS;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_JOBS;
-  } catch {
-    return INITIAL_JOBS;
-  }
+export function applyInvoicePayment(
+  invoice: SurveyInvoice,
+  payment: Omit<InvoicePaymentRecord, 'id'>
+): SurveyInvoice {
+  const newPayment: InvoicePaymentRecord = {
+    ...payment,
+    id: `pay-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+  };
+  const nextPayments = [...(invoice.payments ?? []), newPayment];
+  const amountPaid = Number(
+    nextPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0).toFixed(2)
+  );
+  const fullyPaid = amountPaid >= invoice.grandTotal - 0.01;
+  return {
+    ...invoice,
+    payments: nextPayments,
+    amountPaid,
+    status: fullyPaid ? 'paid' : invoice.status === 'draft' ? 'issued' : invoice.status,
+    paidAt: fullyPaid ? new Date().toISOString() : invoice.paidAt,
+  };
 }
 
-export function saveSaasJobs(jobs: SurveyJobCard[]): void {
-  try {
-    localStorage.setItem(SAAS_JOBS_KEY, JSON.stringify(jobs));
-  } catch {
-    // Ignore quota errors on secondary cache
-  }
+// Backward-compatible aliases
+export const PLAN_CATALOG = Object.values(SUBSCRIPTION_PLANS);
+export const loadSaasJobs = loadJobs;
+export const saveSaasJobs = saveJobs;
+export const loadSaasInvoices = loadInvoices;
+export const saveSaasInvoices = saveInvoices;
+
+export function calculateSurveyQuote(params: {
+  serviceType: SurveyServiceType;
+  areaM2: number;
+  lotCount: number;
+  includeRoadDesign?: boolean;
+  includeRoadNetwork?: boolean;
+  includeShapefilePack?: boolean;
+  includeShapefileApiPack?: boolean;
+  rates: PricingRateCard;
+}) {
+  return buildSurveyQuoteItems({
+    serviceType: params.serviceType,
+    areaM2: params.areaM2,
+    lotCount: params.lotCount,
+    includeRoadNetwork: Boolean(params.includeRoadNetwork ?? params.includeRoadDesign),
+    includeShapefileApiPack: Boolean(params.includeShapefileApiPack ?? params.includeShapefilePack),
+    rates: params.rates,
+  });
 }
 
-export function loadRateCard(): PricingRateCard {
-  try {
-    const raw = localStorage.getItem(SAAS_RATES_KEY);
-    if (!raw) return DEFAULT_RATE_CARD;
-    return { ...DEFAULT_RATE_CARD, ...JSON.parse(raw) };
-  } catch {
-    return DEFAULT_RATE_CARD;
-  }
-}
 
-export function saveRateCard(rates: PricingRateCard): void {
-  try {
-    localStorage.setItem(SAAS_RATES_KEY, JSON.stringify(rates));
-  } catch {
-    // Ignore
-  }
-}
-
-export function loadSaasInvoices(): SurveyInvoice[] {
-  try {
-    const raw = localStorage.getItem(SAAS_INVOICES_KEY);
-    if (!raw) return INITIAL_INVOICES;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : INITIAL_INVOICES;
-  } catch {
-    return INITIAL_INVOICES;
-  }
-}
-
-export function saveSaasInvoices(invoices: SurveyInvoice[]): void {
-  try {
-    localStorage.setItem(SAAS_INVOICES_KEY, JSON.stringify(invoices));
-  } catch {
-    // Ignore
-  }
-}
-
-export function loadSubscription(): SubscriptionState {
-  try {
-    const raw = localStorage.getItem(SAAS_SUB_KEY);
-    if (!raw) return INITIAL_SUBSCRIPTION;
-    return { ...INITIAL_SUBSCRIPTION, ...JSON.parse(raw) };
-  } catch {
-    return INITIAL_SUBSCRIPTION;
-  }
-}
-
-export function saveSubscription(sub: SubscriptionState): void {
-  try {
-    localStorage.setItem(SAAS_SUB_KEY, JSON.stringify(sub));
-  } catch {
-    // Ignore
-  }
-}
