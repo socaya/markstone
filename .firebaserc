@@ -1,0 +1,12 @@
+{
+  "projects": {
+    "default": "markstone-app"
+  },
+  "targets": {
+    "markstone-app": {
+      "hosting": {
+        "web": ["markstone-app"]
+      }
+    }
+  }
+}
