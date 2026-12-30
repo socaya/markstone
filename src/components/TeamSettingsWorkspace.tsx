@@ -37,6 +37,7 @@ import {
   SectionCard,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface Props {
   mode: 'team' | 'settings';
@@ -366,109 +367,144 @@ export const TeamSettingsWorkspace: React.FC<Props> = ({
               description="Invite licensed surveyors, QA reviewers, and field technicians."
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[12px]">
-                <thead>
-                  <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary">
-                    <th className="py-2 px-3">Member</th>
-                    <th className="py-2 px-3">Department</th>
-                    <th className="py-2 px-3">License / Reg</th>
-                    <th className="py-2 px-3">RBAC Role</th>
-                    <th className="py-2 px-3">Status</th>
-                    <th className="py-2 px-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {wsMembers.map((m) => (
-                    <tr key={m.id} className="hover:bg-ms-surface-hover">
-                      <td className="py-2 px-3">
-                        <div className="font-semibold text-ms-ink">{m.fullName}</div>
-                        <div className="text-[11px] font-mono text-ms-muted">{m.email}</div>
-                      </td>
-                      <td className="py-2 px-3 text-ms-secondary">{m.department}</td>
-                      <td className="py-2 px-3 font-mono text-[11px] text-ms-ink">
-                        {m.licenseNumber || '—'}
-                      </td>
-                      <td className="py-2 px-3">
-                        {canManageTeam ? (
-                          <select
-                            value={m.role}
-                            onChange={(e) =>
+            <Table<WorkspaceMemberRecord>
+              dense
+              paginate
+              defaultPageSize={25}
+              tableId="team.members"
+              columnVisibilityToggle
+              rows={wsMembers}
+              rowKey={(m) => m.id}
+              empty={<>No team members in this workspace yet.</>}
+              columns={[
+                {
+                  id: 'member',
+                  header: 'Member',
+                  sortable: true,
+                  sortKey: (m) => m.fullName,
+                  cell: (m) => (
+                    <>
+                      <div className="font-semibold text-ms-ink">{m.fullName}</div>
+                      <div className="text-[11px] font-mono text-ms-muted">{m.email}</div>
+                    </>
+                  ),
+                },
+                {
+                  id: 'department',
+                  header: 'Department',
+                  sortable: true,
+                  sortKey: (m) => m.department,
+                  cell: (m) => <span className="text-ms-secondary">{m.department}</span>,
+                },
+                {
+                  id: 'license',
+                  header: 'License / Reg',
+                  sortable: true,
+                  sortKey: (m) => m.licenseNumber ?? '',
+                  cell: (m) => (
+                    <span className="font-mono text-[11px] text-ms-ink">
+                      {m.licenseNumber || '—'}
+                    </span>
+                  ),
+                },
+                {
+                  id: 'role',
+                  header: 'RBAC Role',
+                  sortable: true,
+                  sortKey: (m) => ROLE_LABELS[m.role],
+                  cell: (m) =>
+                    canManageTeam ? (
+                      <select
+                        value={m.role}
+                        onChange={(e) =>
+                          updateMember(
+                            m.id,
+                            { role: e.target.value as WorkspaceRole },
+                            `Changed ${m.fullName} role to ${ROLE_LABELS[e.target.value as WorkspaceRole]}.`
+                          )
+                        }
+                        aria-label={`Role for ${m.fullName}`}
+                        className="h-7 px-2 text-[11px] text-ms-ink"
+                      >
+                        {ASSIGNABLE_ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_LABELS[r]}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <Badge tone="brand">{ROLE_LABELS[m.role]}</Badge>
+                    ),
+                },
+                {
+                  id: 'status',
+                  header: 'Status',
+                  sortable: true,
+                  sortKey: (m) => m.status,
+                  cell: (m) => (
+                    <StatusIndicator
+                      status={
+                        m.status === 'active'
+                          ? 'active'
+                          : m.status === 'invited'
+                            ? 'pending'
+                            : 'revoked'
+                      }
+                      label={m.status}
+                    />
+                  ),
+                },
+                {
+                  id: 'actions',
+                  header: '',
+                  align: 'right',
+                  cell: (m) =>
+                    canManageTeam && (
+                      <div className="inline-flex items-center gap-1">
+                        {m.status !== 'active' ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
                               updateMember(
                                 m.id,
-                                { role: e.target.value as WorkspaceRole },
-                                `Changed ${m.fullName} role to ${ROLE_LABELS[e.target.value as WorkspaceRole]}.`
+                                { status: 'active' },
+                                `Activated seat for ${m.fullName}.`
                               )
                             }
-                            className="h-7 px-2 text-[11px] text-ms-ink"
                           >
-                            {ASSIGNABLE_ROLES.map((r) => (
-                              <option key={r} value={r}>
-                                {ROLE_LABELS[r]}
-                              </option>
-                            ))}
-                          </select>
+                            <UserCheck className="w-3.5 h-3.5 text-ms-success" />
+                            Activate
+                          </Button>
                         ) : (
-                          <Badge tone="brand">{ROLE_LABELS[m.role]}</Badge>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              updateMember(
+                                m.id,
+                                { status: 'suspended' },
+                                `Suspended seat for ${m.fullName}.`
+                              )
+                            }
+                          >
+                            <UserX className="w-3.5 h-3.5 text-ms-warning" />
+                            Suspend
+                          </Button>
                         )}
-                      </td>
-                      <td className="py-2 px-3">
-                        <StatusIndicator
-                          status={
-                            m.status === 'active'
-                              ? 'active'
-                              : m.status === 'invited'
-                                ? 'pending'
-                                : 'revoked'
-                          }
-                          label={m.status}
-                        />
-                      </td>
-                      <td className="py-2 px-3 text-right">
-                        {canManageTeam && (
-                          <div className="inline-flex items-center gap-1">
-                            {m.status !== 'active' ? (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() =>
-                                  updateMember(
-                                    m.id,
-                                    { status: 'active' },
-                                    `Activated seat for ${m.fullName}.`
-                                  )
-                                }
-                              >
-                                <UserCheck className="w-3.5 h-3.5 text-ms-success" />
-                                Activate
-                              </Button>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() =>
-                                  updateMember(
-                                    m.id,
-                                    { status: 'suspended' },
-                                    `Suspended seat for ${m.fullName}.`
-                                  )
-                                }
-                              >
-                                <UserX className="w-3.5 h-3.5 text-ms-warning" />
-                                Suspend
-                              </Button>
-                            )}
-                            <Button size="sm" variant="ghost" onClick={() => removeMember(m)}>
-                              <Trash2 className="w-3.5 h-3.5 text-ms-error" />
-                            </Button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => removeMember(m)}
+                          aria-label={`Remove ${m.fullName}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-ms-error" />
+                        </Button>
+                      </div>
+                    ),
+                },
+              ]}
+            />
           )}
         </SectionCard>
       </div>

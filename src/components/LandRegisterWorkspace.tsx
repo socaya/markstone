@@ -903,6 +903,8 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
             <Table<LocalParcelRecord>
               tableId="landregister.parcels"
               columnVisibilityToggle
+              paginate
+              defaultPageSize={25}
               selectable
               selection={selectedParcelKeys}
               onSelectionChange={setSelectedParcelKeys}

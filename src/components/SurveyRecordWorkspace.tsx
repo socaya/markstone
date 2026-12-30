@@ -98,6 +98,7 @@ import {
   StatusIndicator,
   type OperationalStatus,
 } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface SurveyRecordWorkspaceProps {
   workspace: WorkspaceTenant;
@@ -757,93 +758,164 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
               }
             />
           ) : (
-            <table className="w-full text-left border-collapse text-[12.5px]">
-              <thead>
-                <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary border-b border-ms-border">
-                  <th className="py-2 px-3 font-medium">Survey</th>
-                  {!isPersonal && canReadProjects && <th className="py-2 px-3 font-medium">Project</th>}
-                  <th className="py-2 px-3 font-medium">Linked Parcel</th>
-                  <th className="py-2 px-3 font-medium">Revision</th>
-                  <th className="py-2 px-3 font-medium">Status</th>
-                  <th className="py-2 px-3 font-medium">Sync</th>
-                  <th className="py-2 px-3 font-medium text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ms-border">
-                {filteredSurveys.map((s) => {
-                  const st = mapSurveyStatus(s.status);
-                  const curRev =
-                    s.revisions.find((r) => r.revisionId === s.currentRevisionId) ?? s.revisions[0];
-                  const proj = s.projectId ? projects.find((p) => p.id === s.projectId) : null;
-                  const parcel = s.parcelId ? parcels.find((p) => p.id === s.parcelId) : null;
-                  return (
-                    <tr
-                      key={s.id}
-                      onClick={() =>
-                        onNavigate({
-                          surface: 'workspace',
-                          workspaceId: workspace.id,
-                          destination: 'surveys',
-                          surveyId: s.id,
-                          tab: 'overview',
-                          revisionId: curRev?.revisionId,
-                        })
-                      }
-                      className="cursor-pointer hover:bg-ms-surface-hover"
-                    >
-                      <td className="py-2 px-3">
-                        <div className="font-medium text-ms-ink">{s.title}</div>
-                        <div className="text-[11px] text-ms-muted">
-                          {SURVEY_TYPE_LABELS[s.type]} · Updated {s.updatedAtUtc.slice(0, 10)}
-                        </div>
-                      </td>
-                      {!isPersonal && canReadProjects && (
-                        <td className="py-2 px-3 text-[12px] text-ms-secondary">
-                          {proj ? `${proj.code} · ${proj.title}` : 'Unlinked'}
-                        </td>
-                      )}
-                      <td className="py-2 px-3 text-[12px] text-ms-secondary">
+            <Table<SurveyRecord>
+              paginate
+              defaultPageSize={25}
+              tableId="surveys.list"
+              columnVisibilityToggle
+              rows={filteredSurveys}
+              rowKey={(s) => s.id}
+              onRowClick={(s) => {
+                const curRev =
+                  s.revisions.find((r) => r.revisionId === s.currentRevisionId) ?? s.revisions[0];
+                onNavigate({
+                  surface: 'workspace',
+                  workspaceId: workspace.id,
+                  destination: 'surveys',
+                  surveyId: s.id,
+                  tab: 'overview',
+                  revisionId: curRev?.revisionId,
+                });
+              }}
+              columns={[
+                {
+                  id: 'survey',
+                  header: 'Survey',
+                  sortable: true,
+                  sortKey: (s) => s.title,
+                  cell: (s) => (
+                    <>
+                      <div className="font-medium text-ms-ink">{s.title}</div>
+                      <div className="text-[11px] text-ms-muted">
+                        {SURVEY_TYPE_LABELS[s.type]} · Updated {s.updatedAtUtc.slice(0, 10)}
+                      </div>
+                    </>
+                  ),
+                },
+                ...(!isPersonal && canReadProjects
+                  ? [
+                      {
+                        id: 'project',
+                        header: 'Project',
+                        sortable: true,
+                        sortKey: (s: SurveyRecord) => {
+                          const proj = s.projectId
+                            ? projects.find((p) => p.id === s.projectId)
+                            : null;
+                          return proj ? `${proj.code} ${proj.title}` : '';
+                        },
+                        cell: (s: SurveyRecord) => {
+                          const proj = s.projectId
+                            ? projects.find((p) => p.id === s.projectId)
+                            : null;
+                          return (
+                            <span className="text-ms-secondary">
+                              {proj ? `${proj.code} · ${proj.title}` : 'Unlinked'}
+                            </span>
+                          );
+                        },
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'parcel',
+                  header: 'Linked Parcel',
+                  sortable: true,
+                  sortKey: (s) => {
+                    const parcel = s.parcelId ? parcels.find((p) => p.id === s.parcelId) : null;
+                    return parcel ? parcel.revision.alias : '';
+                  },
+                  cell: (s) => {
+                    const parcel = s.parcelId ? parcels.find((p) => p.id === s.parcelId) : null;
+                    return (
+                      <span className="text-ms-secondary">
                         {parcel ? parcel.revision.alias : 'Not linked'}
-                      </td>
-                      <td className="py-2 px-3 font-mono text-[11.5px] text-ms-ink">
+                      </span>
+                    );
+                  },
+                },
+                {
+                  id: 'revision',
+                  header: 'Revision',
+                  sortable: true,
+                  sortKey: (s) => {
+                    const curRev =
+                      s.revisions.find((r) => r.revisionId === s.currentRevisionId) ??
+                      s.revisions[0];
+                    return curRev?.versionNumber ?? 1;
+                  },
+                  cell: (s) => {
+                    const curRev =
+                      s.revisions.find((r) => r.revisionId === s.currentRevisionId) ??
+                      s.revisions[0];
+                    return (
+                      <span className="font-mono text-[11.5px] text-ms-ink">
                         R{curRev?.versionNumber ?? 1}
-                      </td>
-                      <td className="py-2 px-3">
-                        <StatusIndicator status={st.key} label={st.label} />
-                      </td>
-                      <td className="py-2 px-3 text-[11.5px] text-ms-secondary">
-                        {s.syncState === 'synced'
-                          ? 'Synced'
-                          : s.syncState === 'pending'
-                            ? 'Pending sync'
-                            : s.syncState === 'conflict'
-                              ? 'Conflict'
-                              : 'Saved on device'}
-                      </td>
-                      <td className="py-2 px-3 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onNavigate({
-                              surface: 'workspace',
-                              workspaceId: workspace.id,
-                              destination: 'surveys',
-                              surveyId: s.id,
-                              tab: s.status === 'draft' || s.status === 'changes_requested' ? 'capture' : 'overview',
-                              revisionId: curRev?.revisionId,
-                            });
-                          }}
-                        >
-                          {s.status === 'draft' || s.status === 'changes_requested' ? 'Resume' : 'Open'}
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      </span>
+                    );
+                  },
+                },
+                {
+                  id: 'status',
+                  header: 'Status',
+                  sortable: true,
+                  sortKey: (s) => s.status,
+                  cell: (s) => {
+                    const st = mapSurveyStatus(s.status);
+                    return <StatusIndicator status={st.key} label={st.label} />;
+                  },
+                },
+                {
+                  id: 'sync',
+                  header: 'Sync',
+                  sortable: true,
+                  sortKey: (s) => s.syncState,
+                  cell: (s) => (
+                    <span className="text-[11.5px] text-ms-secondary">
+                      {s.syncState === 'synced'
+                        ? 'Synced'
+                        : s.syncState === 'pending'
+                          ? 'Pending sync'
+                          : s.syncState === 'conflict'
+                            ? 'Conflict'
+                            : 'Saved on device'}
+                    </span>
+                  ),
+                },
+                {
+                  id: 'action',
+                  header: '',
+                  align: 'right',
+                  cell: (s) => {
+                    const curRev =
+                      s.revisions.find((r) => r.revisionId === s.currentRevisionId) ??
+                      s.revisions[0];
+                    return (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNavigate({
+                            surface: 'workspace',
+                            workspaceId: workspace.id,
+                            destination: 'surveys',
+                            surveyId: s.id,
+                            tab:
+                              s.status === 'draft' || s.status === 'changes_requested'
+                                ? 'capture'
+                                : 'overview',
+                            revisionId: curRev?.revisionId,
+                          });
+                        }}
+                      >
+                        {s.status === 'draft' || s.status === 'changes_requested' ? 'Resume' : 'Open'}
+                      </Button>
+                    );
+                  },
+                },
+              ]}
+            />
           )}
         </section>
       </div>

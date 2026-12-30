@@ -27,6 +27,7 @@ import {
   SectionCard,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface Props {
   platform: PlatformState;
@@ -505,74 +506,112 @@ export const DocumentsLibraryWorkspace: React.FC<Props> = ({ platform, onUpdateP
             description="Upload titles, sales agreements, deed plans, or practising certificates."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-[12px]">
-              <thead>
-                <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary">
-                  <th className="py-2 px-3">Document & Reference</th>
-                  <th className="py-2 px-3">Linked Entity</th>
-                  <th className="py-2 px-3">Category</th>
-                  <th className="py-2 px-3">Verification</th>
-                  <th className="py-2 px-3 text-right">Preview & Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {filtered.map((doc) => (
-                  <tr key={`${doc.source}-${doc.id}`} className="hover:bg-ms-surface-hover">
-                    <td className="py-2 px-3">
-                      <div className="font-semibold text-ms-ink flex items-center gap-1.5">
-                        <FileText className="w-3.5 h-3.5 text-ms-brand shrink-0" />
-                        {doc.title}
-                      </div>
-                      <div className="text-[11px] font-mono text-ms-muted">
-                        {doc.referenceNumber || 'No ref'} · {doc.issuingAuthority || 'Internal'}
-                        {doc.fileName ? ` · ${doc.fileName}` : ''}
-                      </div>
-                    </td>
-                    <td className="py-2 px-3">
-                      <Badge tone="neutral">{doc.entityType}</Badge>
-                      <div className="text-[11px] text-ms-secondary mt-0.5 truncate max-w-[200px]">
-                        {doc.entityLabel}
-                      </div>
-                    </td>
-                    <td className="py-2 px-3 text-ms-secondary">{DOC_CATEGORIES[doc.category]}</td>
-                    <td className="py-2 px-3">
-                      <select
-                        value={doc.verificationStatus}
-                        onChange={(e) =>
-                          updateDocStatus(
-                            doc,
-                            e.target.value as PropertyDocumentVerificationStatus
-                          )
-                        }
-                        className="h-7 px-2 text-[11px]"
+          <Table<(typeof filtered)[number]>
+            dense
+            paginate
+            defaultPageSize={25}
+            tableId="documents.library"
+            columnVisibilityToggle
+            rows={filtered}
+            rowKey={(doc) => `${doc.source}-${doc.id}`}
+            empty={<>No documents match the current filter.</>}
+            columns={[
+              {
+                id: 'document',
+                header: 'Document & Reference',
+                sortable: true,
+                sortKey: (d) => d.title,
+                cell: (doc) => (
+                  <>
+                    <div className="font-semibold text-ms-ink flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-ms-brand shrink-0" />
+                      {doc.title}
+                    </div>
+                    <div className="text-[11px] font-mono text-ms-muted">
+                      {doc.referenceNumber || 'No ref'} · {doc.issuingAuthority || 'Internal'}
+                      {doc.fileName ? ` · ${doc.fileName}` : ''}
+                    </div>
+                  </>
+                ),
+              },
+              {
+                id: 'entity',
+                header: 'Linked Entity',
+                sortable: true,
+                sortKey: (d) => `${d.entityType}:${d.entityLabel}`,
+                cell: (doc) => (
+                  <>
+                    <Badge tone="neutral">{doc.entityType}</Badge>
+                    <div className="text-[11px] text-ms-secondary mt-0.5 truncate max-w-[200px]">
+                      {doc.entityLabel}
+                    </div>
+                  </>
+                ),
+              },
+              {
+                id: 'category',
+                header: 'Category',
+                sortable: true,
+                sortKey: (d) => DOC_CATEGORIES[d.category],
+                cell: (doc) => (
+                  <span className="text-ms-secondary">{DOC_CATEGORIES[doc.category]}</span>
+                ),
+              },
+              {
+                id: 'verification',
+                header: 'Verification',
+                sortable: true,
+                sortKey: (d) => d.verificationStatus,
+                cell: (doc) => (
+                  <select
+                    value={doc.verificationStatus}
+                    onChange={(e) =>
+                      updateDocStatus(
+                        doc,
+                        e.target.value as PropertyDocumentVerificationStatus
+                      )
+                    }
+                    aria-label={`Verification status for ${doc.title}`}
+                    className="h-7 px-2 text-[11px]"
+                  >
+                    <option value="uploaded_unverified">Unverified</option>
+                    <option value="verified_by_surveyor">Surveyor Verified</option>
+                    <option value="registry_confirmed">Registry Confirmed</option>
+                    <option value="expired_or_superseded">Superseded</option>
+                  </select>
+                ),
+              },
+              {
+                id: 'actions',
+                header: '',
+                align: 'right',
+                cell: (doc) => (
+                  <div className="inline-flex items-center gap-1">
+                    {(doc.blobKey || doc.dataUrl) && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void openDocumentPreview(doc)}
                       >
-                        <option value="uploaded_unverified">Unverified</option>
-                        <option value="verified_by_surveyor">Surveyor Verified</option>
-                        <option value="registry_confirmed">Registry Confirmed</option>
-                        <option value="expired_or_superseded">Superseded</option>
-                      </select>
-                    </td>
-                    <td className="py-2 px-3 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        {(doc.blobKey || doc.dataUrl) && (
-                          <Button size="sm" variant="secondary" onClick={() => void openDocumentPreview(doc)}>
-                            <Eye className="w-3.5 h-3.5 text-ms-brand" />
-                            Preview
-                          </Button>
-                        )}
-                        {doc.source === 'library' && (
-                          <Button size="sm" variant="ghost" onClick={() => void deleteLibraryDoc(doc)}>
-                            <Trash2 className="w-3.5 h-3.5 text-ms-error" />
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        <Eye className="w-3.5 h-3.5 text-ms-brand" />
+                        Preview
+                      </Button>
+                    )}
+                    {doc.source === 'library' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void deleteLibraryDoc(doc)}
+                        aria-label={`Delete ${doc.title}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-ms-error" />
+                      </Button>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+          />
         )}
       </SectionCard>
 

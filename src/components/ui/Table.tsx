@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Check } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Check } from 'lucide-react';
 
 export type TableAlign = 'left' | 'right' | 'center';
 
@@ -53,6 +53,16 @@ export interface TableProps<Row> {
   toolbarStart?: React.ReactNode;
   /** Optional slot rendered in the toolbar on the right (e.g. extra buttons). */
   toolbarEnd?: React.ReactNode;
+
+  /**
+   * Enable client-side pagination. When set, only the current page is rendered.
+   * Use together with `defaultPageSize` and/or `pageSizeOptions`.
+   */
+  paginate?: boolean;
+  /** Initial page size when `paginate` is true. Defaults to 25. */
+  defaultPageSize?: number;
+  /** Selectable page sizes shown in the pager. Defaults to [10, 25, 50, 100]. */
+  pageSizeOptions?: number[];
 }
 
 type SortState = { columnId: string; direction: 'asc' | 'desc' } | null;
@@ -225,11 +235,18 @@ export function Table<Row>({
   bulkActions,
   toolbarStart,
   toolbarEnd,
+  paginate = false,
+  defaultPageSize = 25,
+  pageSizeOptions = [10, 25, 50, 100],
 }: TableProps<Row>) {
   const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() =>
     loadHiddenColumns(tableId)
   );
   const [sort, setSort] = useState<SortState>(null);
+  const [pageSize, setPageSize] = useState<number>(() =>
+    paginate ? defaultPageSize : rows.length || 1
+  );
+  const [pageIndex, setPageIndex] = useState<number>(0);
 
   useEffect(() => {
     if (!tableId) return;
@@ -324,6 +341,26 @@ export function Table<Row>({
 
   const resetColumns = () => setHiddenColumns(new Set());
 
+  // Pagination (client-side slice)
+  const totalRows = sortedRows.length;
+  const effectivePageSize = paginate ? Math.max(1, pageSize) : totalRows;
+  const totalPages = paginate ? Math.max(1, Math.ceil(totalRows / effectivePageSize)) : 1;
+
+  useEffect(() => {
+    if (pageIndex > totalPages - 1) setPageIndex(Math.max(0, totalPages - 1));
+  }, [pageIndex, totalPages]);
+
+  const pagedRows = useMemo(() => {
+    if (!paginate) return sortedRows;
+    const start = pageIndex * effectivePageSize;
+    return sortedRows.slice(start, start + effectivePageSize);
+  }, [paginate, sortedRows, pageIndex, effectivePageSize]);
+
+  const pageStart = paginate && totalRows > 0 ? pageIndex * effectivePageSize + 1 : 0;
+  const pageEnd = paginate ? Math.min(totalRows, (pageIndex + 1) * effectivePageSize) : totalRows;
+
+  const displayRows = pagedRows;
+
   return (
     <div className="space-y-1.5">
       {showToolbar && (
@@ -380,7 +417,7 @@ export function Table<Row>({
         <table
           className={`w-full border-collapse text-[13px] text-ms-ink ${className}`}
           role="grid"
-          aria-rowcount={sortedRows.length}
+          aria-rowcount={totalRows}
         >
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead className={stickyHeader ? 'sticky top-0 z-10 bg-ms-surface-secondary' : 'bg-ms-surface-secondary'}>
@@ -441,7 +478,7 @@ export function Table<Row>({
             </tr>
           </thead>
           <tbody>
-            {sortedRows.length === 0 ? (
+            {displayRows.length === 0 ? (
               <tr>
                 <td
                   colSpan={visibleColumns.length + (selectable ? 1 : 0)}
@@ -451,7 +488,7 @@ export function Table<Row>({
                 </td>
               </tr>
             ) : (
-              sortedRows.map((row, rowIndex) => {
+              displayRows.map((row, rowIndex) => {
                 const key = rowKey(row, rowIndex);
                 const selectedByProp = isRowSelected?.(row) ?? false;
                 const selectedByCheckbox = selection?.has(key) ?? false;
@@ -507,6 +544,60 @@ export function Table<Row>({
           </tbody>
         </table>
       </div>
+
+      {paginate && totalRows > 0 && (
+        <nav
+          className="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 bg-ms-surface border border-ms-border text-[11.5px] text-ms-secondary"
+          aria-label="Table pagination"
+        >
+          <div className="flex items-center gap-2">
+            <span className="tabular-nums">
+              {pageStart}–{pageEnd} of {totalRows}
+            </span>
+            <label className="inline-flex items-center gap-1">
+              <span className="text-ms-muted">Rows</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPageIndex(0);
+                }}
+                aria-label="Rows per page"
+                className="h-6 px-1.5 text-[11.5px] text-ms-ink"
+              >
+                {pageSizeOptions.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+              disabled={pageIndex === 0}
+              aria-label="Previous page"
+              className="inline-flex items-center justify-center w-6 h-6 bg-ms-surface border border-ms-border text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <span className="px-1.5 tabular-nums font-medium text-ms-ink" aria-current="page">
+              {pageIndex + 1} / {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
+              disabled={pageIndex >= totalPages - 1}
+              aria-label="Next page"
+              className="inline-flex items-center justify-center w-6 h-6 bg-ms-surface border border-ms-border text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </nav>
+      )}
     </div>
   );
 }
