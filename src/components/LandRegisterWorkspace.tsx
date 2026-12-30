@@ -4,12 +4,14 @@ import {
   CheckCircle2,
   Compass,
   Copy,
+  Download,
   Edit3,
   Map as MapIcon,
   Search,
   Share2,
   Table as TableIcon,
 } from 'lucide-react';
+import { exportParcelsToShapefileZip } from '../engine/shapefileEngine';
 import {
   ALL_LAND_PARCEL_TABS,
   type CanonicalLocation,
@@ -114,8 +116,71 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
     revisionId: string;
   } | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [selectedParcelKeys, setSelectedParcelKeys] = useState<Set<string>>(new Set());
   const { openAtEvent: openParcelContextMenu, menuElement: parcelContextMenu } =
     useMarkstoneContextMenu();
+
+  const handleBulkExportShapefile = async (rows: LocalParcelRecord[]) => {
+    if (rows.length === 0) return;
+    try {
+      const { zipBytes, fileName, featureCount } = await exportParcelsToShapefileZip(
+        rows,
+        `markstone_${rows.length}_parcels`
+      );
+      const blob = new Blob([zipBytes as unknown as BlobPart], { type: 'application/zip' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      setFeedback(
+        `Exported ESRI Shapefile "${fileName}" with ${featureCount} polygon feature${featureCount === 1 ? '' : 's'}.`
+      );
+      setSelectedParcelKeys(new Set());
+    } catch (err) {
+      setFeedback(
+        `Shapefile export failed: ${err instanceof Error ? err.message : 'unknown error'}.`
+      );
+    }
+  };
+
+  const handleBulkCopySummaries = (rows: LocalParcelRecord[]) => {
+    if (rows.length === 0) return;
+    const text = rows
+      .map((p) =>
+        [
+          p.revision.alias,
+          p.metadata?.district,
+          p.metadata?.blockNo ? `Block ${p.metadata.blockNo}` : '',
+          p.metadata?.plotNo ? `Plot ${p.metadata.plotNo}` : '',
+          formatArea(p.revision.metrics.netM2, areaUnit),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      )
+      .join('\n');
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setFeedback(`Copied cadastral summary for ${rows.length} parcel${rows.length === 1 ? '' : 's'}.`);
+    setSelectedParcelKeys(new Set());
+  };
+
+  const handleBulkCopyLinks = (rows: LocalParcelRecord[]) => {
+    if (rows.length === 0) return;
+    const text = rows
+      .map(
+        (p) =>
+          `${p.revision.alias}: ${window.location.origin}${window.location.pathname}#/w/${encodeURIComponent(wsId)}/land/${encodeURIComponent(p.id)}`
+      )
+      .join('\n');
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setFeedback(`Copied ${rows.length} parcel link${rows.length === 1 ? '' : 's'} to clipboard.`);
+    setSelectedParcelKeys(new Set());
+  };
 
   const buildParcelContextItems = (p: LocalParcelRecord): ContextMenuItem[] => [
     {
@@ -827,6 +892,39 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
             />
           ) : (
             <Table<LocalParcelRecord>
+              tableId="landregister.parcels"
+              columnVisibilityToggle
+              selectable
+              selection={selectedParcelKeys}
+              onSelectionChange={setSelectedParcelKeys}
+              bulkActions={(_keys, selectedRows) => (
+                <>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => void handleBulkExportShapefile(selectedRows)}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Export Shapefile ({selectedRows.length})
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleBulkCopySummaries(selectedRows)}
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy Summaries
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleBulkCopyLinks(selectedRows)}
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    Copy Links
+                  </Button>
+                </>
+              )}
               rows={filteredParcels}
               rowKey={(p) => p.id}
               columns={[
