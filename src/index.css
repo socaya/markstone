@@ -1,57 +1,60 @@
 @import "tailwindcss";
 
 :root {
-  /* Markstone Concrete & Engineering Palette */
-  /* Primary Brand — Engineering Cobalt Blue */
-  --ms-brand: #1d4ed8;
-  --ms-brand-hover: #1e40af;
-  --ms-brand-subtle: #eff6ff;
-  --ms-brand-border: #bfdbfe;
+  /* Markstone Calm, Soft, Borderless Concrete Palette (0px Architectural Radius) */
+  /* Primary Brand — Calm Architectural Cobalt */
+  --ms-brand: #2451a6;
+  --ms-brand-hover: #1c3f84;
+  --ms-brand-subtle: #e9effa;
+  --ms-brand-border: transparent;
 
-  /* Technical Secondary — Industrial Steel */
-  --ms-brass: #334155;
-  --ms-brass-subtle: #f1f5f9;
-  --ms-brass-border: #cbd5e1;
+  /* Technical Secondary — Soft Slate Steel */
+  --ms-brass: #3b4758;
+  --ms-brass-subtle: #edf1f5;
+  --ms-brass-border: transparent;
 
-  /* Navigation Rail — Deep Architectural Charcoal */
-  --ms-rail-bg: #111827;
-  --ms-rail-surface: #1f2937;
-  --ms-rail-hover: #283447;
-  --ms-rail-active: #1d4ed8;
-  --ms-rail-border: #2d3748;
-  --ms-rail-text: #f3f4f6;
-  --ms-rail-muted: #9ca3af;
+  /* Navigation Rail — Calm Matte Slate (Borderless Tonal Bands) */
+  --ms-rail-bg: #181f2a;
+  --ms-rail-surface: #222b3a;
+  --ms-rail-hover: #2a3547;
+  --ms-rail-active: #2451a6;
+  --ms-rail-border: transparent;
+  --ms-rail-text: #eef2f6;
+  --ms-rail-muted: #98a4b5;
 
-  /* Concrete Canvas & Drafting Surfaces */
-  --ms-canvas: #e5e7eb;
-  --ms-topbar: #f8fafc;
+  /* Soft Concrete Mist Canvas & Seamless Tonal Surfaces */
+  --ms-canvas: #eaeef2;
+  --ms-topbar: #f4f6f9;
   --ms-surface: #ffffff;
-  --ms-surface-secondary: #f1f5f9;
-  --ms-surface-hover: #f8fafc;
-  --ms-text: #0f172a;
-  --ms-text-secondary: #475569;
-  --ms-text-muted: #64748b;
-  --ms-border: #cbd5e1;
-  --ms-border-strong: #94a3b8;
+  --ms-surface-secondary: #f2f5f8;
+  --ms-surface-hover: #e7ecf2;
+  --ms-text: #141c27;
+  --ms-text-secondary: #4c5a6b;
+  --ms-text-muted: #6c7a8c;
 
-  /* Industrial Semantic States (WCAG AA compliant) */
-  --ms-success: #15803d;
-  --ms-success-subtle: #f0fdf4;
-  --ms-warning: #b45309;
-  --ms-warning-subtle: #fffbeb;
-  --ms-error: #b91c1c;
-  --ms-error-subtle: #fef2f2;
-  --ms-info: #1d4ed8;
-  --ms-info-subtle: #eff6ff;
+  /* Borderless System — Separation via Calm Tonal Contrast, Not Wireframe Lines */
+  --ms-border: transparent;
+  --ms-border-strong: transparent;
+  --ms-hairline: rgba(20, 28, 39, 0.045);
 
-  /* Radii & layout geometry (4px grid) */
-  --ms-radius-sm: 4px;
-  --ms-radius-md: 6px;
-  --ms-radius-lg: 8px;
-  --ms-sidebar-expanded: 244px;
-  --ms-sidebar-collapsed: 60px;
-  --ms-topbar-height: 56px;
-  --ms-motion-fast: 150ms;
+  /* Industrial Semantic States (Soft, Calm, WCAG AA Compliant) */
+  --ms-success: #1b7242;
+  --ms-success-subtle: #e9f5ee;
+  --ms-warning: #a15810;
+  --ms-warning-subtle: #fbf2e4;
+  --ms-error: #b32d2d;
+  --ms-error-subtle: #fbeaea;
+  --ms-info: #2451a6;
+  --ms-info-subtle: #e9effa;
+
+  /* Zero Border Radius & Compact Spatial Geometry */
+  --ms-radius-sm: 0px;
+  --ms-radius-md: 0px;
+  --ms-radius-lg: 0px;
+  --ms-sidebar-expanded: 214px;
+  --ms-sidebar-collapsed: 50px;
+  --ms-topbar-height: 44px;
+  --ms-motion-fast: 140ms;
 }
 
 @theme {
@@ -59,6 +62,15 @@
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Enforce 0px sharp architectural geometry globally */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
 
   /* Shared Tailwind color tokens consuming CSS variables */
   --color-ms-brand: var(--ms-brand);
@@ -100,7 +112,7 @@
 }
 
 @layer base {
-  /* Preserve 16px root so Tailwind rem scales render at full crispness */
+  /* Compact, crisp 16px root with calm 13px compact body typography */
   html {
     font-size: 16px;
     font-family: var(--font-sans);
@@ -113,8 +125,8 @@
 
   body {
     font-family: var(--font-sans);
-    font-size: 0.875rem;
-    line-height: 1.55;
+    font-size: 0.8125rem;
+    line-height: 1.45;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
@@ -123,9 +135,53 @@
   select,
   textarea {
     font-family: inherit;
+    border-radius: 0px;
   }
 
-  /* Expressive, authoritative display hierarchy for headings */
+  /* Tactile, responsive interactive feel across all clickable controls */
+  button,
+  a {
+    transition:
+      background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+      opacity 140ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 110ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.985);
+  }
+
+  /* Calm, borderless recessed tonal inputs & selects */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    border: 0 !important;
+    background-color: var(--ms-surface-secondary);
+    transition:
+      background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):hover,
+  select:hover,
+  textarea:hover {
+    background-color: var(--ms-surface-hover);
+  }
+
+  aside select,
+  aside input {
+    background-color: var(--ms-rail-surface) !important;
+    color: var(--ms-rail-text) !important;
+  }
+
+  aside select:hover,
+  aside input:hover {
+    background-color: var(--ms-rail-hover) !important;
+  }
+
+  /* Expressive, compact display hierarchy for headings */
   h1,
   h2,
   h3,
@@ -138,20 +194,20 @@
   h1 {
     font-weight: 700;
     letter-spacing: -0.025em;
-    line-height: 1.2;
+    line-height: 1.18;
   }
 
   h2 {
     font-weight: 600;
     letter-spacing: -0.018em;
-    line-height: 1.28;
+    line-height: 1.24;
   }
 
   h3,
   h4 {
     font-weight: 600;
     letter-spacing: -0.012em;
-    line-height: 1.35;
+    line-height: 1.3;
   }
 
   code,
@@ -161,18 +217,18 @@
     font-family: var(--font-mono);
   }
 
-  /* Consistent WCAG 2.2 AA focus-visible indicator across all interactive elements */
+  /* Soft inset focus indicator — zero harsh border outlines */
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid var(--ms-brand);
-    outline-offset: 2px;
+    outline: none;
+    box-shadow: inset 0 0 0 1.5px var(--ms-brand);
   }
 
-  /* Enforce tabular numeric alignment and crisp headers on data tables */
+  /* Enforce tabular numeric alignment and crisp headers on dense data tables */
   table {
     font-variant-numeric: tabular-nums;
   }
@@ -181,6 +237,47 @@
     font-weight: 600;
     letter-spacing: 0.01em;
   }
+
+  tbody tr {
+    transition: background-color 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+/* Global architectural enforcement: zero border radius & borderless calm surfaces across all workspaces */
+[class*="rounded"] {
+  border-radius: 0px !important;
+}
+
+.border,
+.border-t,
+.border-b,
+.border-l,
+.border-r,
+.border-x,
+.border-y {
+  border-color: transparent !important;
+}
+
+.divide-y > :not(:first-child),
+.divide-x > :not(:first-child) {
+  border-color: var(--ms-hairline) !important;
+}
+
+/* Soft interactive elevation for elevated content planes on the mist canvas */
+.ms-plane {
+  background-color: var(--ms-surface);
+  box-shadow: 0 1px 2px rgba(20, 28, 39, 0.035);
+}
+
+.ms-interactive-tile {
+  transition:
+    background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ms-interactive-tile:hover {
+  background-color: var(--ms-brand-subtle);
 }
 
 @media print {

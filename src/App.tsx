@@ -789,17 +789,17 @@ export function App() {
           />
         )}
 
-        {/* Professional Surveying Instrument Navigation Rail (244px Expanded / 60px Collapsed) */}
+        {/* Calm Matte Slate Navigation Rail (214px Expanded / 50px Collapsed, 0px radius, borderless) */}
         <aside
           aria-label="Workspace navigation"
-          className={`no-print fixed lg:sticky top-0 left-0 z-40 h-screen shrink-0 bg-ms-rail-bg text-ms-rail-text flex flex-col border-r border-ms-rail-border transition-[transform,width] duration-150 lg:translate-x-0 ${
-            sidebarCollapsed ? 'lg:w-[60px] w-[244px]' : 'w-[244px]'
+          className={`no-print fixed lg:sticky top-0 left-0 z-40 h-screen shrink-0 bg-ms-rail-bg text-ms-rail-text flex flex-col transition-[transform,width] duration-150 lg:translate-x-0 ${
+            sidebarCollapsed ? 'lg:w-[50px] w-[214px]' : 'w-[214px]'
           } ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
         >
           {/* Brand Header */}
           <div
-            className={`h-14 flex items-center border-b border-ms-rail-border shrink-0 ${
-              sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+            className={`h-11 flex items-center bg-ms-rail-surface/40 shrink-0 ${
+              sidebarCollapsed ? 'justify-center px-1.5' : 'justify-between px-3'
             }`}
           >
             <a
@@ -819,49 +819,48 @@ export function App() {
                 onClick={() => setSidebarCollapsed(true)}
                 aria-label="Collapse sidebar"
                 title="Collapse sidebar"
-                className="hidden lg:inline-flex p-1.5 rounded-[6px] text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
+                className="hidden lg:inline-flex p-1 text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
               >
-                <PanelLeftClose className="w-4 h-4" />
+                <PanelLeftClose className="w-3.5 h-3.5" />
               </button>
             )}
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
               aria-label="Close navigation menu"
-              className="lg:hidden p-2 rounded-[6px] text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
+              className="lg:hidden p-1.5 text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           {sidebarCollapsed && (
-            <div className="hidden lg:flex flex-col items-center gap-1.5 py-2 border-b border-ms-rail-border">
+            <div className="hidden lg:flex flex-col items-center gap-1 py-1.5 bg-ms-rail-surface/25">
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed(false)}
                 aria-label="Expand sidebar"
                 title="Expand sidebar"
-                className="p-2 rounded-[6px] text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
+                className="p-1.5 text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
               >
-                <PanelLeftOpen className="w-4 h-4" />
+                <PanelLeftOpen className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={() => setWorkspaceModalOpen(true)}
                 aria-label="Switch workspace, role, surface, or units"
                 title={`Workspace: ${activeWorkspace.name} · Role: ${ROLE_LABELS[currentRole].label}`}
-                className="p-2 rounded-[6px] text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
+                className="p-1.5 text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text"
               >
-                <SlidersHorizontal className="w-4 h-4" />
+                <SlidersHorizontal className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
 
-          {/* Workspace, Role & Surface Switcher (Expanded Mode) */}
+          {/* Compact Workspace, Role & Surface Switcher (Expanded Mode) */}
           {!sidebarCollapsed && (
-            <div className="px-3 py-3 border-b border-ms-rail-border space-y-2">
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-ms-rail-muted">Workspace</span>
+            <div className="px-2.5 py-2 bg-ms-rail-surface/35 space-y-1.5">
+              <div className="grid grid-cols-1 gap-1.5">
                 <select
                   aria-label="Active workspace"
                   value={activeWorkspace.id}
@@ -872,7 +871,7 @@ export function App() {
                       setSurface('workspace');
                     });
                   }}
-                  className="w-full h-9 lg:h-8 px-2 text-xs rounded-[6px] bg-ms-rail-surface border border-ms-rail-border text-ms-rail-text hover:border-ms-brand-border/50"
+                  className="w-full h-7 px-2 text-[11.5px] bg-ms-rail-surface text-ms-rail-text hover:bg-ms-rail-hover"
                 >
                   {platformState.workspaces.map((ws) => (
                     <option key={ws.id} value={ws.id} className="bg-ms-rail-bg text-ms-rail-text">
@@ -880,15 +879,12 @@ export function App() {
                     </option>
                   ))}
                 </select>
-              </label>
 
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-ms-rail-muted">Role</span>
                 <select
                   aria-label="Active RBAC role"
                   value={currentRole}
                   onChange={(e) => setCurrentRole(e.target.value as WorkspaceRole)}
-                  className="w-full h-9 lg:h-8 px-2 text-xs rounded-[6px] bg-ms-rail-surface border border-ms-rail-border text-ms-rail-text hover:border-ms-brand-border/50"
+                  className="w-full h-7 px-2 text-[11.5px] bg-ms-rail-surface text-ms-rail-text hover:bg-ms-rail-hover"
                 >
                   {(Object.keys(ROLE_LABELS) as WorkspaceRole[]).map((roleKey) => (
                     <option key={roleKey} value={roleKey} className="bg-ms-rail-bg text-ms-rail-text">
@@ -896,17 +892,17 @@ export function App() {
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
 
               {/* Surface Switcher — Operator Console strictly hidden for non-operators */}
-              <div className="flex flex-wrap items-center gap-1 p-0.5 bg-ms-rail-surface rounded-[6px] border border-ms-rail-border">
+              <div className="flex flex-wrap items-center gap-0.5 p-0.5 bg-ms-rail-bg/60">
                 <button
                   type="button"
                   onClick={() => switchSurface('workspace')}
-                  className={`flex-1 h-9 lg:h-7 px-2 text-[11px] font-medium rounded-[4px] transition-colors ${
+                  className={`flex-1 h-6 px-1.5 text-[11px] font-medium transition-colors ${
                     surface === 'workspace'
                       ? 'bg-ms-rail-active text-white'
-                      : 'text-ms-rail-muted hover:text-ms-rail-text'
+                      : 'text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text'
                   }`}
                 >
                   Workspace
@@ -914,10 +910,10 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => switchSurface('client-portal')}
-                  className={`flex-1 h-9 lg:h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-medium rounded-[4px] transition-colors ${
+                  className={`flex-1 h-6 inline-flex items-center justify-center gap-1 px-1.5 text-[11px] font-medium transition-colors ${
                     surface === 'client-portal'
                       ? 'bg-ms-rail-active text-white'
-                      : 'text-ms-rail-muted hover:text-ms-rail-text'
+                      : 'text-ms-rail-muted hover:bg-ms-rail-hover hover:text-ms-rail-text'
                   }`}
                 >
                   <Users className="w-3 h-3" />
@@ -927,7 +923,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => switchSurface('platform-operator')}
-                    className={`w-full h-9 lg:h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-medium rounded-[4px] transition-colors ${
+                    className={`w-full h-6 inline-flex items-center justify-center gap-1 px-1.5 text-[11px] font-medium transition-colors ${
                       surface === 'platform-operator'
                         ? 'bg-ms-rail-active text-white'
                         : 'text-ms-rail-text/80 hover:bg-ms-rail-hover hover:text-white'
@@ -943,9 +939,9 @@ export function App() {
 
           {/* Surface-Scoped Navigation Rail */}
           {surface === 'client-portal' ? (
-            <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-3" aria-label="Client portal navigation">
+            <nav className="flex-1 overflow-y-auto px-2 py-2 space-y-2" aria-label="Client portal navigation">
               {!sidebarCollapsed && (
-                <div className="px-2.5 text-[11px] font-medium text-ms-rail-muted">
+                <div className="px-2 text-[10.5px] font-medium text-ms-rail-muted">
                   Client Portal Surface
                 </div>
               )}
@@ -953,34 +949,34 @@ export function App() {
                 type="button"
                 title="Shared Survey Deliverables"
                 onClick={() => setSidebarOpen(false)}
-                className={`w-full h-11 lg:h-9 flex items-center rounded-[6px] text-[13px] bg-ms-rail-active text-white font-medium whitespace-nowrap ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+                className={`w-full h-9 lg:h-7 flex items-center text-[12.5px] bg-ms-rail-active text-white font-medium whitespace-nowrap ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-2'
                 }`}
               >
-                <Users className="w-[17px] h-[17px] shrink-0 text-white" />
+                <Users className="w-4 h-4 shrink-0 text-white" />
                 {!sidebarCollapsed && <span className="truncate">Shared Deliverables</span>}
               </button>
               {!sidebarCollapsed && (
-                <p className="px-2.5 text-[11px] text-ms-rail-muted leading-relaxed">
-                  Isolated read-only client surface. Subscriber practice routes and tools are hidden while viewing client deliverables.
+                <p className="px-2 text-[11px] text-ms-rail-muted leading-snug">
+                  Isolated read-only client surface. Subscriber routes are hidden while viewing client deliverables.
                 </p>
               )}
               <button
                 type="button"
                 title="Return to Subscriber Workspace"
                 onClick={() => switchSurface('workspace')}
-                className={`w-full h-11 lg:h-9 flex items-center rounded-[6px] text-[13px] text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white transition-colors whitespace-nowrap ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+                className={`w-full h-9 lg:h-7 flex items-center text-[12.5px] text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white transition-colors whitespace-nowrap ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-2'
                 }`}
               >
-                <LayoutDashboard className="w-[17px] h-[17px] shrink-0 text-ms-rail-muted" />
+                <LayoutDashboard className="w-4 h-4 shrink-0 text-ms-rail-muted" />
                 {!sidebarCollapsed && <span className="truncate">Return to Workspace</span>}
               </button>
             </nav>
           ) : surface === 'platform-operator' ? (
-            <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-3" aria-label="Platform operator navigation">
+            <nav className="flex-1 overflow-y-auto px-2 py-2 space-y-2" aria-label="Platform operator navigation">
               {!sidebarCollapsed && (
-                <div className="px-2.5 text-[11px] font-medium text-ms-rail-muted">
+                <div className="px-2 text-[10.5px] font-medium text-ms-rail-muted">
                   Platform Administration
                 </div>
               )}
@@ -988,36 +984,36 @@ export function App() {
                 type="button"
                 title="Tenants & Module Registry"
                 onClick={() => setSidebarOpen(false)}
-                className={`w-full h-11 lg:h-9 flex items-center rounded-[6px] text-[13px] bg-ms-rail-active text-white font-medium whitespace-nowrap ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+                className={`w-full h-9 lg:h-7 flex items-center text-[12.5px] bg-ms-rail-active text-white font-medium whitespace-nowrap ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-2'
                 }`}
               >
-                <Shield className="w-[17px] h-[17px] shrink-0 text-white" />
+                <Shield className="w-4 h-4 shrink-0 text-white" />
                 {!sidebarCollapsed && <span className="truncate">Tenants &amp; Modules</span>}
               </button>
               {!sidebarCollapsed && (
-                <p className="px-2.5 text-[11px] text-ms-rail-muted leading-relaxed">
-                  Operator console isolated from subscriber parcel tools. Return to workspace to access surveying views.
+                <p className="px-2 text-[11px] text-ms-rail-muted leading-snug">
+                  Operator console isolated from subscriber parcel tools. Return to workspace for surveying views.
                 </p>
               )}
               <button
                 type="button"
                 title="Return to Subscriber Workspace"
                 onClick={() => switchSurface('workspace')}
-                className={`w-full h-11 lg:h-9 flex items-center rounded-[6px] text-[13px] text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white transition-colors whitespace-nowrap ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+                className={`w-full h-9 lg:h-7 flex items-center text-[12.5px] text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white transition-colors whitespace-nowrap ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-2'
                 }`}
               >
-                <LayoutDashboard className="w-[17px] h-[17px] shrink-0 text-ms-rail-muted" />
+                <LayoutDashboard className="w-4 h-4 shrink-0 text-ms-rail-muted" />
                 {!sidebarCollapsed && <span className="truncate">Exit Operator Console</span>}
               </button>
             </nav>
           ) : (
-            <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-3.5" aria-label="Surveying modules">
+            <nav className="flex-1 overflow-y-auto px-2 py-2 space-y-2.5" aria-label="Surveying modules">
               {SIDEBAR_GROUPS.map((grp) => (
                 <div key={grp.group} className="space-y-0.5">
                   {!sidebarCollapsed && (
-                    <div className="px-2.5 pb-1 text-[11px] font-medium text-ms-rail-muted">
+                    <div className="px-2 pb-0.5 text-[10.5px] font-medium text-ms-rail-muted">
                       {grp.group}
                     </div>
                   )}
@@ -1044,8 +1040,8 @@ export function App() {
                         title={lockHint}
                         aria-current={active ? 'page' : undefined}
                         onClick={() => navigateTo(item.id)}
-                        className={`relative w-full h-11 lg:h-8 flex items-center rounded-[6px] text-[13px] transition-colors whitespace-nowrap ${
-                          sidebarCollapsed ? 'justify-center px-0' : 'justify-between gap-2 px-2.5'
+                        className={`relative w-full h-9 lg:h-7 flex items-center text-[12.5px] transition-colors whitespace-nowrap ${
+                          sidebarCollapsed ? 'justify-center px-0' : 'justify-between gap-1.5 px-2'
                         } ${
                           active
                             ? 'bg-ms-rail-active text-white font-medium'
@@ -1054,9 +1050,9 @@ export function App() {
                               : 'text-ms-rail-muted/70 hover:bg-ms-rail-hover font-normal'
                         }`}
                       >
-                        <span className="inline-flex items-center gap-2.5 min-w-0">
+                        <span className="inline-flex items-center gap-2 min-w-0">
                           <Icon
-                            className={`w-[17px] h-[17px] shrink-0 ${
+                            className={`w-[15px] h-[15px] shrink-0 ${
                               active ? 'text-white' : 'text-ms-rail-muted'
                             }`}
                           />
@@ -1067,7 +1063,7 @@ export function App() {
                         )}
                         {sidebarCollapsed && locked && (
                           <span
-                            className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-ms-rail-muted"
+                            className="absolute top-1 right-1 w-1.5 h-1.5 bg-ms-rail-muted"
                             aria-hidden="true"
                           />
                         )}
@@ -1081,54 +1077,48 @@ export function App() {
 
           {/* Compact Measurement Units Footer (Expanded Mode) */}
           {!sidebarCollapsed && (
-            <div className="p-3 border-t border-ms-rail-border space-y-2 bg-ms-rail-surface/50">
-              <div className="grid grid-cols-2 gap-2">
-                <label className="space-y-1">
-                  <span className="block text-[11px] text-ms-rail-muted">Area</span>
-                  <select
-                    aria-label="Global area display unit"
-                    value={areaUnit}
-                    onChange={(e) => {
-                      const next = e.target.value as AreaUnit;
-                      setAreaUnit(next);
-                      handleUpdatePreferences({ ...preferences, areaUnit: next });
-                    }}
-                    className="w-full h-8 lg:h-7 px-1.5 text-xs rounded-[4px] bg-ms-rail-surface border border-ms-rail-border text-ms-rail-text"
-                  >
-                    <option value="ha">ha</option>
-                    <option value="acres">ac</option>
-                    <option value="m2">m²</option>
-                    <option value="decimals">dec</option>
-                    <option value="ft2">ft²</option>
-                  </select>
-                </label>
-                <label className="space-y-1">
-                  <span className="block text-[11px] text-ms-rail-muted">Length</span>
-                  <select
-                    aria-label="Global length display unit"
-                    value={lengthUnit}
-                    onChange={(e) => {
-                      const next = e.target.value as LengthUnit;
-                      setLengthUnit(next);
-                      handleUpdatePreferences({ ...preferences, lengthUnit: next });
-                    }}
-                    className="w-full h-8 lg:h-7 px-1.5 text-xs rounded-[4px] bg-ms-rail-surface border border-ms-rail-border text-ms-rail-text"
-                  >
-                    <option value="m">m</option>
-                    <option value="ft">ft</option>
-                    <option value="yd">yd</option>
-                    <option value="km">km</option>
-                  </select>
-                </label>
+            <div className="px-2.5 py-2 space-y-1.5 bg-ms-rail-surface/55">
+              <div className="grid grid-cols-2 gap-1.5">
+                <select
+                  aria-label="Global area display unit"
+                  value={areaUnit}
+                  onChange={(e) => {
+                    const next = e.target.value as AreaUnit;
+                    setAreaUnit(next);
+                    handleUpdatePreferences({ ...preferences, areaUnit: next });
+                  }}
+                  className="w-full h-6 px-1.5 text-[11px] bg-ms-rail-surface text-ms-rail-text hover:bg-ms-rail-hover"
+                >
+                  <option value="ha">Area: ha</option>
+                  <option value="acres">Area: ac</option>
+                  <option value="m2">Area: m²</option>
+                  <option value="decimals">Area: dec</option>
+                  <option value="ft2">Area: ft²</option>
+                </select>
+                <select
+                  aria-label="Global length display unit"
+                  value={lengthUnit}
+                  onChange={(e) => {
+                    const next = e.target.value as LengthUnit;
+                    setLengthUnit(next);
+                    handleUpdatePreferences({ ...preferences, lengthUnit: next });
+                  }}
+                  className="w-full h-6 px-1.5 text-[11px] bg-ms-rail-surface text-ms-rail-text hover:bg-ms-rail-hover"
+                >
+                  <option value="m">Len: m</option>
+                  <option value="ft">Len: ft</option>
+                  <option value="yd">Len: yd</option>
+                  <option value="km">Len: km</option>
+                </select>
               </div>
-              <div className="text-[11px] text-ms-rail-muted flex items-center justify-between pt-0.5 font-mono">
-                <span>WGS84 · EPSG:4326</span>
+              <div className="text-[10.5px] text-ms-rail-muted flex items-center justify-between font-mono">
+                <span>WGS84 · 4326</span>
                 <button
                   type="button"
                   onClick={() => navigateTo('ops-billing')}
                   className="text-[#93C5FD] hover:underline capitalize font-sans font-medium"
                 >
-                  {activeWorkspace.tier} Plan
+                  {activeWorkspace.tier}
                 </button>
               </div>
             </div>
@@ -1137,14 +1127,14 @@ export function App() {
 
         {/* Main Workspace Column */}
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Compact 56px Engineering Top Bar */}
-          <header className="no-print sticky top-0 z-30 h-14 bg-ms-topbar border-b border-ms-border px-4 lg:px-6 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
+          {/* Compact 44px Borderless Soft Top Bar */}
+          <header className="no-print sticky top-0 z-30 h-11 bg-ms-topbar shadow-[0_1px_2px_rgba(20,28,39,0.04)] px-3 lg:px-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
                 aria-label="Open navigation menu"
-                className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-[6px] border border-ms-border text-ms-secondary hover:bg-ms-surface-secondary"
+                className="lg:hidden inline-flex items-center justify-center w-8 h-8 bg-ms-surface-secondary text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink"
               >
                 <Menu className="w-4 h-4" />
               </button>
@@ -1211,17 +1201,17 @@ export function App() {
               </nav>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               {/* Collapsed-rail fallback button to access Workspace / Role / Surface / Units */}
               {sidebarCollapsed && (
                 <button
                   type="button"
                   onClick={() => setWorkspaceModalOpen(true)}
-                  className="hidden lg:inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium rounded-[6px] border border-ms-border bg-ms-surface text-ms-ink hover:bg-ms-surface-secondary whitespace-nowrap"
+                  className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2 text-[11.5px] font-medium bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover whitespace-nowrap"
                   title="Switch workspace, role, surface, or units"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 text-ms-secondary" />
-                  <span className="max-w-[140px] truncate">{activeWorkspace.name}</span>
+                  <span className="max-w-[130px] truncate">{activeWorkspace.name}</span>
                 </button>
               )}
 
@@ -1233,13 +1223,13 @@ export function App() {
                     type="button"
                     onClick={() => setCommandOpen(true)}
                     aria-label="Open global workspace search (Ctrl+K)"
-                    className="hidden md:inline-flex items-center justify-between gap-3 h-8 w-56 lg:w-64 px-2.5 text-xs bg-ms-surface border border-ms-border rounded-[6px] text-ms-muted hover:border-ms-border-strong hover:text-ms-ink transition-colors"
+                    className="hidden md:inline-flex items-center justify-between gap-2 h-7 w-52 lg:w-60 px-2.5 text-[11.5px] bg-ms-surface-secondary text-ms-muted hover:bg-ms-surface-hover hover:text-ms-ink transition-colors"
                   >
-                    <span className="inline-flex items-center gap-2 truncate">
+                    <span className="inline-flex items-center gap-1.5 truncate">
                       <Search className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">Search parcels, titles, jobs…</span>
                     </span>
-                    <kbd className="font-mono text-[10px] text-ms-secondary px-1 py-0.5 bg-ms-surface-secondary border border-ms-border rounded">
+                    <kbd className="font-mono text-[10px] text-ms-secondary px-1 py-0.5 bg-ms-surface">
                       ⌘K
                     </kbd>
                   </button>
@@ -1249,12 +1239,12 @@ export function App() {
                     type="button"
                     onClick={() => setCommandOpen(true)}
                     aria-label="Search workspace"
-                    className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-[6px] border border-ms-border bg-ms-surface text-ms-secondary hover:text-ms-ink"
+                    className="md:hidden inline-flex items-center justify-center w-8 h-8 bg-ms-surface-secondary text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink"
                   >
                     <Search className="w-4 h-4" />
                   </button>
 
-                  <div className="hidden xl:flex items-center pr-1.5 border-r border-ms-border">
+                  <div className="hidden xl:flex items-center px-1.5">
                     <StatusIndicator status="active" label="Local synced" />
                   </div>
 
@@ -1298,7 +1288,7 @@ export function App() {
 
           {/* Dismissible Local Import / Save Notification */}
           {importNotice && (
-            <div className="no-print px-4 lg:px-6 pt-3">
+            <div className="no-print px-2.5 lg:px-3 pt-2">
               <NoticeBanner
                 tone={importNotice.kind === 'ok' ? 'success' : 'error'}
                 onDismiss={() => setImportNotice(null)}
@@ -1308,8 +1298,8 @@ export function App() {
             </div>
           )}
 
-          {/* Main Content Viewport (extra bottom padding on mobile for bottom nav bar) */}
-          <main className="flex-1 p-4 pb-20 lg:p-5 lg:pb-5 max-w-[1600px] w-full mx-auto flex flex-col">
+          {/* Compact Main Content Viewport */}
+          <main className="flex-1 p-2.5 pb-14 lg:p-3 lg:pb-3 max-w-[1640px] w-full mx-auto flex flex-col">
             {/* EXPLICIT SURFACE A: CLIENT PORTAL */}
             {surface === 'client-portal' && (
               <ClientPortalSurface
@@ -1455,9 +1445,9 @@ export function App() {
 
             {/* ROUTE 1: MAP-FIRST PLOTS PORTFOLIO, SATELLITE GIS & SPATIAL INSPECTOR */}
             {canRenderWorkspaceRoute && route === 'plots' && (
-              <div className="flex flex-col flex-1 gap-3">
+              <div className="flex flex-col flex-1 gap-2">
                 {/* Compact Mobile/Tablet Pane Switcher (zero map-only actions — WEB-03) */}
-                <div className="flex lg:hidden items-center gap-1 p-1 bg-ms-surface border border-ms-border rounded-[6px]">
+                <div className="flex lg:hidden items-center gap-0.5 p-0.5 bg-ms-surface">
                   {(
                     [
                       { id: 'list', label: `Portfolio (${filteredParcels.length})` },
@@ -1472,7 +1462,7 @@ export function App() {
                       key={tab.id}
                       type="button"
                       onClick={() => setMobilePlotsPane(tab.id)}
-                      className={`flex-1 py-2 text-xs font-medium rounded-[4px] whitespace-nowrap ${
+                      className={`flex-1 py-1.5 text-xs font-medium whitespace-nowrap ${
                         mobilePlotsPane === tab.id
                           ? 'bg-ms-brand text-white'
                           : 'text-ms-secondary hover:bg-ms-surface-secondary'
@@ -1484,13 +1474,13 @@ export function App() {
                 </div>
 
                 <div
-                  className={`grid grid-cols-1 gap-3 flex-1 min-h-[calc(100vh-148px)] ${
+                  className={`grid grid-cols-1 gap-2 flex-1 min-h-[calc(100vh-110px)] ${
                     showPortfolioDrawer && showInspectorDrawer
-                      ? 'lg:grid-cols-[272px_minmax(0,1fr)_356px]'
+                      ? 'lg:grid-cols-[248px_minmax(0,1fr)_336px]'
                       : showPortfolioDrawer
-                        ? 'lg:grid-cols-[272px_minmax(0,1fr)]'
+                        ? 'lg:grid-cols-[248px_minmax(0,1fr)]'
                         : showInspectorDrawer
-                          ? 'lg:grid-cols-[minmax(0,1fr)_356px]'
+                          ? 'lg:grid-cols-[minmax(0,1fr)_336px]'
                           : 'lg:grid-cols-1'
                   }`}
                 >
@@ -1503,11 +1493,11 @@ export function App() {
                         : showPortfolioDrawer
                           ? 'hidden lg:flex'
                           : 'hidden'
-                    } flex-col bg-ms-surface border border-ms-border rounded-[6px] overflow-hidden`}
+                    } flex-col bg-ms-surface overflow-hidden`}
                   >
-                    <div className="p-3.5 border-b border-ms-border space-y-2.5">
+                    <div className="p-2.5 bg-ms-surface-secondary/50 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <h1 className="text-sm font-semibold text-ms-ink">Local Portfolio</h1>
+                        <h1 className="text-[13px] font-semibold text-ms-ink">Local Portfolio</h1>
                         <Button
                           variant="primary"
                           size="sm"
@@ -1714,29 +1704,29 @@ export function App() {
                       mobilePlotsPane === 'map' ? 'flex' : 'hidden lg:flex'
                     } flex-col min-w-0 gap-2`}
                   >
-                    <div className="bg-ms-surface border border-ms-border rounded-[6px] px-3 py-2 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
+                    <div className="bg-ms-surface px-2.5 py-1.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setShowPortfolioDrawer((v) => !v)}
                           title={showPortfolioDrawer ? 'Hide portfolio drawer' : 'Show portfolio drawer'}
                           aria-label={showPortfolioDrawer ? 'Hide portfolio drawer' : 'Show portfolio drawer'}
-                          className={`hidden lg:inline-flex items-center justify-center w-7 h-7 rounded-[4px] border transition-colors ${
+                          className={`hidden lg:inline-flex items-center justify-center w-7 h-7 transition-colors ${
                             showPortfolioDrawer
-                              ? 'bg-ms-brand-subtle border-ms-brand-border text-ms-brand'
-                              : 'bg-ms-surface border-ms-border text-ms-secondary hover:bg-ms-surface-secondary'
+                              ? 'bg-ms-brand-subtle text-ms-brand'
+                              : 'bg-ms-surface-secondary text-ms-secondary hover:bg-ms-surface-hover'
                           }`}
                         >
                           <PanelLeft className="w-3.5 h-3.5" />
                         </button>
 
-                        <div className="flex items-center gap-0.5 p-0.5 bg-ms-surface-secondary border border-ms-border rounded-[6px]">
+                        <div className="flex items-center gap-0.5 p-0.5 bg-ms-surface-secondary">
                           <button
                             type="button"
                             onClick={() => setPlotsMapView('satellite')}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[4px] whitespace-nowrap transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                               plotsMapView === 'satellite'
-                                ? 'bg-ms-surface text-ms-ink border border-ms-border'
+                                ? 'bg-ms-surface text-ms-ink'
                                 : 'text-ms-secondary hover:text-ms-ink'
                             }`}
                           >
@@ -1746,9 +1736,9 @@ export function App() {
                           <button
                             type="button"
                             onClick={() => setPlotsMapView('vector')}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[4px] whitespace-nowrap transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                               plotsMapView === 'vector'
-                                ? 'bg-ms-surface text-ms-ink border border-ms-border'
+                                ? 'bg-ms-surface text-ms-ink'
                                 : 'text-ms-secondary hover:text-ms-ink'
                             }`}
                           >
@@ -1759,7 +1749,7 @@ export function App() {
                       </div>
 
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-xs text-ms-muted hidden xl:block truncate">
+                        <span className="text-[11.5px] text-ms-muted hidden xl:block truncate">
                           {plotsMapView === 'satellite'
                             ? 'WGS84 · Geodesic Ruler · RTK NMEA · Setbacks'
                             : 'Offline CAD Projection · Edge Bearings · Revision Diff'}
@@ -1769,10 +1759,10 @@ export function App() {
                           onClick={() => setShowInspectorDrawer((v) => !v)}
                           title={showInspectorDrawer ? 'Hide parcel inspector' : 'Show parcel inspector'}
                           aria-label={showInspectorDrawer ? 'Hide parcel inspector' : 'Show parcel inspector'}
-                          className={`hidden lg:inline-flex items-center justify-center w-7 h-7 rounded-[4px] border transition-colors ${
+                          className={`hidden lg:inline-flex items-center justify-center w-7 h-7 transition-colors ${
                             showInspectorDrawer
-                              ? 'bg-ms-brand-subtle border-ms-brand-border text-ms-brand'
-                              : 'bg-ms-surface border-ms-border text-ms-secondary hover:bg-ms-surface-secondary'
+                              ? 'bg-ms-brand-subtle text-ms-brand'
+                              : 'bg-ms-surface-secondary text-ms-secondary hover:bg-ms-surface-hover'
                           }`}
                         >
                           <PanelRight className="w-3.5 h-3.5" />
@@ -2164,11 +2154,11 @@ export function App() {
               ))}
           </main>
 
-          {/* Compact Mobile Bottom Navigation Bar (Subscriber Workspace only) */}
+          {/* Compact 48px Borderless Mobile Bottom Navigation Bar */}
           {surface === 'workspace' && (
             <nav
               aria-label="Mobile quick navigation"
-              className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-ms-surface border-t border-ms-border grid grid-cols-5"
+              className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 h-12 bg-ms-surface shadow-[0_-1px_4px_rgba(20,28,39,0.08)] grid grid-cols-5"
             >
               {(
                 [
@@ -2186,8 +2176,8 @@ export function App() {
                     type="button"
                     onClick={() => navigateTo(item.id)}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-                      active ? 'text-ms-brand' : 'text-ms-secondary hover:text-ms-ink'
+                    className={`flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium transition-colors ${
+                      active ? 'bg-ms-brand-subtle text-ms-brand' : 'text-ms-secondary hover:text-ms-ink'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -2198,7 +2188,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-ms-secondary hover:text-ms-ink"
+                className="flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-ms-secondary hover:text-ms-ink"
               >
                 <Menu className="w-4 h-4" />
                 <span>More</span>
