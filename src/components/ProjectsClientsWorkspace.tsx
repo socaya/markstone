@@ -22,6 +22,7 @@ import type {
 } from '../types/parcel';
 import { ContextMenuButton, useMarkstoneContextMenu, type ContextMenuItem } from './ui/ContextMenu';
 import { Button, PageHeader, StatusIndicator } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface ProjectsClientsWorkspaceProps {
   workspaceId: string;
@@ -695,118 +696,153 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
             </Button>
           </form>
 
-          <div className="bg-ms-surface overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[12.5px]">
-                <thead>
-                  <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary">
-                    <th className="py-2 px-3 font-medium">Client</th>
-                    <th className="py-2 px-3 font-medium">Type</th>
-                    <th className="py-2 px-3 font-medium text-right">Jobs / Billed</th>
-                    <th className="py-2 px-3 font-medium text-right">Active Shares</th>
-                    <th className="py-2 px-3 font-medium text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ms-border">
-                  {clients.map((c) => {
-                    const activeCount = shareGrants.filter(
-                      (g) => g.clientId === c.id && g.status === 'active'
-                    ).length;
-                    const cliJobs = workspaceJobs.filter(
-                      (j) =>
-                        j.clientId === c.id ||
-                        j.clientName.toLowerCase() === c.name.toLowerCase()
-                    );
-                    const cliInvoices = workspaceInvoices.filter(
-                      (inv) =>
-                        inv.clientId === c.id ||
-                        inv.clientName.toLowerCase() === c.name.toLowerCase()
-                    );
-                    const cliBilled = cliInvoices.reduce((s, inv) => s + inv.grandTotal, 0);
-                    const cliCtxItems: ContextMenuItem[] = [
-                      {
-                        id: 'portal',
-                        label: 'Open Client Portal',
-                        icon: <Share2 className="w-3.5 h-3.5" />,
-                        onSelect: () => onOpenClientPortal(c.id),
+          <Table<ClientDirectoryRecord>
+            tableId="projectsclients.clients"
+            columnVisibilityToggle
+            paginate
+            defaultPageSize={25}
+            rows={clients}
+            rowKey={(c) => c.id}
+            empty={<>No clients registered yet.</>}
+            columns={[
+              {
+                id: 'client',
+                header: 'Client',
+                sortable: true,
+                sortKey: (c) => c.name,
+                cell: (c) => (
+                  <>
+                    <div className="font-medium text-ms-ink">{c.name}</div>
+                    <div className="text-[11px] text-ms-muted">
+                      {c.contactEmail} · {c.phone}
+                    </div>
+                  </>
+                ),
+              },
+              {
+                id: 'type',
+                header: 'Type',
+                sortable: true,
+                sortKey: (c) => c.organisationType,
+                cell: (c) => (
+                  <span className="capitalize text-ms-secondary">{c.organisationType}</span>
+                ),
+              },
+              {
+                id: 'jobsBilled',
+                header: 'Jobs / Billed',
+                align: 'right',
+                sortable: true,
+                sortKey: (c) => {
+                  const cliInvoices = workspaceInvoices.filter(
+                    (inv) =>
+                      inv.clientId === c.id ||
+                      inv.clientName.toLowerCase() === c.name.toLowerCase()
+                  );
+                  return cliInvoices.reduce((s, inv) => s + inv.grandTotal, 0);
+                },
+                cell: (c) => {
+                  const cliJobs = workspaceJobs.filter(
+                    (j) =>
+                      j.clientId === c.id ||
+                      j.clientName.toLowerCase() === c.name.toLowerCase()
+                  );
+                  const cliInvoices = workspaceInvoices.filter(
+                    (inv) =>
+                      inv.clientId === c.id ||
+                      inv.clientName.toLowerCase() === c.name.toLowerCase()
+                  );
+                  const cliBilled = cliInvoices.reduce((s, inv) => s + inv.grandTotal, 0);
+                  return (
+                    <span className="font-mono text-[11.5px] tabular-nums text-ms-secondary">
+                      {cliJobs.length} jobs · ${cliBilled.toLocaleString()}
+                    </span>
+                  );
+                },
+              },
+              {
+                id: 'activeShares',
+                header: 'Active Shares',
+                align: 'right',
+                numeric: true,
+                sortable: true,
+                sortKey: (c) =>
+                  shareGrants.filter((g) => g.clientId === c.id && g.status === 'active').length,
+                cell: (c) => {
+                  const activeCount = shareGrants.filter(
+                    (g) => g.clientId === c.id && g.status === 'active'
+                  ).length;
+                  return <span className="text-ms-brand font-semibold">{activeCount}</span>;
+                },
+              },
+              {
+                id: 'actions',
+                header: '',
+                align: 'right',
+                cell: (c) => {
+                  const cliCtxItems: ContextMenuItem[] = [
+                    {
+                      id: 'portal',
+                      label: 'Open Client Portal',
+                      icon: <Share2 className="w-3.5 h-3.5" />,
+                      onSelect: () => onOpenClientPortal(c.id),
+                    },
+                    ...(canManageProjects && onUpdateClient
+                      ? [
+                          {
+                            id: 'edit-client',
+                            label: 'Edit Client Details',
+                            icon: <Edit3 className="w-3.5 h-3.5" />,
+                            onSelect: () => handleStartEditClient(c),
+                          },
+                        ]
+                      : []),
+                    {
+                      id: 'copy-contact',
+                      label: 'Copy Contact Info',
+                      icon: <Copy className="w-3.5 h-3.5" />,
+                      onSelect: () => {
+                        const txt = `${c.name} | ${c.contactEmail} | ${c.phone}`;
+                        if (navigator.clipboard?.writeText) {
+                          navigator.clipboard.writeText(txt).catch(() => {});
+                        }
                       },
-                      ...(canManageProjects && onUpdateClient
-                        ? [
-                            {
-                              id: 'edit-client',
-                              label: 'Edit Client Details',
-                              icon: <Edit3 className="w-3.5 h-3.5" />,
-                              onSelect: () => handleStartEditClient(c),
-                            },
-                          ]
-                        : []),
-                      {
-                        id: 'copy-contact',
-                        label: 'Copy Contact Info',
-                        icon: <Copy className="w-3.5 h-3.5" />,
-                        onSelect: () => {
-                          const txt = `${c.name} | ${c.contactEmail} | ${c.phone}`;
-                          if (navigator.clipboard?.writeText) {
-                            navigator.clipboard.writeText(txt).catch(() => {});
-                          }
-                        },
-                      },
-                      ...(canManageProjects && onDeleteClient
-                        ? [
-                            {
-                              id: 'delete-client',
-                              label: 'Delete Client',
-                              icon: <Trash2 className="w-3.5 h-3.5" />,
-                              danger: true,
-                              dividerBefore: true,
-                              onSelect: () => onDeleteClient(c.id),
-                            },
-                          ]
-                        : []),
-                    ];
-                    return (
-                      <tr
-                        key={c.id}
-                        onContextMenu={(e) => openItemContextMenu(e, cliCtxItems)}
-                        className="hover:bg-ms-surface-hover"
+                    },
+                    ...(canManageProjects && onDeleteClient
+                      ? [
+                          {
+                            id: 'delete-client',
+                            label: 'Delete Client',
+                            icon: <Trash2 className="w-3.5 h-3.5" />,
+                            danger: true,
+                            dividerBefore: true,
+                            onSelect: () => onDeleteClient(c.id),
+                          },
+                        ]
+                      : []),
+                  ];
+                  return (
+                    <div
+                      onContextMenu={(e) => openItemContextMenu(e, cliCtxItems)}
+                      className="inline-flex items-center gap-1.5 justify-end whitespace-nowrap"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpenClientPortal(c.id)}
+                        className="text-xs text-ms-brand font-medium hover:underline"
                       >
-                        <td className="py-2.5 px-3">
-                          <div className="font-medium text-ms-ink">{c.name}</div>
-                          <div className="text-[11px] text-ms-muted">
-                            {c.contactEmail} · {c.phone}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 capitalize text-ms-secondary">
-                          {c.organisationType}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-[11.5px] tabular-nums text-ms-secondary">
-                          {cliJobs.length} jobs · ${cliBilled.toLocaleString()}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-ms-brand font-semibold">
-                          {activeCount}
-                        </td>
-                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5 justify-end">
-                            <button
-                              type="button"
-                              onClick={() => onOpenClientPortal(c.id)}
-                              className="text-xs text-ms-brand font-medium hover:underline"
-                            >
-                              Portal →
-                            </button>
-                            <ContextMenuButton
-                              ariaLabel={`Actions for client ${c.name}`}
-                              items={cliCtxItems}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                        Portal →
+                      </button>
+                      <ContextMenuButton
+                        ariaLabel={`Actions for client ${c.name}`}
+                        items={cliCtxItems}
+                      />
+                    </div>
+                  );
+                },
+              },
+            ]}
+          />
         </div>
       )}
 
@@ -913,19 +949,72 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
             <div className="px-3.5 py-2.5 bg-ms-surface-secondary text-[13px] font-semibold text-ms-ink">
               Revision Share Grants ({shareGrants.length})
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[12.5px]">
-                <thead>
-                  <tr className="bg-ms-surface-secondary/70 text-[11px] text-ms-secondary">
-                    <th className="py-2 px-3 font-medium">Parcel / Revision</th>
-                    <th className="py-2 px-3 font-medium">Client</th>
-                    <th className="py-2 px-3 font-medium">Expiry</th>
-                    <th className="py-2 px-3 font-medium">Status</th>
-                    <th className="py-2 px-3 font-medium text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ms-border">
-                  {shareGrants.map((g) => {
+            <Table<ShareGrantRecord>
+              dense
+              paginate
+              defaultPageSize={25}
+              tableId="projectsclients.shares"
+              columnVisibilityToggle
+              rows={shareGrants}
+              rowKey={(g) => g.id}
+              empty={<>No share grants yet.</>}
+              columns={[
+                {
+                  id: 'parcel',
+                  header: 'Parcel / Revision',
+                  sortable: true,
+                  sortKey: (g) => g.parcelAlias,
+                  cell: (g) => (
+                    <>
+                      <div className="font-medium text-ms-ink">{g.parcelAlias}</div>
+                      <div className="text-[11px] font-mono text-ms-muted">
+                        Rev {g.revisionId.slice(0, 12)}… · {g.scope}
+                      </div>
+                    </>
+                  ),
+                },
+                {
+                  id: 'client',
+                  header: 'Client',
+                  sortable: true,
+                  sortKey: (g) => g.clientName,
+                  cell: (g) => <span className="text-ms-secondary">{g.clientName}</span>,
+                },
+                {
+                  id: 'expiry',
+                  header: 'Expiry',
+                  sortable: true,
+                  sortKey: (g) => g.expiresAtUtc,
+                  cell: (g) => (
+                    <span className="font-mono text-[11px] text-ms-muted">
+                      {g.expiresAtUtc.slice(0, 10)}
+                    </span>
+                  ),
+                },
+                {
+                  id: 'status',
+                  header: 'Status',
+                  sortable: true,
+                  sortKey: (g) => g.status,
+                  cell: (g) => (
+                    <>
+                      <StatusIndicator
+                        status={g.status === 'active' ? 'active' : 'revoked'}
+                        label={g.status === 'active' ? 'Active' : 'Revoked'}
+                      />
+                      {g.revokedAtUtc && (
+                        <div className="text-[10.5px] font-mono text-ms-muted mt-0.5">
+                          Revoked {g.revokedAtUtc.slice(0, 10)}
+                        </div>
+                      )}
+                    </>
+                  ),
+                },
+                {
+                  id: 'actions',
+                  header: '',
+                  align: 'right',
+                  cell: (g) => {
                     const shareCtxItems: ContextMenuItem[] = [
                       {
                         id: 'copy-share-link',
@@ -955,66 +1044,41 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                         : []),
                     ];
                     return (
-                      <tr
-                        key={g.id}
+                      <div
                         onContextMenu={(e) => openItemContextMenu(e, shareCtxItems)}
-                        className="hover:bg-ms-surface-hover"
+                        className="inline-flex items-center gap-1.5 justify-end whitespace-nowrap"
                       >
-                        <td className="py-2 px-3">
-                          <div className="font-medium text-ms-ink">{g.parcelAlias}</div>
-                          <div className="text-[11px] font-mono text-ms-muted">
-                            Rev {g.revisionId.slice(0, 12)}… · {g.scope}
-                          </div>
-                        </td>
-                        <td className="py-2 px-3 text-ms-secondary">{g.clientName}</td>
-                        <td className="py-2 px-3 font-mono text-[11px] text-ms-muted">
-                          {g.expiresAtUtc.slice(0, 10)}
-                        </td>
-                        <td className="py-2 px-3">
-                          <StatusIndicator
-                            status={g.status === 'active' ? 'active' : 'revoked'}
-                            label={g.status === 'active' ? 'Active' : 'Revoked'}
-                          />
-                          {g.revokedAtUtc && (
-                            <div className="text-[10.5px] font-mono text-ms-muted mt-0.5">
-                              Revoked {g.revokedAtUtc.slice(0, 10)}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-2 px-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5 justify-end">
-                            {g.status === 'active' && (
-                              <button
-                                type="button"
-                                onClick={() => handleCopyShareLink(g)}
-                                className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-ink text-[11px] hover:bg-ms-surface-hover"
-                                title="Copy direct Client Portal share link"
-                              >
-                                {copiedGrantId === g.id ? (
-                                  <>
-                                    <Check className="w-3 h-3 text-ms-brand" />
-                                    Copied
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="w-3 h-3" />
-                                    Link
-                                  </>
-                                )}
-                              </button>
+                        {g.status === 'active' && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyShareLink(g)}
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-ink text-[11px] hover:bg-ms-surface-hover"
+                            title="Copy direct Client Portal share link"
+                            aria-label="Copy share link"
+                          >
+                            {copiedGrantId === g.id ? (
+                              <>
+                                <Check className="w-3 h-3 text-ms-brand" />
+                                Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                Link
+                              </>
                             )}
-                            <ContextMenuButton
-                              ariaLabel={`Actions for share ${g.parcelAlias}`}
-                              items={shareCtxItems}
-                            />
-                          </div>
-                        </td>
-                      </tr>
+                          </button>
+                        )}
+                        <ContextMenuButton
+                          ariaLabel={`Actions for share ${g.parcelAlias}`}
+                          items={shareCtxItems}
+                        />
+                      </div>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  },
+                },
+              ]}
+            />
           </div>
         </div>
       )}

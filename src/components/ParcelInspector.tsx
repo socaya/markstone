@@ -424,6 +424,114 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
           </div>
         )}
 
+        {/* Explicit Revision Comparison Panel — side-by-side attribute table */}
+        {revisionDiff?.isExplicitCompare && (
+          <div className="px-3.5 py-2.5 bg-ms-surface-secondary border-y border-ms-border text-[11px] space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-ms-ink">Revision Comparison</span>
+              <button
+                type="button"
+                onClick={() => onToggleCompareRevision(null)}
+                className="text-[10.5px] text-ms-secondary hover:text-ms-ink underline"
+                aria-label="Close revision comparison"
+              >
+                Clear
+              </button>
+            </div>
+            <table
+              className="w-full border-collapse text-[11px]"
+              role="table"
+              aria-label="Side-by-side revision comparison"
+            >
+              <thead>
+                <tr className="text-ms-muted text-[10px] uppercase tracking-wide">
+                  <th scope="col" className="text-left font-medium pb-1">
+                    Attribute
+                  </th>
+                  <th scope="col" className="text-right font-medium pb-1">
+                    Baseline
+                  </th>
+                  <th scope="col" className="text-right font-medium pb-1">
+                    Active
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="font-mono tabular-nums">
+                <tr>
+                  <td className="py-0.5 font-sans text-ms-secondary">Saved</td>
+                  <td className="text-right text-ms-ink">
+                    {revisionDiff.baseline.savedAt.slice(0, 19).replace('T', ' ')}
+                  </td>
+                  <td className="text-right text-ms-ink">
+                    {activeRevision.savedAt.slice(0, 19).replace('T', ' ')}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-0.5 font-sans text-ms-secondary">Methods</td>
+                  <td className="text-right text-ms-ink font-sans">
+                    {revisionDiff.baseline.methods.join(', ') || '—'}
+                  </td>
+                  <td className="text-right text-ms-ink font-sans">
+                    {activeRevision.methods.join(', ') || '—'}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-0.5 font-sans text-ms-secondary">Net Area</td>
+                  <td className="text-right text-ms-ink">
+                    {formatArea(revisionDiff.baseline.metrics.netM2, areaUnit)}
+                  </td>
+                  <td className="text-right text-ms-ink font-semibold">
+                    {formatArea(activeRevision.metrics.netM2, areaUnit)}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-0.5 font-sans text-ms-secondary">Outer Perimeter</td>
+                  <td className="text-right text-ms-ink">
+                    {formatLength(revisionDiff.baseline.metrics.outerM, lengthUnit)}
+                  </td>
+                  <td className="text-right text-ms-ink font-semibold">
+                    {formatLength(activeRevision.metrics.outerM, lengthUnit)}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-0.5 font-sans text-ms-secondary">All Edges</td>
+                  <td className="text-right text-ms-ink">
+                    {formatLength(revisionDiff.baseline.metrics.allEdgesM, lengthUnit)}
+                  </td>
+                  <td className="text-right text-ms-ink font-semibold">
+                    {formatLength(activeRevision.metrics.allEdgesM, lengthUnit)}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-0.5 font-sans text-ms-secondary">Vertices</td>
+                  <td className="text-right text-ms-ink">{countVertices(revisionDiff.baseline)}</td>
+                  <td className="text-right text-ms-ink font-semibold">
+                    {countVertices(activeRevision)}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-0.5 font-sans text-ms-secondary">Parts</td>
+                  <td className="text-right text-ms-ink">
+                    {normalizeGeometryToParts(revisionDiff.baseline.geometry).length}
+                  </td>
+                  <td className="text-right text-ms-ink font-semibold">
+                    {normalizeGeometryToParts(activeRevision.geometry).length}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-0.5 font-sans text-ms-secondary">Alias</td>
+                  <td className="text-right text-ms-ink font-sans truncate max-w-[110px]">
+                    {revisionDiff.baseline.alias}
+                  </td>
+                  <td className="text-right text-ms-ink font-semibold font-sans truncate max-w-[110px]">
+                    {activeRevision.alias}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+
         {/* Unit Switchers & Metrics Summary */}
         <div className="px-3.5 py-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">

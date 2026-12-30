@@ -3,7 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { SYNTHETIC_PARCELS } from './src/data/fixtures.ts';
-import { runSubdivisionPlanner, type SubdivisionParams } from './src/engine/advancedSurvey.ts';
+import {
+  exportRevisionToGeoJson,
+  exportRevisionToKml,
+  runSubdivisionPlanner,
+  type SubdivisionParams,
+} from './src/engine/advancedSurvey.ts';
 import { buildBoundaryExportPackage } from './src/engine/boundaryPackage.ts';
 import { exportParcelsToDxf } from './src/engine/geodesyTools.ts';
 import {
@@ -2597,6 +2602,42 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
       return res.send(Buffer.from(zipBytes));
     } catch {
       return problem(res, 500, 'SHAPEFILE_EXPORT_FAILED', 'Failed to generate ESRI Shapefile archive.');
+    }
+  });
+
+  app.get(
+    '/api/v1/parcels/:parcelId/geojson',
+    requireScope('parcels:read'),
+    (req, res) => {
+      const entry = parcelStore.get(paramStr(req.params.parcelId));
+      if (!entry) {
+        return problem(res, 404, 'PARCEL_NOT_FOUND', 'Parcel not found in API publication store.');
+      }
+      try {
+        const body = exportRevisionToGeoJson(entry.record.revision);
+        const fileName = `${entry.record.revision.alias.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'parcel'}.geojson`;
+        res.setHeader('Content-Type', 'application/geo+json; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+        return res.send(body);
+      } catch {
+        return problem(res, 500, 'GEOJSON_EXPORT_FAILED', 'Failed to render GeoJSON for parcel.');
+      }
+    }
+  );
+
+  app.get('/api/v1/parcels/:parcelId/kml', requireScope('parcels:read'), (req, res) => {
+    const entry = parcelStore.get(paramStr(req.params.parcelId));
+    if (!entry) {
+      return problem(res, 404, 'PARCEL_NOT_FOUND', 'Parcel not found in API publication store.');
+    }
+    try {
+      const body = exportRevisionToKml(entry.record.revision);
+      const fileName = `${entry.record.revision.alias.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'parcel'}.kml`;
+      res.setHeader('Content-Type', 'application/vnd.google-earth.kml+xml; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      return res.send(body);
+    } catch {
+      return problem(res, 500, 'KML_EXPORT_FAILED', 'Failed to render KML for parcel.');
     }
   });
 

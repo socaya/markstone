@@ -34,6 +34,7 @@ import {
   PageHeader,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface QualitySyncWorkspaceProps {
   workspaceId: string;
@@ -872,67 +873,115 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
           )}
 
           {/* Audit Ledger Table */}
-          <div className="bg-ms-surface overflow-hidden">
-            <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 flex items-center justify-between text-[12.5px]">
-              <span className="font-semibold text-ms-ink">
-                Tenant &amp; API Audit Ledger ({auditEvents.length + serverAudit.length} events)
-              </span>
-              <span className="text-xs text-ms-muted">Append-only local + server stream</span>
-            </div>
-            {!canReadAudit ? (
-              <EmptyState
-                title="Audit log access restricted"
-                description={`Current role (${currentRole}) does not hold the audit.read permission.`}
-              />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-[12.5px]">
-                  <thead>
-                    <tr className="bg-ms-surface-secondary text-xs text-ms-secondary">
-                      <th className="py-2 px-3 font-medium">Timestamp UTC</th>
-                      <th className="py-2 px-3 font-medium">Actor / Role</th>
-                      <th className="py-2 px-3 font-medium">Action</th>
-                      <th className="py-2 px-3 font-medium">Summary</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-ms-surface-secondary">
-                    {[
-                      ...auditEvents.map((e) => ({
-                        id: e.id,
-                        ts: e.timestampUtc,
-                        actor: `${e.actorName} (${e.actorRole})`,
-                        action: e.action,
-                        summary: e.summary,
-                      })),
-                      ...serverAudit.map((e) => ({
-                        id: `srv-${e.id}`,
-                        ts: e.timestampUtc,
-                        actor: e.actor,
-                        action: e.action,
-                        summary: e.summary,
-                      })),
-                    ]
-                      .sort((a, b) => b.ts.localeCompare(a.ts))
-                      .slice(0, 50)
-                      .map((row) => (
-                        <tr key={row.id} className="hover:bg-ms-surface-hover">
-                          <td className="py-2 px-3 font-mono text-[11.5px] tabular-nums text-ms-muted whitespace-nowrap">
-                            {row.ts}
-                          </td>
-                          <td className="py-2 px-3 text-xs text-ms-secondary whitespace-nowrap">
-                            {row.actor}
-                          </td>
-                          <td className="py-2 px-3 font-mono text-xs text-ms-brand whitespace-nowrap">
-                            {row.action}
-                          </td>
-                          <td className="py-2 px-3 text-ms-ink">{row.summary}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
+          {(() => {
+            const mergedAuditRows = [
+              ...auditEvents.map((e) => ({
+                id: e.id,
+                ts: e.timestampUtc,
+                actor: `${e.actorName} (${e.actorRole})`,
+                action: e.action,
+                summary: e.summary,
+              })),
+              ...serverAudit.map((e) => ({
+                id: `srv-${e.id}`,
+                ts: e.timestampUtc,
+                actor: e.actor,
+                action: e.action,
+                summary: e.summary,
+              })),
+            ].sort((a, b) => b.ts.localeCompare(a.ts));
+
+            const handleExportAuditCsv = () => {
+              const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+              const header = 'timestamp_utc,actor,action,summary';
+              const body = mergedAuditRows
+                .map((r) => [r.ts, r.actor, r.action, r.summary].map(esc).join(','))
+                .join('\n');
+              const blob = new Blob([`${header}\n${body}\n`], { type: 'text/csv;charset=utf-8' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `markstone_audit_${new Date().toISOString().slice(0, 10)}.csv`;
+              a.click();
+              URL.revokeObjectURL(url);
+            };
+
+            return (
+              <div className="bg-ms-surface overflow-hidden">
+                <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 flex items-center justify-between gap-2 text-[12.5px]">
+                  <span className="font-semibold text-ms-ink">
+                    Tenant &amp; API Audit Ledger ({mergedAuditRows.length} events)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-ms-muted">Append-only local + server stream</span>
+                    {canReadAudit && mergedAuditRows.length > 0 && (
+                      <Button size="sm" variant="outline" onClick={handleExportAuditCsv}>
+                        <Download className="w-3.5 h-3.5" />
+                        Export CSV
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {!canReadAudit ? (
+                  <EmptyState
+                    title="Audit log access restricted"
+                    description={`Current role (${currentRole}) does not hold the audit.read permission.`}
+                  />
+                ) : (
+                  <div className="p-2">
+                    <Table<(typeof mergedAuditRows)[number]>
+                      dense
+                      paginate
+                      defaultPageSize={25}
+                      tableId="qualitysync.audit"
+                      columnVisibilityToggle
+                      rows={mergedAuditRows}
+                      rowKey={(r) => r.id}
+                      empty={<>No audit events yet.</>}
+                      columns={[
+                        {
+                          id: 'ts',
+                          header: 'Timestamp UTC',
+                          sortable: true,
+                          sortKey: (r) => r.ts,
+                          cell: (r) => (
+                            <span className="font-mono tabular-nums text-ms-muted whitespace-nowrap">
+                              {r.ts}
+                            </span>
+                          ),
+                        },
+                        {
+                          id: 'actor',
+                          header: 'Actor / Role',
+                          sortable: true,
+                          sortKey: (r) => r.actor,
+                          cell: (r) => (
+                            <span className="text-ms-secondary whitespace-nowrap">{r.actor}</span>
+                          ),
+                        },
+                        {
+                          id: 'action',
+                          header: 'Action',
+                          sortable: true,
+                          sortKey: (r) => r.action,
+                          cell: (r) => (
+                            <span className="font-mono text-ms-brand whitespace-nowrap">
+                              {r.action}
+                            </span>
+                          ),
+                        },
+                        {
+                          id: 'summary',
+                          header: 'Summary',
+                          cell: (r) => r.summary,
+                        },
+                      ]}
+                    />
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            );
+          })()}
         </div>
       )}
     </div>

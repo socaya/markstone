@@ -1037,6 +1037,8 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
           <Table<SurveyPointRecord>
             tableId="surveypoints.markstones"
             columnVisibilityToggle
+            paginate
+            defaultPageSize={25}
             selectable
             selection={selectedPointKeys}
             onSelectionChange={setSelectedPointKeys}

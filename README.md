@@ -24,4 +24,34 @@ Open this repository as the workspace root. Read [AGENTS.md](AGENTS.md) and use 
 - [Versioned parcel interchange](contracts/README.md), [JSON Schema](contracts/parcel-revision.schema.json) and [proposed HTTP contract](contracts/openapi.yaml)
 - [Contribution and review process](CONTRIBUTING.md)
 
+## Source layout
+
+- `src/` — React + TypeScript web viewer (served via `server.ts`, Vite-built).
+- `server.ts` — Express v1 API: parcels, surveys, deliverables, shapefile / DXF / GeoJSON / KML exports, persistent webhooks, audit ledger, workspace sync.
+- `android/` — Kotlin + Compose Material 3 field app (JDK 17, Gradle 8.13, AGP 8.11.1, minSdk 26). See [docs/android.md](docs/android.md) for the implementation order and [android/docs/DEVICE-CHECKS.md](android/docs/DEVICE-CHECKS.md) for the first-build device protocol.
+- `ios/` — SwiftUI field app, iOS Simulator CI in `.github/workflows/ios.yml`.
+- `contracts/` — Interchange schemas and synthetic fixtures shared across platforms.
+- `docs/design/` — Design system, UI/UX standards, and the audit tracker.
+
+### Running locally
+
+```bash
+# Web + server
+npm install --legacy-peer-deps
+npm run dev          # tsx server.ts
+npm run build        # vite build
+npm run lint         # tsc --noEmit
+npm run test         # vitest run
+
+# Android
+cd android
+./gradlew testDebugUnitTest lintDebug assembleDebug
+
+# iOS
+cd ios && swift test
+xcodebuild -project Markstone.xcodeproj -scheme Markstone -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+```
+
+Web tests require Node 22+ (vitest ^5 depends on `Map.groupBy`). Use `nvm use 22`.
+
 **Keep the public repository free of personal information.** Use synthetic fixtures only. Never submit production boundaries, titles, identifiable photographs, API keys, signing files or private field logs.

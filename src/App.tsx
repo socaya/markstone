@@ -1467,12 +1467,18 @@ export function App() {
             setSidebarOpen(false);
             setTimeout(() => mobileMenuBtnRef.current?.focus(), 0);
           }}
+          aria-hidden
         />
       )}
 
       {/* Slim, Experience-Specific Left Navigation Rail (240px / 60px collapsed) */}
       <aside
         aria-label="Primary navigation"
+        style={{
+          paddingTop: 'env(safe-area-inset-top)',
+          paddingBottom: 'env(safe-area-inset-bottom)',
+          paddingLeft: 'env(safe-area-inset-left)',
+        }}
         className={`no-print fixed lg:sticky top-0 left-0 z-40 h-screen bg-ms-rail-bg text-ms-rail-text flex flex-col shrink-0 transition-all duration-150 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         } ${sidebarCollapsed ? 'w-[60px]' : 'w-[240px]'}`}
@@ -1692,9 +1698,15 @@ export function App() {
       </aside>
 
       {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div
+        className="flex-1 min-w-0 flex flex-col"
+        style={{ paddingRight: 'env(safe-area-inset-right)' }}
+      >
         {/* Clean Contextual Top Bar */}
-        <header className="no-print sticky top-0 z-30 h-11 bg-ms-surface border-b border-ms-border px-3 flex items-center justify-between gap-2">
+        <header
+          style={{ paddingTop: 'env(safe-area-inset-top)' }}
+          className="no-print sticky top-0 z-30 min-h-11 bg-ms-surface border-b border-ms-border px-3 flex items-center justify-between gap-2"
+        >
           <div className="flex items-center gap-2 min-w-0">
             <button
               ref={mobileMenuBtnRef}

@@ -362,6 +362,55 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
   const [walkTrackActive, setWalkTrackActive] = useState(false);
   const [walkMinDistM, setWalkMinDistM] = useState(5);
   const [cornerEvidence, setCornerEvidence] = useState<Record<string, CornerEvidenceMeta>>({});
+
+  // Persistent RTK receiver configuration (NTRIP host, mountpoint, antenna height, thresholds).
+  // Stored locally; credentials are kept on-device only (never synced to the server).
+  interface RtkConfig {
+    receiverModel: string;
+    antennaHeightM: number;
+    ntripHost: string;
+    ntripPort: number;
+    ntripMountpoint: string;
+    ntripUsername: string;
+    ntripPassword: string;
+    requiredFix: 'any' | 'float' | 'fixed';
+    maxHRMSm: number;
+  }
+  const RTK_CONFIG_KEY = 'markstone:rtk:config:v1';
+  const DEFAULT_RTK_CONFIG: RtkConfig = {
+    receiverModel: '',
+    antennaHeightM: 2.0,
+    ntripHost: '',
+    ntripPort: 2101,
+    ntripMountpoint: '',
+    ntripUsername: '',
+    ntripPassword: '',
+    requiredFix: 'fixed',
+    maxHRMSm: 0.03,
+  };
+  const [rtkConfig, setRtkConfigState] = useState<RtkConfig>(() => {
+    if (typeof window === 'undefined') return DEFAULT_RTK_CONFIG;
+    try {
+      const raw = window.localStorage.getItem(RTK_CONFIG_KEY);
+      if (!raw) return DEFAULT_RTK_CONFIG;
+      const parsed = JSON.parse(raw);
+      return { ...DEFAULT_RTK_CONFIG, ...parsed } as RtkConfig;
+    } catch {
+      return DEFAULT_RTK_CONFIG;
+    }
+  });
+  const [rtkPassVisible, setRtkPassVisible] = useState(false);
+  const [rtkConfigOpen, setRtkConfigOpen] = useState(false);
+  const setRtkConfig = (patch: Partial<RtkConfig>) =>
+    setRtkConfigState((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        window.localStorage.setItem(RTK_CONFIG_KEY, JSON.stringify(next));
+      } catch {
+        /* storage unavailable */
+      }
+      return next;
+    });
   const lastWalkPtRef = useRef<Position | null>(null);
   const serialReaderRef = useRef<ReadableStreamDefaultReader<string> | null>(null);
   const simTimerRef = useRef<number | null>(null);
@@ -1800,6 +1849,195 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               {serialStatus && (
                 <div className="p-2 bg-ms-brand-subtle text-ms-ink text-[11px] font-mono">
                   {serialStatus}
+                </div>
+              )}
+
+              {gnssSource === 'serial' && (
+                <div className="border border-ms-border bg-ms-surface">
+                  <button
+                    type="button"
+                    onClick={() => setRtkConfigOpen((v) => !v)}
+                    aria-expanded={rtkConfigOpen}
+                    aria-controls="rtk-config-panel"
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] text-ms-ink hover:bg-ms-surface-hover"
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <Radio className="w-3.5 h-3.5 text-ms-brand" />
+                      RTK Receiver Configuration
+                    </span>
+                    <span className="text-ms-muted font-mono text-[10px]">
+                      {rtkConfig.ntripHost
+                        ? `${rtkConfig.ntripHost}:${rtkConfig.ntripPort}/${rtkConfig.ntripMountpoint || '—'}`
+                        : 'Not configured'}
+                    </span>
+                  </button>
+                  {rtkConfigOpen && (
+                    <div id="rtk-config-panel" className="border-t border-ms-border p-2.5 space-y-2.5 text-[11px]">
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="block space-y-0.5">
+                          <span className="text-ms-secondary font-medium">Receiver model</span>
+                          <input
+                            type="text"
+                            value={rtkConfig.receiverModel}
+                            onChange={(e) => setRtkConfig({ receiverModel: e.target.value })}
+                            placeholder="e.g. Trimble R12i, Emlid RS2+"
+                            maxLength={80}
+                            className="w-full h-7 px-2 text-[11px] text-ms-ink border border-ms-border"
+                          />
+                        </label>
+                        <label className="block space-y-0.5">
+                          <span className="text-ms-secondary font-medium">Antenna height (m)</span>
+                          <input
+                            type="number"
+                            step={0.01}
+                            min={0}
+                            max={10}
+                            value={rtkConfig.antennaHeightM}
+                            onChange={(e) =>
+                              setRtkConfig({
+                                antennaHeightM: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            className="w-full h-7 px-2 text-[11px] text-ms-ink font-mono border border-ms-border"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="pt-1.5 border-t border-ms-border">
+                        <div className="text-[10.5px] font-semibold uppercase tracking-wide text-ms-muted mb-1">
+                          NTRIP correction stream
+                        </div>
+                        <div className="grid grid-cols-[1fr_80px] gap-2">
+                          <label className="block space-y-0.5">
+                            <span className="text-ms-secondary font-medium">Host</span>
+                            <input
+                              type="text"
+                              value={rtkConfig.ntripHost}
+                              onChange={(e) => setRtkConfig({ ntripHost: e.target.value.trim() })}
+                              placeholder="rtk2go.com"
+                              className="w-full h-7 px-2 text-[11px] text-ms-ink font-mono border border-ms-border"
+                            />
+                          </label>
+                          <label className="block space-y-0.5">
+                            <span className="text-ms-secondary font-medium">Port</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={65535}
+                              value={rtkConfig.ntripPort}
+                              onChange={(e) =>
+                                setRtkConfig({
+                                  ntripPort: Math.max(
+                                    1,
+                                    Math.min(65535, Number(e.target.value) || 2101)
+                                  ),
+                                })
+                              }
+                              className="w-full h-7 px-2 text-[11px] text-ms-ink font-mono border border-ms-border"
+                            />
+                          </label>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 mt-2">
+                          <label className="block space-y-0.5">
+                            <span className="text-ms-secondary font-medium">Mountpoint</span>
+                            <input
+                              type="text"
+                              value={rtkConfig.ntripMountpoint}
+                              onChange={(e) =>
+                                setRtkConfig({ ntripMountpoint: e.target.value.trim() })
+                              }
+                              placeholder="KAMP_RTCM"
+                              className="w-full h-7 px-2 text-[11px] text-ms-ink font-mono border border-ms-border"
+                            />
+                          </label>
+                          <label className="block space-y-0.5">
+                            <span className="text-ms-secondary font-medium">Username</span>
+                            <input
+                              type="text"
+                              autoComplete="off"
+                              value={rtkConfig.ntripUsername}
+                              onChange={(e) =>
+                                setRtkConfig({ ntripUsername: e.target.value.trim() })
+                              }
+                              className="w-full h-7 px-2 text-[11px] text-ms-ink font-mono border border-ms-border"
+                            />
+                          </label>
+                          <label className="block space-y-0.5">
+                            <span className="text-ms-secondary font-medium">Password</span>
+                            <div className="relative">
+                              <input
+                                type={rtkPassVisible ? 'text' : 'password'}
+                                autoComplete="new-password"
+                                value={rtkConfig.ntripPassword}
+                                onChange={(e) =>
+                                  setRtkConfig({ ntripPassword: e.target.value })
+                                }
+                                className="w-full h-7 pl-2 pr-9 text-[11px] text-ms-ink font-mono border border-ms-border"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setRtkPassVisible((v) => !v)}
+                                aria-label={rtkPassVisible ? 'Hide password' : 'Show password'}
+                                className="absolute right-0 top-0 h-7 px-1.5 text-[10px] text-ms-secondary hover:text-ms-ink"
+                              >
+                                {rtkPassVisible ? 'Hide' : 'Show'}
+                              </button>
+                            </div>
+                          </label>
+                        </div>
+                        <p className="mt-1 text-[10px] text-ms-muted">
+                          Credentials stay on this device (not synced to the server). Correction
+                          delivery is handled by the receiver itself.
+                        </p>
+                      </div>
+
+                      <div className="pt-1.5 border-t border-ms-border">
+                        <div className="text-[10.5px] font-semibold uppercase tracking-wide text-ms-muted mb-1">
+                          Accuracy gate
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block space-y-0.5">
+                            <span className="text-ms-secondary font-medium">Required fix</span>
+                            <select
+                              value={rtkConfig.requiredFix}
+                              onChange={(e) =>
+                                setRtkConfig({
+                                  requiredFix: e.target.value as RtkConfig['requiredFix'],
+                                })
+                              }
+                              className="w-full h-7 px-2 text-[11px] text-ms-ink border border-ms-border"
+                            >
+                              <option value="fixed">RTK Fixed only</option>
+                              <option value="float">RTK Float or Fixed</option>
+                              <option value="any">Any fix (dev only)</option>
+                            </select>
+                          </label>
+                          <label className="block space-y-0.5">
+                            <span className="text-ms-secondary font-medium">
+                              Max horizontal RMS (m)
+                            </span>
+                            <input
+                              type="number"
+                              step={0.005}
+                              min={0.001}
+                              max={1}
+                              value={rtkConfig.maxHRMSm}
+                              onChange={(e) =>
+                                setRtkConfig({
+                                  maxHRMSm: Math.max(0.001, Number(e.target.value) || 0.03),
+                                })
+                              }
+                              className="w-full h-7 px-2 text-[11px] text-ms-ink font-mono border border-ms-border"
+                            />
+                          </label>
+                        </div>
+                        <p className="mt-1 text-[10px] text-ms-muted">
+                          Thresholds inform the capture gate below. Receiver reports (NMEA GGA
+                          quality indicator, hRMS) are checked before corner commits.
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
