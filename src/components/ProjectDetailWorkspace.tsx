@@ -50,6 +50,7 @@ import type {
 import { ParcelVectorCanvas } from './ParcelVectorCanvas';
 import { SaasOperationsWorkspace } from './SaasOperationsWorkspace';
 import { Button, EmptyState, NoticeBanner, StatusIndicator } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface ProjectDetailWorkspaceProps {
   workspace: WorkspaceTenant;
@@ -823,109 +824,136 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               </select>
             </div>
 
-            {filteredProjects.length === 0 ? (
-              <EmptyState
-                icon={<FolderKanban className="w-5 h-5" />}
-                title="No projects match"
-                description="Try clearing filters or create a new project."
-              />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-[12.5px] border-collapse">
-                  <thead>
-                    <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary uppercase">
-                      <th className="py-2 px-3 font-semibold">Project</th>
-                      {canReadClients && <th className="py-2 px-3 font-semibold">Client</th>}
-                      <th className="py-2 px-3 font-semibold">Surveys</th>
-                      <th className="py-2 px-3 font-semibold">Lead &amp; Due</th>
-                      <th className="py-2 px-3 font-semibold">Status</th>
-                      <th className="py-2 px-3 font-semibold text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-ms-surface-secondary">
-                    {filteredProjects.map((p) => {
-                      const cli = clients.find((c) => c.id === p.clientId);
-                      const projSurveys = surveys.filter((s) => s.projectId === p.id);
-                      return (
-                        <tr key={p.id} className="hover:bg-ms-surface-hover">
-                          <td className="py-2.5 px-3">
+            <Table<SurveyProjectRecord>
+              paginate
+              defaultPageSize={25}
+              tableId="projectdetail.list"
+              columnVisibilityToggle
+              rows={filteredProjects}
+              rowKey={(p) => p.id}
+              empty={<>No projects match. Try clearing filters or create a new project.</>}
+              columns={[
+                {
+                  id: 'project',
+                  header: 'Project',
+                  sortable: true,
+                  sortKey: (p) => p.title,
+                  cell: (p) => (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNavigate({
+                            surface: 'workspace',
+                            workspaceId: wsId,
+                            destination: 'projects',
+                            projectId: p.id,
+                            tab: 'overview',
+                          })
+                        }
+                        className="font-semibold text-ms-ink hover:text-ms-brand text-left"
+                      >
+                        {p.title}
+                      </button>
+                      <div className="text-[11px] font-mono text-ms-muted">{p.code}</div>
+                    </>
+                  ),
+                },
+                ...(canReadClients
+                  ? [
+                      {
+                        id: 'client',
+                        header: 'Client',
+                        sortable: true,
+                        sortKey: (p: SurveyProjectRecord) => {
+                          const cli = clients.find((c) => c.id === p.clientId);
+                          return cli?.name ?? '';
+                        },
+                        cell: (p: SurveyProjectRecord) => {
+                          const cli = clients.find((c) => c.id === p.clientId);
+                          return cli ? (
                             <button
                               type="button"
                               onClick={() =>
                                 onNavigate({
                                   surface: 'workspace',
                                   workspaceId: wsId,
-                                  destination: 'projects',
-                                  projectId: p.id,
+                                  destination: 'clients',
+                                  clientId: cli.id,
                                   tab: 'overview',
                                 })
                               }
-                              className="font-semibold text-ms-ink hover:text-ms-brand text-left"
+                              className="text-ms-secondary hover:text-ms-brand hover:underline text-left"
                             >
-                              {p.title}
+                              {cli.name}
                             </button>
-                            <div className="text-[11px] font-mono text-ms-muted">{p.code}</div>
-                          </td>
-                          {canReadClients && (
-                            <td className="py-2.5 px-3 text-ms-secondary">
-                              {cli ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onNavigate({
-                                      surface: 'workspace',
-                                      workspaceId: wsId,
-                                      destination: 'clients',
-                                      clientId: cli.id,
-                                      tab: 'overview',
-                                    })
-                                  }
-                                  className="hover:text-ms-brand hover:underline text-left"
-                                >
-                                  {cli.name}
-                                </button>
-                              ) : (
-                                '—'
-                              )}
-                            </td>
-                          )}
-                          <td className="py-2.5 px-3 tabular-nums text-ms-ink">
-                            {projSurveys.length}
-                          </td>
-                          <td className="py-2.5 px-3 text-ms-secondary">
-                            <div>{p.leadSurveyor}</div>
-                            <div className="text-[11px] text-ms-muted">{p.dueDate}</div>
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <StatusIndicator
-                              status={p.archivedAtUtc ? 'archived' : 'active'}
-                              label={p.archivedAtUtc ? 'Archived' : p.status.replace('_', ' ')}
-                            />
-                          </td>
-                          <td className="py-2.5 px-3 text-right">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                onNavigate({
-                                  surface: 'workspace',
-                                  workspaceId: wsId,
-                                  destination: 'projects',
-                                  projectId: p.id,
-                                  tab: 'surveys',
-                                })
-                              }
-                            >
-                              Open
-                            </Button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                          ) : (
+                            <span className="text-ms-muted">—</span>
+                          );
+                        },
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'surveys',
+                  header: 'Surveys',
+                  numeric: true,
+                  sortable: true,
+                  sortKey: (p) => surveys.filter((s) => s.projectId === p.id).length,
+                  cell: (p) => (
+                    <span className="text-ms-ink">
+                      {surveys.filter((s) => s.projectId === p.id).length}
+                    </span>
+                  ),
+                },
+                {
+                  id: 'leadDue',
+                  header: 'Lead & Due',
+                  sortable: true,
+                  sortKey: (p) => p.dueDate,
+                  cell: (p) => (
+                    <>
+                      <div className="text-ms-secondary">{p.leadSurveyor}</div>
+                      <div className="text-[11px] text-ms-muted">{p.dueDate}</div>
+                    </>
+                  ),
+                },
+                {
+                  id: 'status',
+                  header: 'Status',
+                  sortable: true,
+                  sortKey: (p) => (p.archivedAtUtc ? 'archived' : p.status),
+                  cell: (p) => (
+                    <StatusIndicator
+                      status={p.archivedAtUtc ? 'archived' : 'active'}
+                      label={p.archivedAtUtc ? 'Archived' : p.status.replace('_', ' ')}
+                    />
+                  ),
+                },
+                {
+                  id: 'action',
+                  header: '',
+                  align: 'right',
+                  cell: (p) => (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        onNavigate({
+                          surface: 'workspace',
+                          workspaceId: wsId,
+                          destination: 'projects',
+                          projectId: p.id,
+                          tab: 'surveys',
+                        })
+                      }
+                    >
+                      Open
+                    </Button>
+                  ),
+                },
+              ]}
+            />
           </div>
         )}
       </div>

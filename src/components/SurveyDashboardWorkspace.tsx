@@ -11,7 +11,6 @@ import {
   Compass,
   FileOutput,
   Layers,
-  MapPin,
   Plus,
   Printer,
   Search,
@@ -37,11 +36,11 @@ import type {
 import {
   Badge,
   Button,
-  EmptyState,
   PageHeader,
   StatusIndicator,
   type OperationalStatus,
 } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 export type DashboardRouteTarget =
   | 'plots'
@@ -837,66 +836,68 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             </div>
           </div>
 
-          <div className="overflow-x-auto flex-1">
-            {visibleParcels.length === 0 ? (
-              <EmptyState
-                icon={<MapPin className="w-5 h-5" />}
-                title="No matching parcels"
-                description="Capture a new survey or clear your search filter."
-              />
-            ) : (
-              <table className="w-full text-left border-collapse text-[12.5px]">
-                <thead>
-                  <tr className="bg-ms-surface-secondary/55 text-[11px] text-ms-secondary">
-                    <th className="py-1.5 px-3.5 font-medium">Parcel</th>
-                    <th className="py-1.5 px-2.5 font-medium text-right">Net Area</th>
-                    <th className="py-1.5 px-3.5 font-medium text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ms-border">
-                  {visibleParcels.slice(0, 6).map((p) => (
-                    <tr
-                      key={p.id}
-                      onClick={() => onOpenParcel(p.id)}
-                      className="cursor-pointer hover:bg-ms-surface-hover"
-                    >
-                      <td className="py-1.5 px-3.5">
-                        <div className="font-medium text-ms-ink">{p.revision.alias}</div>
-                        <div className="text-[11px] text-ms-muted">
-                          {p.metadata?.reference || p.sourceLabel}
-                        </div>
-                      </td>
-                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[12px] text-ms-ink whitespace-nowrap">
-                        {formatArea(p.revision.metrics.netM2, areaUnit)}
-                      </td>
-                      <td className="py-1.5 px-3.5 text-right whitespace-nowrap space-x-2 text-[11.5px]">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenParcel(p.id);
-                          }}
-                          className="text-ms-brand hover:underline font-medium"
-                        >
-                          Open
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenPrintPlan(p.id);
-                          }}
-                          className="inline-flex items-center gap-1 text-ms-secondary hover:text-ms-ink hover:underline"
-                        >
-                          <Printer className="w-3 h-3" />
-                          Plan
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+          <div className="flex-1">
+            <Table<LocalParcelRecord>
+              dense
+              rows={visibleParcels.slice(0, 6)}
+              rowKey={(p) => p.id}
+              onRowClick={(p) => onOpenParcel(p.id)}
+              empty={<>Capture a new survey or clear your search filter.</>}
+              columns={[
+                {
+                  id: 'parcel',
+                  header: 'Parcel',
+                  sortable: true,
+                  sortKey: (p) => p.revision.alias,
+                  cell: (p) => (
+                    <>
+                      <div className="font-medium text-ms-ink">{p.revision.alias}</div>
+                      <div className="text-[11px] text-ms-muted">
+                        {p.metadata?.reference || p.sourceLabel}
+                      </div>
+                    </>
+                  ),
+                },
+                {
+                  id: 'area',
+                  header: 'Net Area',
+                  numeric: true,
+                  sortable: true,
+                  sortKey: (p) => p.revision.metrics.netM2,
+                  cell: (p) => formatArea(p.revision.metrics.netM2, areaUnit),
+                },
+                {
+                  id: 'actions',
+                  header: '',
+                  align: 'right',
+                  cell: (p) => (
+                    <span className="whitespace-nowrap space-x-2 text-[11.5px]">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenParcel(p.id);
+                        }}
+                        className="text-ms-brand hover:underline font-medium"
+                      >
+                        Open
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenPrintPlan(p.id);
+                        }}
+                        className="inline-flex items-center gap-1 text-ms-secondary hover:text-ms-ink hover:underline"
+                      >
+                        <Printer className="w-3 h-3" />
+                        Plan
+                      </button>
+                    </span>
+                  ),
+                },
+              ]}
+            />
           </div>
         </section>
 

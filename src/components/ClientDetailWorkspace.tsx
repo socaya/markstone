@@ -32,6 +32,7 @@ import type {
   WorkspaceRole,
 } from '../types/parcel';
 import { Button, EmptyState, NoticeBanner, StatusIndicator } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface ClientDetailWorkspaceProps {
   workspaceId: string;
@@ -311,79 +312,102 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
               description="Adjust your search filter or add a commissioning client."
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-[12.5px] border-collapse">
-                <thead>
-                  <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary uppercase">
-                    <th className="py-2 px-3 font-semibold">Client</th>
-                    <th className="py-2 px-3 font-semibold">Contact</th>
-                    <th className="py-2 px-3 font-semibold">Active Projects</th>
-                    <th className="py-2 px-3 font-semibold">Portal</th>
-                    <th className="py-2 px-3 font-semibold text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ms-surface-secondary">
-                  {filteredClients.map((cli) => {
+            <Table<ClientDirectoryRecord>
+              paginate
+              defaultPageSize={25}
+              tableId="clientdetail.clients"
+              columnVisibilityToggle
+              rows={filteredClients}
+              rowKey={(cli) => cli.id}
+              onRowClick={(cli) =>
+                onNavigate({
+                  surface: 'workspace',
+                  workspaceId,
+                  destination: 'clients',
+                  clientId: cli.id,
+                  tab: 'overview',
+                })
+              }
+              columns={[
+                {
+                  id: 'client',
+                  header: 'Client',
+                  sortable: true,
+                  sortKey: (cli) => cli.name,
+                  cell: (cli) => (
+                    <>
+                      <div className="font-semibold text-ms-ink">{cli.name}</div>
+                      <div className="text-[11px] text-ms-muted capitalize">
+                        {cli.organisationType}
+                      </div>
+                    </>
+                  ),
+                },
+                {
+                  id: 'contact',
+                  header: 'Contact',
+                  sortable: true,
+                  sortKey: (cli) => cli.contactEmail,
+                  cell: (cli) => (
+                    <>
+                      <div className="text-ms-secondary">{cli.contactEmail}</div>
+                      {cli.phone && <div className="text-[11px] text-ms-muted">{cli.phone}</div>}
+                    </>
+                  ),
+                },
+                {
+                  id: 'activeProjects',
+                  header: 'Active Projects',
+                  sortable: true,
+                  sortKey: (cli) =>
+                    projects.filter((p) => p.clientId === cli.id && p.status !== 'delivered').length,
+                  cell: (cli) => {
                     const cliProjects = projects.filter((p) => p.clientId === cli.id);
                     const activeCount = cliProjects.filter((p) => p.status !== 'delivered').length;
                     return (
-                      <tr key={cli.id} className="hover:bg-ms-surface-hover">
-                        <td className="py-2.5 px-3">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onNavigate({
-                                surface: 'workspace',
-                                workspaceId,
-                                destination: 'clients',
-                                clientId: cli.id,
-                                tab: 'overview',
-                              })
-                            }
-                            className="font-semibold text-ms-ink hover:text-ms-brand text-left"
-                          >
-                            {cli.name}
-                          </button>
-                          <div className="text-[11px] text-ms-muted capitalize">
-                            {cli.organisationType}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 text-ms-secondary">
-                          <div>{cli.contactEmail}</div>
-                          {cli.phone && <div className="text-[11px] text-ms-muted">{cli.phone}</div>}
-                        </td>
-                        <td className="py-2.5 px-3 tabular-nums text-ms-ink">
-                          {activeCount} active / {cliProjects.length} total
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <StatusIndicator
-                            status={cli.portalAccessEnabled ? 'active' : 'archived'}
-                            label={cli.portalAccessEnabled ? 'Enabled' : 'Not invited'}
-                          />
-                        </td>
-                        <td className="py-2.5 px-3 text-right">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              onNavigate({
-                                surface: 'workspace',
-                                workspaceId,
-                                destination: 'clients',
-                                clientId: cli.id,
-                                tab: 'overview',
-                              })
-                            }
-                          >
-                            Open
-                          </Button>
-                        </td>
-                      </tr>
+                      <span className="tabular-nums">
+                        {activeCount} active / {cliProjects.length} total
+                      </span>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  },
+                },
+                {
+                  id: 'portal',
+                  header: 'Portal',
+                  sortable: true,
+                  sortKey: (cli) => (cli.portalAccessEnabled ? '1' : '0'),
+                  cell: (cli) => (
+                    <StatusIndicator
+                      status={cli.portalAccessEnabled ? 'active' : 'archived'}
+                      label={cli.portalAccessEnabled ? 'Enabled' : 'Not invited'}
+                    />
+                  ),
+                },
+                {
+                  id: 'action',
+                  header: '',
+                  align: 'right',
+                  cell: (cli) => (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNavigate({
+                          surface: 'workspace',
+                          workspaceId,
+                          destination: 'clients',
+                          clientId: cli.id,
+                          tab: 'overview',
+                        });
+                      }}
+                    >
+                      Open
+                    </Button>
+                  ),
+                },
+              ]}
+            />
           )}
         </div>
       </div>
@@ -799,32 +823,52 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                   Total Billed: ${clientFinancials.totalBilled.toLocaleString()}
                 </span>
               </div>
-              {clientFinancials.invoices.length === 0 ? (
-                <p className="text-[12px] text-ms-muted">No invoices recorded for this client.</p>
-              ) : (
-                <table className="w-full text-left text-[12px]">
-                  <thead>
-                    <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary">
-                      <th className="py-1.5 px-2.5">Invoice</th>
-                      <th className="py-1.5 px-2.5">Issued</th>
-                      <th className="py-1.5 px-2.5">Status</th>
-                      <th className="py-1.5 px-2.5 text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-ms-surface-secondary">
-                    {clientFinancials.invoices.map((inv) => (
-                      <tr key={inv.id}>
-                        <td className="py-2 px-2.5 font-mono">{inv.invoiceNumber}</td>
-                        <td className="py-2 px-2.5">{inv.issuedDate}</td>
-                        <td className="py-2 px-2.5 capitalize">{inv.status}</td>
-                        <td className="py-2 px-2.5 text-right font-mono">
-                          {inv.currency} {inv.grandTotal.toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+              <Table<(typeof clientFinancials.invoices)[number]>
+                dense
+                paginate
+                defaultPageSize={25}
+                tableId="clientdetail.invoices"
+                rows={clientFinancials.invoices}
+                rowKey={(inv) => inv.id}
+                empty={<>No invoices recorded for this client.</>}
+                columns={[
+                  {
+                    id: 'number',
+                    header: 'Invoice',
+                    sortable: true,
+                    sortKey: (inv) => inv.invoiceNumber,
+                    cell: (inv) => (
+                      <span className="font-mono">{inv.invoiceNumber}</span>
+                    ),
+                  },
+                  {
+                    id: 'issued',
+                    header: 'Issued',
+                    sortable: true,
+                    sortKey: (inv) => inv.issuedDate,
+                    cell: (inv) => inv.issuedDate,
+                  },
+                  {
+                    id: 'status',
+                    header: 'Status',
+                    sortable: true,
+                    sortKey: (inv) => inv.status,
+                    cell: (inv) => <span className="capitalize">{inv.status}</span>,
+                  },
+                  {
+                    id: 'amount',
+                    header: 'Amount',
+                    numeric: true,
+                    sortable: true,
+                    sortKey: (inv) => inv.grandTotal,
+                    cell: (inv) => (
+                      <>
+                        {inv.currency} {inv.grandTotal.toLocaleString()}
+                      </>
+                    ),
+                  },
+                ]}
+              />
             </>
           )}
         </div>

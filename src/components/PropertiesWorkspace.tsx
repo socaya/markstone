@@ -38,6 +38,7 @@ import {
   StatusIndicator,
   type OperationalStatus,
 } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface PropertiesWorkspaceProps {
   workspaceId: string;
@@ -2256,122 +2257,151 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                       />
                     </div>
                   ) : (
-                    <div className="overflow-x-auto bg-ms-surface-secondary/35">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary">
-                            <th className="py-1.5 px-3 font-semibold">Document &amp; Category</th>
-                            <th className="py-1.5 px-2.5 font-semibold">Ref &amp; Authority</th>
-                            <th className="py-1.5 px-2.5 font-semibold">Date &amp; File Hash</th>
-                            <th className="py-1.5 px-2.5 font-semibold">Verification</th>
-                            <th className="py-1.5 px-3 font-semibold text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-ms-border">
-                          {docs.map((doc) => {
+                    <Table<PropertyDocumentRecord>
+                      dense
+                      paginate
+                      defaultPageSize={25}
+                      tableId="properties.documents"
+                      columnVisibilityToggle
+                      rows={docs}
+                      rowKey={(doc) => doc.id}
+                      columns={[
+                        {
+                          id: 'document',
+                          header: 'Document & Category',
+                          sortable: true,
+                          sortKey: (doc) => doc.title,
+                          cell: (doc) => (
+                            <>
+                              <div className="font-semibold text-ms-ink">{doc.title}</div>
+                              <div className="text-[11px] text-ms-brand font-medium">
+                                {labelFor(DOC_CATEGORY_OPTIONS, doc.category)}
+                              </div>
+                              {doc.notes && (
+                                <div className="text-[11px] text-ms-muted mt-0.5">{doc.notes}</div>
+                              )}
+                            </>
+                          ),
+                        },
+                        {
+                          id: 'reference',
+                          header: 'Ref & Authority',
+                          sortable: true,
+                          sortKey: (doc) => doc.referenceNumber,
+                          cell: (doc) => (
+                            <>
+                              <div className="font-mono text-ms-ink">{doc.referenceNumber}</div>
+                              <div className="text-[11px] text-ms-secondary">
+                                {doc.issuingAuthority}
+                              </div>
+                            </>
+                          ),
+                        },
+                        {
+                          id: 'dateHash',
+                          header: 'Date & File Hash',
+                          sortable: true,
+                          sortKey: (doc) => doc.issueDate,
+                          cell: (doc) => (
+                            <div className="font-mono tabular-nums">
+                              <div className="text-ms-ink">{doc.issueDate}</div>
+                              <div className="text-[11px] text-ms-muted">
+                                {doc.fileName
+                                  ? `${doc.fileName} (${formatBytes(doc.fileSizeBytes)})`
+                                  : 'Registry reference record'}
+                              </div>
+                              {doc.sha256 && (
+                                <div
+                                  className="text-[10px] text-ms-muted"
+                                  title={`SHA-256: ${doc.sha256}`}
+                                >
+                                  sha256:{doc.sha256.slice(0, 14)}…
+                                </div>
+                              )}
+                            </div>
+                          ),
+                        },
+                        {
+                          id: 'verification',
+                          header: 'Verification',
+                          sortable: true,
+                          sortKey: (doc) => doc.verificationStatus,
+                          cell: (doc) => {
                             const statusMeta =
-                              DOC_STATUS_OPTIONS.find((s) => s.value === doc.verificationStatus) ??
-                              DOC_STATUS_OPTIONS[0];
-                            return (
-                              <tr key={doc.id} className="hover:bg-ms-surface-hover transition-colors">
-                                <td className="py-2 px-3">
-                                  <div className="font-semibold text-ms-ink">{doc.title}</div>
-                                  <div className="text-[11px] text-ms-brand font-medium">
-                                    {labelFor(DOC_CATEGORY_OPTIONS, doc.category)}
-                                  </div>
-                                  {doc.notes && (
-                                    <div className="text-[11px] text-ms-muted mt-0.5">
-                                      {doc.notes}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="py-2 px-2.5">
-                                  <div className="font-mono text-ms-ink">{doc.referenceNumber}</div>
-                                  <div className="text-[11px] text-ms-secondary">
-                                    {doc.issuingAuthority}
-                                  </div>
-                                </td>
-                                <td className="py-2 px-2.5 font-mono tabular-nums">
-                                  <div className="text-ms-ink">{doc.issueDate}</div>
-                                  <div className="text-[11px] text-ms-muted">
-                                    {doc.fileName
-                                      ? `${doc.fileName} (${formatBytes(doc.fileSizeBytes)})`
-                                      : 'Registry reference record'}
-                                  </div>
-                                  {doc.sha256 && (
-                                    <div
-                                      className="text-[10px] text-ms-muted"
-                                      title={`SHA-256: ${doc.sha256}`}
-                                    >
-                                      sha256:{doc.sha256.slice(0, 14)}…
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="py-2 px-2.5">
-                                  {canManage ? (
-                                    <select
-                                      aria-label={`Verification status for ${doc.title}`}
-                                      value={doc.verificationStatus}
-                                      onChange={(e) =>
-                                        handleUpdateDocStatus(
-                                          doc.id,
-                                          e.target.value as PropertyDocumentVerificationStatus
-                                        )
-                                      }
-                                      className="h-7 px-2 text-[11px] text-ms-ink"
-                                    >
-                                      {DOC_STATUS_OPTIONS.map((s) => (
-                                        <option key={s.value} value={s.value}>
-                                          {s.label}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  ) : (
-                                    <StatusIndicator
-                                      status={statusMeta.indicator}
-                                      label={statusMeta.label}
-                                    />
-                                  )}
-                                </td>
-                                <td className="py-2 px-3 text-right whitespace-nowrap space-x-2">
-                                  {(doc.dataUrl || doc.blobKey) && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        onClick={() => handlePreviewDocument(doc)}
-                                        className="inline-flex items-center gap-1 text-ms-ink font-medium hover:text-ms-brand"
-                                        title="Preview attached document"
-                                      >
-                                        <Eye className="w-3.5 h-3.5" />
-                                        Preview
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleDownloadDocument(doc)}
-                                        className="inline-flex items-center gap-1 text-ms-brand font-medium hover:underline"
-                                      >
-                                        <Download className="w-3.5 h-3.5" />
-                                        Download
-                                      </button>
-                                    </>
-                                  )}
-                                  {canManage && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeleteDocument(doc.id)}
-                                      className="inline-flex items-center gap-1 text-ms-muted hover:text-ms-error"
-                                      title="Remove document from vault"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
-                                </td>
-                              </tr>
+                              DOC_STATUS_OPTIONS.find(
+                                (s) => s.value === doc.verificationStatus
+                              ) ?? DOC_STATUS_OPTIONS[0];
+                            return canManage ? (
+                              <select
+                                aria-label={`Verification status for ${doc.title}`}
+                                value={doc.verificationStatus}
+                                onChange={(e) =>
+                                  handleUpdateDocStatus(
+                                    doc.id,
+                                    e.target.value as PropertyDocumentVerificationStatus
+                                  )
+                                }
+                                className="h-7 px-2 text-[11px] text-ms-ink"
+                              >
+                                {DOC_STATUS_OPTIONS.map((s) => (
+                                  <option key={s.value} value={s.value}>
+                                    {s.label}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <StatusIndicator
+                                status={statusMeta.indicator}
+                                label={statusMeta.label}
+                              />
                             );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                          },
+                        },
+                        {
+                          id: 'actions',
+                          header: '',
+                          align: 'right',
+                          cell: (doc) => (
+                            <span className="whitespace-nowrap space-x-2">
+                              {(doc.dataUrl || doc.blobKey) && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePreviewDocument(doc)}
+                                    className="inline-flex items-center gap-1 text-ms-ink font-medium hover:text-ms-brand"
+                                    title="Preview attached document"
+                                    aria-label={`Preview ${doc.title}`}
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                    Preview
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDownloadDocument(doc)}
+                                    className="inline-flex items-center gap-1 text-ms-brand font-medium hover:underline"
+                                    aria-label={`Download ${doc.title}`}
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                    Download
+                                  </button>
+                                </>
+                              )}
+                              {canManage && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteDocument(doc.id)}
+                                  className="inline-flex items-center gap-1 text-ms-muted hover:text-ms-error"
+                                  title="Remove document from vault"
+                                  aria-label={`Delete ${doc.title}`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </span>
+                          ),
+                        },
+                      ]}
+                    />
                   )}
                 </div>
               )}
