@@ -8,7 +8,7 @@ import {
   Map as MapIcon,
   Search,
   Share2,
-  Table,
+  Table as TableIcon,
 } from 'lucide-react';
 import {
   ALL_LAND_PARCEL_TABS,
@@ -38,6 +38,7 @@ import { ParcelVectorCanvas } from './ParcelVectorCanvas';
 import { PropertiesWorkspace } from './PropertiesWorkspace';
 import { ContextMenuButton, useMarkstoneContextMenu, type ContextMenuItem } from './ui/ContextMenu';
 import { Button, EmptyState, NoticeBanner, StatusIndicator } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface LandRegisterWorkspaceProps {
   workspace: WorkspaceTenant;
@@ -705,7 +706,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
             variant="outline"
             onClick={() => setShowMapToggle((v) => !v)}
           >
-            {showMapToggle ? <Table className="w-3.5 h-3.5" /> : <MapIcon className="w-3.5 h-3.5" />}
+            {showMapToggle ? <TableIcon className="w-3.5 h-3.5" /> : <MapIcon className="w-3.5 h-3.5" />}
             {showMapToggle ? 'List view' : 'Map toggle'}
           </Button>
         )}
@@ -825,102 +826,118 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
               description="Create a survey or import boundaries to populate your land register."
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-[12.5px] border-collapse">
-                <thead>
-                  <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary uppercase">
-                    <th className="py-2 px-3 font-semibold">Parcel</th>
-                    <th className="py-2 px-3 font-semibold">Area</th>
-                    <th className="py-2 px-3 font-semibold">Revisions</th>
-                    <th className="py-2 px-3 font-semibold">Surveys</th>
-                    <th className="py-2 px-3 font-semibold text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ms-surface-secondary">
-                  {filteredParcels.map((p) => {
-                    const survCount = surveys.filter((s) => s.parcelId === p.id).length;
+            <Table<LocalParcelRecord>
+              rows={filteredParcels}
+              rowKey={(p) => p.id}
+              columns={[
+                {
+                  id: 'parcel',
+                  header: 'Parcel',
+                  sortable: true,
+                  sortKey: (p) => p.revision.alias,
+                  cell: (p) => (
+                    <div
+                      onContextMenu={(e) => openParcelContextMenu(e, buildParcelContextItems(p))}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNavigate({
+                            surface: 'workspace',
+                            workspaceId: wsId,
+                            destination: 'land',
+                            parcelId: p.id,
+                            tab: 'overview',
+                          })
+                        }
+                        className="font-semibold text-ms-ink hover:text-ms-brand text-left"
+                      >
+                        {p.revision.alias}
+                      </button>
+                      <div className="text-[11px] text-ms-muted">
+                        {[
+                          p.metadata?.district,
+                          p.metadata?.blockNo ? `Blk ${p.metadata.blockNo}` : '',
+                          p.metadata?.plotNo ? `Plt ${p.metadata.plotNo}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') ||
+                          p.metadata?.location ||
+                          p.sourceLabel}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  id: 'area',
+                  header: 'Area',
+                  numeric: true,
+                  sortable: true,
+                  sortKey: (p) => p.revision.metrics.netM2,
+                  cell: (p) => formatArea(p.revision.metrics.netM2, areaUnit),
+                },
+                {
+                  id: 'revisions',
+                  header: 'Revisions',
+                  numeric: true,
+                  sortable: true,
+                  sortKey: (p) => p.history.length,
+                  cell: (p) => <span className="text-ms-secondary">{p.history.length}</span>,
+                },
+                {
+                  id: 'surveys',
+                  header: 'Surveys',
+                  numeric: true,
+                  sortable: true,
+                  sortKey: (p) => surveys.filter((s) => s.parcelId === p.id).length,
+                  cell: (p) => (
+                    <span className="text-ms-secondary">
+                      {surveys.filter((s) => s.parcelId === p.id).length}
+                    </span>
+                  ),
+                },
+                {
+                  id: 'actions',
+                  header: '',
+                  align: 'right',
+                  cell: (p) => {
                     const ctxItems = buildParcelContextItems(p);
                     return (
-                      <tr
-                        key={p.id}
-                        onContextMenu={(e) => openParcelContextMenu(e, ctxItems)}
-                        className="hover:bg-ms-surface-hover"
-                      >
-                        <td className="py-2.5 px-3">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onNavigate({
-                                surface: 'workspace',
-                                workspaceId: wsId,
-                                destination: 'land',
-                                parcelId: p.id,
-                                tab: 'overview',
-                              })
-                            }
-                            className="font-semibold text-ms-ink hover:text-ms-brand text-left"
+                      <div className="inline-flex items-center gap-1.5 justify-end">
+                        {canCapture && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => onStartSurveyForParcel(p.id)}
                           >
-                            {p.revision.alias}
-                          </button>
-                          <div className="text-[11px] text-ms-muted">
-                            {[
-                              p.metadata?.district,
-                              p.metadata?.blockNo ? `Blk ${p.metadata.blockNo}` : '',
-                              p.metadata?.plotNo ? `Plt ${p.metadata.plotNo}` : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ') ||
-                              p.metadata?.location ||
-                              p.sourceLabel}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 font-mono tabular-nums text-ms-ink">
-                          {formatArea(p.revision.metrics.netM2, areaUnit)}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono tabular-nums text-ms-secondary">
-                          {p.history.length}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono tabular-nums text-ms-secondary">
-                          {survCount}
-                        </td>
-                        <td className="py-2.5 px-3 text-right">
-                          <div className="inline-flex items-center gap-1.5 justify-end">
-                            {canCapture && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => onStartSurveyForParcel(p.id)}
-                              >
-                                Survey
-                              </Button>
-                            )}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                onNavigate({
-                                  surface: 'workspace',
-                                  workspaceId: wsId,
-                                  destination: 'land',
-                                  parcelId: p.id,
-                                  tab: 'overview',
-                                })
-                              }
-                            >
-                              Open
-                            </Button>
-                            <ContextMenuButton
-                              ariaLabel={`Actions for ${p.revision.alias}`}
-                              items={ctxItems}
-                            />
-                          </div>
-                        </td>
-                      </tr>
+                            Survey
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            onNavigate({
+                              surface: 'workspace',
+                              workspaceId: wsId,
+                              destination: 'land',
+                              parcelId: p.id,
+                              tab: 'overview',
+                            })
+                          }
+                        >
+                          Open
+                        </Button>
+                        <ContextMenuButton
+                          ariaLabel={`Actions for ${p.revision.alias}`}
+                          items={ctxItems}
+                        />
+                      </div>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  },
+                },
+              ]}
+            />
           )}
         </div>
       )}

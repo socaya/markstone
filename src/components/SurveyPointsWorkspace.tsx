@@ -41,6 +41,7 @@ import {
   SectionCard,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface Props {
   platform: PlatformState;
@@ -945,119 +946,152 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
             description="Import Uganda Primary Markstone reference stations, import corners from an active parcel, or register a new station."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-[12px]">
-              <thead>
-                <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary">
-                  <th className="py-2 px-3">Code &amp; Name</th>
-                  <th className="py-2 px-3">Category / Authority</th>
-                  <th className="py-2 px-3">WGS84 (Lon, Lat)</th>
-                  <th className="py-2 px-3">Arc 1960 / UTM (E, N)</th>
-                  <th className="py-2 px-3">Status</th>
-                  <th className="py-2 px-3 text-right">Evidence &amp; Menu</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {filtered.map((pt) => {
+          <Table<SurveyPointRecord>
+            rows={filtered}
+            rowKey={(pt) => pt.id}
+            columns={[
+              {
+                id: 'code',
+                header: 'Code & Name',
+                sortable: true,
+                sortKey: (pt) => pt.code,
+                cell: (pt) => {
+                  const isPrimary = isPrimaryMarkstonePoint(pt);
+                  return (
+                    <div
+                      onContextMenu={(e) => openRowContextMenu(e, buildPointContextItems(pt))}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        {isPrimary && (
+                          <span
+                            className="px-1 py-0.2 bg-[#1e3a8a] text-white text-[9.5px] font-bold"
+                            title="Primary Markstone Official Reference"
+                            aria-label="Primary Markstone"
+                          >
+                            ▲
+                          </span>
+                        )}
+                        <span className="font-mono font-bold text-ms-brand">{pt.code}</span>
+                      </div>
+                      <div className="text-[11px] text-ms-ink">{pt.name}</div>
+                    </div>
+                  );
+                },
+              },
+              {
+                id: 'category',
+                header: 'Category / Authority',
+                sortable: true,
+                sortKey: (pt) => (isPrimaryMarkstonePoint(pt) ? 'Primary Markstone' : POINT_TYPE_LABELS[pt.pointType]),
+                cell: (pt) => {
+                  const isPrimary = isPrimaryMarkstonePoint(pt);
+                  return (
+                    <>
+                      <Badge tone={isPrimary ? 'brand' : 'neutral'}>
+                        {isPrimary ? 'Primary Markstone' : POINT_TYPE_LABELS[pt.pointType]}
+                      </Badge>
+                      <div className="text-[10.5px] text-ms-muted mt-0.5">
+                        {pt.authority
+                          ? `${pt.authority}${pt.controlOrder ? ` · ${pt.controlOrder.replace(/_/g, ' ')}` : ''}`
+                          : MONUMENT_LABELS[pt.monumentType]}
+                      </div>
+                    </>
+                  );
+                },
+              },
+              {
+                id: 'wgs84',
+                header: 'WGS84 (Lon, Lat)',
+                cell: (pt) => (
+                  <div className="font-mono text-[11px]">
+                    {pt.lon.toFixed(6)}, {pt.lat.toFixed(6)}
+                    {pt.elevationM != null && (
+                      <div className="text-ms-muted">Z: {pt.elevationM.toFixed(2)} m</div>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                id: 'arc',
+                header: 'Arc 1960 / UTM (E, N)',
+                cell: (pt) => {
                   const u = wgs84ToUtm(pt.lon, pt.lat);
                   const arc = wgs84ToArc1960Utm(pt.lon, pt.lat);
-                  const isPrimary = isPrimaryMarkstonePoint(pt);
+                  return (
+                    <div className="font-mono text-[11px] text-ms-secondary">
+                      <div>
+                        Arc {arc.zone}
+                        {arc.hemisphere}: {arc.easting.toFixed(1)}E · {arc.northing.toFixed(1)}N
+                      </div>
+                      <div className="text-[10px] text-ms-muted">
+                        WGS {u.zone}
+                        {u.hemisphere}: {u.easting.toFixed(1)}E · {u.northing.toFixed(1)}N
+                      </div>
+                    </div>
+                  );
+                },
+              },
+              {
+                id: 'status',
+                header: 'Status',
+                sortable: true,
+                sortKey: (pt) => pt.status,
+                cell: (pt) => (
+                  <select
+                    value={pt.status}
+                    onChange={(e) =>
+                      updatePointStatus(pt, e.target.value as SurveyPointRecord['status'])
+                    }
+                    aria-label={`Status for ${pt.code}`}
+                    className="h-7 px-2 text-[11px] text-ms-ink"
+                  >
+                    <option value="observed">Observed</option>
+                    <option value="verified">Verified</option>
+                    <option value="staked">Staked</option>
+                    <option value="damaged">Damaged</option>
+                  </select>
+                ),
+              },
+              {
+                id: 'evidence',
+                header: '',
+                align: 'right',
+                cell: (pt) => {
                   const ctxItems = buildPointContextItems(pt);
                   return (
-                    <tr
-                      key={pt.id}
-                      onContextMenu={(e) => openRowContextMenu(e, ctxItems)}
-                      className="hover:bg-ms-surface-hover"
-                    >
-                      <td className="py-2 px-3">
-                        <div className="flex items-center gap-1.5">
-                          {isPrimary && (
-                            <span
-                              className="px-1 py-0.2 bg-[#1e3a8a] text-white text-[9.5px] font-bold"
-                              title="Primary Markstone Official Reference"
-                            >
-                              ▲
-                            </span>
-                          )}
-                          <span className="font-mono font-bold text-ms-brand">{pt.code}</span>
-                        </div>
-                        <div className="text-[11px] text-ms-ink">{pt.name}</div>
-                      </td>
-                      <td className="py-2 px-3">
-                        <Badge tone={isPrimary ? 'brand' : 'neutral'}>
-                          {isPrimary ? 'Primary Markstone' : POINT_TYPE_LABELS[pt.pointType]}
-                        </Badge>
-                        <div className="text-[10.5px] text-ms-muted mt-0.5">
-                          {pt.authority
-                            ? `${pt.authority}${pt.controlOrder ? ` · ${pt.controlOrder.replace(/_/g, ' ')}` : ''}`
-                            : MONUMENT_LABELS[pt.monumentType]}
-                        </div>
-                      </td>
-                      <td className="py-2 px-3 font-mono text-[11px] text-ms-ink">
-                        {pt.lon.toFixed(6)}, {pt.lat.toFixed(6)}
-                        {pt.elevationM != null && (
-                          <div className="text-ms-muted">Z: {pt.elevationM.toFixed(2)} m</div>
-                        )}
-                      </td>
-                      <td className="py-2 px-3 font-mono text-[11px] text-ms-secondary">
-                        <div>
-                          Arc {arc.zone}
-                          {arc.hemisphere}: {arc.easting.toFixed(1)}E · {arc.northing.toFixed(1)}N
-                        </div>
-                        <div className="text-[10px] text-ms-muted">
-                          WGS {u.zone}
-                          {u.hemisphere}: {u.easting.toFixed(1)}E · {u.northing.toFixed(1)}N
-                        </div>
-                      </td>
-                      <td className="py-2 px-3">
-                        <select
-                          value={pt.status}
-                          onChange={(e) =>
-                            updatePointStatus(pt, e.target.value as SurveyPointRecord['status'])
-                          }
-                          className="h-7 px-2 text-[11px] text-ms-ink"
-                        >
-                          <option value="observed">Observed</option>
-                          <option value="verified">Verified</option>
-                          <option value="staked">Staked</option>
-                          <option value="damaged">Damaged</option>
-                        </select>
-                      </td>
-                      <td className="py-2 px-3 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          {(pt.photoBlobKey || pt.photoDataUrl) && (
-                            <Button size="sm" variant="ghost" onClick={() => void openPhoto(pt)}>
-                              <Eye className="w-3.5 h-3.5 text-ms-brand" />
-                            </Button>
-                          )}
-                          <label
-                            title="Attach monument photo"
-                            className="inline-flex items-center justify-center h-7 px-2 bg-ms-surface-secondary hover:bg-ms-surface-hover cursor-pointer text-[11px] text-ms-secondary"
-                          >
-                            <Camera className="w-3.5 h-3.5" />
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (file) void handleAttachPhoto(pt, file);
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
-                          <ContextMenuButton
-                            ariaLabel={`Actions for ${pt.code}`}
-                            items={ctxItems}
-                          />
-                        </div>
-                      </td>
-                    </tr>
+                    <div className="inline-flex items-center gap-1">
+                      {(pt.photoBlobKey || pt.photoDataUrl) && (
+                        <Button size="sm" variant="ghost" onClick={() => void openPhoto(pt)}>
+                          <Eye className="w-3.5 h-3.5 text-ms-brand" />
+                        </Button>
+                      )}
+                      <label
+                        title="Attach monument photo"
+                        aria-label={`Attach photo to ${pt.code}`}
+                        className="inline-flex items-center justify-center h-7 px-2 bg-ms-surface-secondary hover:bg-ms-surface-hover cursor-pointer text-[11px] text-ms-secondary"
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) void handleAttachPhoto(pt, file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <ContextMenuButton
+                        ariaLabel={`Actions for ${pt.code}`}
+                        items={ctxItems}
+                      />
+                    </div>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
+                },
+              },
+            ]}
+          />
         )}
       </SectionCard>
 
