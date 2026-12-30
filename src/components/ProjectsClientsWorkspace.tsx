@@ -20,6 +20,7 @@ import type {
   ShareGrantRecord,
   SurveyProjectRecord,
 } from '../types/parcel';
+import { ContextMenuButton, useMarkstoneContextMenu, type ContextMenuItem } from './ui/ContextMenu';
 import { Button, PageHeader, StatusIndicator } from './ui/DesignSystem';
 
 interface ProjectsClientsWorkspaceProps {
@@ -70,6 +71,8 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
 }) => {
   const [subTab, setSubTab] = useState<'projects' | 'clients' | 'shares'>('projects');
   const [copiedGrantId, setCopiedGrantId] = useState<string | null>(null);
+  const { openAtEvent: openItemContextMenu, menuElement: itemContextMenu } =
+    useMarkstoneContextMenu();
 
   // Project create / edit form
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
@@ -445,8 +448,57 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               const linkedJobsCount = workspaceJobs.filter(
                 (j) => j.projectId === proj.id || j.clientId === proj.clientId
               ).length;
+              const projCtxItems: ContextMenuItem[] = [
+                ...(canManageProjects
+                  ? [
+                      {
+                        id: 'edit-proj',
+                        label: 'Edit Project Details',
+                        icon: <Edit3 className="w-3.5 h-3.5" />,
+                        onSelect: () => handleStartEditProject(proj),
+                      },
+                    ]
+                  : []),
+                ...(client
+                  ? [
+                      {
+                        id: 'open-client-portal',
+                        label: 'Open Client Portal',
+                        icon: <Share2 className="w-3.5 h-3.5" />,
+                        onSelect: () => onOpenClientPortal(client.id),
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'copy-proj',
+                  label: 'Copy Project Summary',
+                  icon: <Copy className="w-3.5 h-3.5" />,
+                  onSelect: () => {
+                    const txt = `${proj.code} — ${proj.title} | Client: ${client?.name ?? 'Unassigned'} | Status: ${proj.status} | Budget: $${proj.budgetUsd}`;
+                    if (navigator.clipboard?.writeText) {
+                      navigator.clipboard.writeText(txt).catch(() => {});
+                    }
+                  },
+                },
+                ...(canManageProjects && onDeleteProject
+                  ? [
+                      {
+                        id: 'delete-proj',
+                        label: 'Delete Project',
+                        icon: <Trash2 className="w-3.5 h-3.5" />,
+                        danger: true,
+                        dividerBefore: true,
+                        onSelect: () => onDeleteProject(proj.id),
+                      },
+                    ]
+                  : []),
+              ];
               return (
-                <div key={proj.id} className="bg-ms-surface p-3.5 space-y-2.5 text-[12.5px]">
+                <div
+                  key={proj.id}
+                  onContextMenu={(e) => openItemContextMenu(e, projCtxItems)}
+                  className="bg-ms-surface p-3.5 space-y-2.5 text-[12.5px]"
+                >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
@@ -485,28 +537,10 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                       <span className="font-mono tabular-nums font-semibold text-ms-brand px-1.5">
                         ${proj.budgetUsd.toLocaleString()}
                       </span>
-                      {canManageProjects && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleStartEditProject(proj)}
-                            className="p-1 text-ms-secondary hover:text-ms-ink"
-                            title="Edit project"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          {onDeleteProject && (
-                            <button
-                              type="button"
-                              onClick={() => onDeleteProject(proj.id)}
-                              className="p-1 text-ms-muted hover:text-ms-error"
-                              title="Delete project"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </>
-                      )}
+                      <ContextMenuButton
+                        ariaLabel={`Actions for project ${proj.title}`}
+                        items={projCtxItems}
+                      />
                     </div>
                   </div>
 
@@ -689,8 +723,53 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                         inv.clientName.toLowerCase() === c.name.toLowerCase()
                     );
                     const cliBilled = cliInvoices.reduce((s, inv) => s + inv.grandTotal, 0);
+                    const cliCtxItems: ContextMenuItem[] = [
+                      {
+                        id: 'portal',
+                        label: 'Open Client Portal',
+                        icon: <Share2 className="w-3.5 h-3.5" />,
+                        onSelect: () => onOpenClientPortal(c.id),
+                      },
+                      ...(canManageProjects && onUpdateClient
+                        ? [
+                            {
+                              id: 'edit-client',
+                              label: 'Edit Client Details',
+                              icon: <Edit3 className="w-3.5 h-3.5" />,
+                              onSelect: () => handleStartEditClient(c),
+                            },
+                          ]
+                        : []),
+                      {
+                        id: 'copy-contact',
+                        label: 'Copy Contact Info',
+                        icon: <Copy className="w-3.5 h-3.5" />,
+                        onSelect: () => {
+                          const txt = `${c.name} | ${c.contactEmail} | ${c.phone}`;
+                          if (navigator.clipboard?.writeText) {
+                            navigator.clipboard.writeText(txt).catch(() => {});
+                          }
+                        },
+                      },
+                      ...(canManageProjects && onDeleteClient
+                        ? [
+                            {
+                              id: 'delete-client',
+                              label: 'Delete Client',
+                              icon: <Trash2 className="w-3.5 h-3.5" />,
+                              danger: true,
+                              dividerBefore: true,
+                              onSelect: () => onDeleteClient(c.id),
+                            },
+                          ]
+                        : []),
+                    ];
                     return (
-                      <tr key={c.id} className="hover:bg-ms-surface-hover">
+                      <tr
+                        key={c.id}
+                        onContextMenu={(e) => openItemContextMenu(e, cliCtxItems)}
+                        className="hover:bg-ms-surface-hover"
+                      >
                         <td className="py-2.5 px-3">
                           <div className="font-medium text-ms-ink">{c.name}</div>
                           <div className="text-[11px] text-ms-muted">
@@ -706,34 +785,20 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums text-ms-brand font-semibold">
                           {activeCount}
                         </td>
-                        <td className="py-2.5 px-3 text-right whitespace-nowrap space-x-2">
-                          <button
-                            type="button"
-                            onClick={() => onOpenClientPortal(c.id)}
-                            className="text-xs text-ms-brand font-medium hover:underline"
-                          >
-                            Portal →
-                          </button>
-                          {canManageProjects && onUpdateClient && (
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5 justify-end">
                             <button
                               type="button"
-                              onClick={() => handleStartEditClient(c)}
-                              className="text-ms-secondary hover:text-ms-ink"
-                              title="Edit client"
+                              onClick={() => onOpenClientPortal(c.id)}
+                              className="text-xs text-ms-brand font-medium hover:underline"
                             >
-                              <Edit3 className="w-3.5 h-3.5 inline" />
+                              Portal →
                             </button>
-                          )}
-                          {canManageProjects && onDeleteClient && (
-                            <button
-                              type="button"
-                              onClick={() => onDeleteClient(c.id)}
-                              className="text-ms-muted hover:text-ms-error"
-                              title="Delete client"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 inline" />
-                            </button>
-                          )}
+                            <ContextMenuButton
+                              ariaLabel={`Actions for client ${c.name}`}
+                              items={cliCtxItems}
+                            />
+                          </div>
                         </td>
                       </tr>
                     );
@@ -860,72 +925,100 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ms-border">
-                  {shareGrants.map((g) => (
-                    <tr key={g.id} className="hover:bg-ms-surface-hover">
-                      <td className="py-2 px-3">
-                        <div className="font-medium text-ms-ink">{g.parcelAlias}</div>
-                        <div className="text-[11px] font-mono text-ms-muted">
-                          Rev {g.revisionId.slice(0, 12)}… · {g.scope}
-                        </div>
-                      </td>
-                      <td className="py-2 px-3 text-ms-secondary">{g.clientName}</td>
-                      <td className="py-2 px-3 font-mono text-[11px] text-ms-muted">
-                        {g.expiresAtUtc.slice(0, 10)}
-                      </td>
-                      <td className="py-2 px-3">
-                        <StatusIndicator
-                          status={g.status === 'active' ? 'active' : 'revoked'}
-                          label={g.status === 'active' ? 'Active' : 'Revoked'}
-                        />
-                        {g.revokedAtUtc && (
-                          <div className="text-[10.5px] font-mono text-ms-muted mt-0.5">
-                            Revoked {g.revokedAtUtc.slice(0, 10)}
+                  {shareGrants.map((g) => {
+                    const shareCtxItems: ContextMenuItem[] = [
+                      {
+                        id: 'copy-share-link',
+                        label: 'Copy Client Portal Share Link',
+                        icon: <Copy className="w-3.5 h-3.5" />,
+                        disabled: g.status !== 'active',
+                        onSelect: () => void handleCopyShareLink(g),
+                      },
+                      {
+                        id: 'open-portal',
+                        label: 'Preview Client Portal',
+                        icon: <Share2 className="w-3.5 h-3.5" />,
+                        onSelect: () => onOpenClientPortal(g.clientId),
+                      },
+                      ...(g.status === 'active'
+                        ? [
+                            {
+                              id: 'revoke',
+                              label: 'Revoke Access Immediately',
+                              icon: <ShieldOff className="w-3.5 h-3.5" />,
+                              danger: true,
+                              dividerBefore: true,
+                              disabled: !canManageSharing,
+                              onSelect: () => onRevokeShare(g.id),
+                            },
+                          ]
+                        : []),
+                    ];
+                    return (
+                      <tr
+                        key={g.id}
+                        onContextMenu={(e) => openItemContextMenu(e, shareCtxItems)}
+                        className="hover:bg-ms-surface-hover"
+                      >
+                        <td className="py-2 px-3">
+                          <div className="font-medium text-ms-ink">{g.parcelAlias}</div>
+                          <div className="text-[11px] font-mono text-ms-muted">
+                            Rev {g.revisionId.slice(0, 12)}… · {g.scope}
                           </div>
-                        )}
-                      </td>
-                      <td className="py-2 px-3 text-right whitespace-nowrap space-x-1.5">
-                        {g.status === 'active' && (
-                          <button
-                            type="button"
-                            onClick={() => handleCopyShareLink(g)}
-                            className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-ink text-[11px] hover:bg-ms-surface-hover"
-                            title="Copy direct Client Portal share link"
-                          >
-                            {copiedGrantId === g.id ? (
-                              <>
-                                <Check className="w-3 h-3 text-ms-brand" />
-                                Copied
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3 h-3" />
-                                Link
-                              </>
+                        </td>
+                        <td className="py-2 px-3 text-ms-secondary">{g.clientName}</td>
+                        <td className="py-2 px-3 font-mono text-[11px] text-ms-muted">
+                          {g.expiresAtUtc.slice(0, 10)}
+                        </td>
+                        <td className="py-2 px-3">
+                          <StatusIndicator
+                            status={g.status === 'active' ? 'active' : 'revoked'}
+                            label={g.status === 'active' ? 'Active' : 'Revoked'}
+                          />
+                          {g.revokedAtUtc && (
+                            <div className="text-[10.5px] font-mono text-ms-muted mt-0.5">
+                              Revoked {g.revokedAtUtc.slice(0, 10)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5 justify-end">
+                            {g.status === 'active' && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyShareLink(g)}
+                                className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-ink text-[11px] hover:bg-ms-surface-hover"
+                                title="Copy direct Client Portal share link"
+                              >
+                                {copiedGrantId === g.id ? (
+                                  <>
+                                    <Check className="w-3 h-3 text-ms-brand" />
+                                    Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3 h-3" />
+                                    Link
+                                  </>
+                                )}
+                              </button>
                             )}
-                          </button>
-                        )}
-                        {g.status === 'active' ? (
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            disabled={!canManageSharing}
-                            onClick={() => onRevokeShare(g.id)}
-                          >
-                            <ShieldOff className="w-3 h-3" />
-                            Revoke
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-ms-muted">Revoked</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                            <ContextMenuButton
+                              ariaLabel={`Actions for share ${g.parcelAlias}`}
+                              items={shareCtxItems}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </div>
         </div>
       )}
+      {itemContextMenu}
     </div>
   );
 };

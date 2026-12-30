@@ -88,6 +88,7 @@ import { ReviewWorkspace } from './ReviewWorkspace';
 import { SatelliteGisMap, type RemotePlotMetadata } from './SatelliteGisMap';
 import { SubdivisionWorkspace } from './SubdivisionWorkspace';
 import { SurveyPointsWorkspace } from './SurveyPointsWorkspace';
+import { ContextMenuButton, type ContextMenuItem } from './ui/ContextMenu';
 import {
   Badge,
   Button,
@@ -137,6 +138,7 @@ interface SurveyRecordWorkspaceProps {
   onUpdatePreferences: (next: UserPreferences) => void;
   onRestoreBackup: (restored: LocalParcelRecord[], summary: string) => void;
   onShapefileExported: () => void;
+  onSaveRoadLayer?: (layer: MapLayerRecord) => void;
   onAudit: (action: string, targetType: string, targetId: string, summary: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }
@@ -242,6 +244,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
   onUpdatePreferences,
   onRestoreBackup,
   onShapefileExported,
+  onSaveRoadLayer,
   onAudit,
   onDirtyChange,
 }) => {
@@ -1595,6 +1598,63 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                 )}
               </>
             )}
+
+            <ContextMenuButton
+              ariaLabel={`Actions for survey ${activeSurvey.title}`}
+              items={
+                [
+                  {
+                    id: 'open-map',
+                    label: 'Open Satellite Map & Boundary Editor',
+                    icon: <Globe className="w-3.5 h-3.5" />,
+                    onSelect: () => navigateTab('map'),
+                  },
+                  {
+                    id: 'plot-satellite',
+                    label: 'Plot from Satellite / Mark Road',
+                    icon: <MapPin className="w-3.5 h-3.5" />,
+                    disabled: isRevisionFrozen || !canEdit,
+                    onSelect: () => {
+                      navigateTab('map');
+                      setMapMode('satellite');
+                      setRemotePlotNonce((n) => n + 1);
+                    },
+                  },
+                  {
+                    id: 'points-primary',
+                    label: 'Primary Markstones & Survey Points',
+                    icon: <Compass className="w-3.5 h-3.5" />,
+                    onSelect: () => navigateTab('points'),
+                  },
+                  {
+                    id: 'review',
+                    label: 'Open Quality & Review',
+                    icon: <ShieldCheck className="w-3.5 h-3.5" />,
+                    dividerBefore: true,
+                    onSelect: () => navigateTab('review'),
+                  },
+                  {
+                    id: 'outputs',
+                    label: 'Deliverables & Deed Plan Outputs',
+                    icon: <Printer className="w-3.5 h-3.5" />,
+                    onSelect: () => navigateTab('outputs'),
+                  },
+                  {
+                    id: 'copy-survey-link',
+                    label: 'Copy Survey Link',
+                    icon: <FileText className="w-3.5 h-3.5" />,
+                    dividerBefore: true,
+                    onSelect: () => {
+                      const url = `${window.location.origin}${window.location.pathname}#/w/${encodeURIComponent(workspace.id)}/surveys/${encodeURIComponent(activeSurvey.id)}`;
+                      if (navigator.clipboard?.writeText) {
+                        navigator.clipboard.writeText(url).catch(() => {});
+                      }
+                      setFeedback({ tone: 'success', text: `Copied link to "${activeSurvey.title}".` });
+                    },
+                  },
+                ] as ContextMenuItem[]
+              }
+            />
           </div>
         </div>
 
@@ -1902,6 +1962,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
               workspaceId={workspace.id}
               onSelectParcel={() => {}}
               onCreateDrawnParcel={!isRevisionFrozen && canEdit ? handleRemotePlotIntoSurvey : undefined}
+              onSaveRoadLayer={!isRevisionFrozen && canEdit ? onSaveRoadLayer : undefined}
               onSaveEditedParcel={
                 !isRevisionFrozen && canEdit ? handleSaveEditedSurveyBoundary : undefined
               }

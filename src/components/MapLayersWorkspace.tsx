@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Copy,
   Download,
   Eye,
   EyeOff,
@@ -19,6 +20,7 @@ import {
 import { appendAuditEvent, ROLE_LABELS, type PlatformState } from '../engine/platformStore';
 import { validateAndAnalyzeRevision } from '../engine/surveyEngine';
 import type { LocalParcelRecord, MapLayerRecord } from '../types/parcel';
+import { ContextMenuButton, useMarkstoneContextMenu, type ContextMenuItem } from './ui/ContextMenu';
 import {
   Badge,
   Button,
@@ -81,6 +83,8 @@ export const MapLayersWorkspace: React.FC<Props> = ({
   const [packName, setPackName] = useState('');
   const [minZoom, setMinZoom] = useState(14);
   const [maxZoom, setMaxZoom] = useState(17);
+  const { openAtEvent: openLayerContextMenu, menuElement: layerContextMenu } =
+    useMarkstoneContextMenu();
 
   useEffect(() => {
     void listOfflineTilePacks(wsId).then(setPacks);
@@ -244,6 +248,58 @@ export const MapLayersWorkspace: React.FC<Props> = ({
     }
   };
 
+  const exportLayerGeoJson = (layer: MapLayerRecord) => {
+    if (!layer.geojson) return;
+    const blob = new Blob([JSON.stringify(layer.geojson, null, 2)], {
+      type: 'application/geo+json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${layer.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'layer'}.geojson`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const buildLayerMenuItems = (layer: MapLayerRecord): ContextMenuItem[] => [
+    {
+      id: 'toggle-vis',
+      label: layer.visible ? 'Hide Layer on Maps' : 'Show Layer on Maps',
+      icon: layer.visible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />,
+      onSelect: () => toggleLayer(layer.id),
+    },
+    ...(layer.geojson
+      ? [
+          {
+            id: 'export-geojson',
+            label: 'Export Layer GeoJSON',
+            icon: <Download className="w-3.5 h-3.5" />,
+            onSelect: () => exportLayerGeoJson(layer),
+          },
+        ]
+      : []),
+    {
+      id: 'copy-info',
+      label: 'Copy Layer Details',
+      icon: <Copy className="w-3.5 h-3.5" />,
+      onSelect: () => {
+        const text = `${layer.name} (${layer.layerType})${layer.sourceUrl ? ` · ${layer.sourceUrl}` : ''}`;
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        }
+        setFeedback(`Copied details for "${layer.name}".`);
+      },
+    },
+    {
+      id: 'delete',
+      label: 'Delete Layer',
+      icon: <Trash2 className="w-3.5 h-3.5" />,
+      danger: true,
+      dividerBefore: true,
+      onSelect: () => void removeLayer(layer),
+    },
+  ];
+
   return (
     <div className="space-y-2.5">
       <PageHeader
@@ -394,65 +450,70 @@ export const MapLayersWorkspace: React.FC<Props> = ({
           />
         ) : (
           <div className="divide-y">
-            {layers.map((layer) => (
-              <div
-                key={layer.id}
-                className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-ms-surface-hover text-[12px]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    className="w-3 h-3 shrink-0"
-                    style={{ backgroundColor: layer.color }}
-                  />
-                  <div className="min-w-0">
-                    <div className="font-semibold text-ms-ink truncate">{layer.name}</div>
-                    <div className="text-[11px] font-mono text-ms-muted flex items-center gap-2">
-                      <Badge tone={layer.layerType === 'offline_pack' ? 'success' : 'brand'}>
-                        {layer.layerType}
-                      </Badge>
-                      {layer.geojson && <span>{layer.geojson.features.length} GeoJSON features</span>}
-                      {layer.offlineCachedTiles > 0 && (
-                        <span>{layer.offlineCachedTiles} cached tiles</span>
-                      )}
-                      {layer.sourceUrl && (
-                        <span className="truncate max-w-xs">
-                          <Globe className="w-3 h-3 inline mr-0.5" />
-                          {layer.sourceUrl}
-                        </span>
-                      )}
+            {layers.map((layer) => {
+              const ctxItems = buildLayerMenuItems(layer);
+              return (
+                <div
+                  key={layer.id}
+                  onContextMenu={(e) => openLayerContextMenu(e, ctxItems)}
+                  className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-ms-surface-hover text-[12px]"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="w-3 h-3 shrink-0"
+                      style={{ backgroundColor: layer.color }}
+                    />
+                    <div className="min-w-0">
+                      <div className="font-semibold text-ms-ink truncate">{layer.name}</div>
+                      <div className="text-[11px] font-mono text-ms-muted flex items-center gap-2">
+                        <Badge tone={layer.layerType === 'offline_pack' ? 'success' : 'brand'}>
+                          {layer.layerType}
+                        </Badge>
+                        {layer.geojson && <span>{layer.geojson.features.length} GeoJSON features</span>}
+                        {layer.offlineCachedTiles > 0 && (
+                          <span>{layer.offlineCachedTiles} cached tiles</span>
+                        )}
+                        {layer.sourceUrl && (
+                          <span className="truncate max-w-xs">
+                            <Globe className="w-3 h-3 inline mr-0.5" />
+                            {layer.sourceUrl}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <label className="flex items-center gap-1.5 text-[11px] text-ms-muted font-mono">
-                    Opacity
-                    <input
-                      type="range"
-                      min={0.1}
-                      max={1}
-                      step={0.05}
-                      value={layer.opacity}
-                      onChange={(e) => updateLayerOpacity(layer.id, Number(e.target.value))}
-                      className="w-20"
+                  <div className="flex items-center gap-2">
+                    <label className="flex items-center gap-1.5 text-[11px] text-ms-muted font-mono">
+                      Opacity
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={1}
+                        step={0.05}
+                        value={layer.opacity}
+                        onChange={(e) => updateLayerOpacity(layer.id, Number(e.target.value))}
+                        className="w-20"
+                      />
+                    </label>
+                    <Button size="sm" variant="secondary" onClick={() => toggleLayer(layer.id)}>
+                      {layer.visible ? (
+                        <>
+                          <Eye className="w-3.5 h-3.5 text-ms-brand" /> Visible
+                        </>
+                      ) : (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5 text-ms-muted" /> Hidden
+                        </>
+                      )}
+                    </Button>
+                    <ContextMenuButton
+                      ariaLabel={`Actions for ${layer.name}`}
+                      items={ctxItems}
                     />
-                  </label>
-                  <Button size="sm" variant="secondary" onClick={() => toggleLayer(layer.id)}>
-                    {layer.visible ? (
-                      <>
-                        <Eye className="w-3.5 h-3.5 text-ms-brand" /> Visible
-                      </>
-                    ) : (
-                      <>
-                        <EyeOff className="w-3.5 h-3.5 text-ms-muted" /> Hidden
-                      </>
-                    )}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => void removeLayer(layer)}>
-                    <Trash2 className="w-3.5 h-3.5 text-ms-error" />
-                  </Button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </SectionCard>
@@ -475,6 +536,7 @@ export const MapLayersWorkspace: React.FC<Props> = ({
           </div>
         </SectionCard>
       )}
+      {layerContextMenu}
     </div>
   );
 };

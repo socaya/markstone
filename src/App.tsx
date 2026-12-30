@@ -10,10 +10,12 @@ import {
   ChevronRight,
   Compass,
   Copy,
+  Edit3,
   FileOutput,
   FolderOpen,
   Globe,
   HelpCircle,
+  Landmark,
   LayoutDashboard,
   Lock,
   Map as MapIcon,
@@ -24,9 +26,11 @@ import {
   PanelLeftOpen,
   PanelRight,
   Plus,
+  Printer,
   RotateCcw,
   Search,
   Settings,
+  Share2,
   Sun,
   Trash2,
   Upload,
@@ -62,6 +66,11 @@ import {
 import { SurveyDashboardWorkspace } from './components/SurveyDashboardWorkspace';
 import { SurveyPointsWorkspace } from './components/SurveyPointsWorkspace';
 import { SurveyRecordWorkspace } from './components/SurveyRecordWorkspace';
+import {
+  ContextMenuButton,
+  useMarkstoneContextMenu,
+  type ContextMenuItem,
+} from './components/ui/ContextMenu';
 import {
   Button,
   EmptyState,
@@ -135,9 +144,11 @@ import type {
   ClientShareComment,
   LengthUnit,
   LocalParcelRecord,
+  MapLayerRecord,
   ParcelMethod,
   ParcelRevision,
   Position,
+  PropertyMetadata,
   SaasTierId,
   SurveyProjectRecord,
   SurveyRecord,
@@ -910,7 +921,7 @@ export function App() {
 
   const handleCreateDrawnParcel = (ring: Position[], meta?: RemotePlotMetadata) => {
     if (ring.length < 3) return;
-    const id = `map-draw-${Date.now().toString(36)}`;
+    const id = crypto.randomUUID();
     const alias = meta?.alias?.trim() || `Remote Plot ${workspaceParcels.length + 1}`;
     const { revision } = buildRevisionFromParts({
       parcelId: id,
@@ -988,6 +999,44 @@ export function App() {
           }
     );
   };
+
+  const handleSaveRoadLayer = (layer: MapLayerRecord) => {
+    setPlatformState((prev) => ({
+      ...prev,
+      mapLayers: [layer, ...prev.mapLayers],
+    }));
+    appendAudit(
+      'map.road_marked',
+      'map_layer',
+      layer.id,
+      `Marked road reserve "${layer.name}" from satellite imagery.`
+    );
+    setNotice({
+      tone: 'success',
+      text: `Saved road reserve "${layer.name}" as a GIS layer. Future plots will validate against it.`,
+    });
+  };
+
+  const handleUpdateParcelMetadata = (parcelId: string, nextMeta: PropertyMetadata) => {
+    const existing = parcels.find((p) => p.id === parcelId);
+    if (!existing) return;
+    setParcels((prev) =>
+      prev.map((p) => (p.id === parcelId ? { ...p, metadata: nextMeta } : p))
+    );
+    appendAudit(
+      'parcel.uganda_land_board_updated',
+      'parcel',
+      parcelId,
+      `Updated Uganda Survey / Land Board & Primary Markstone record for "${existing.revision.alias}".`
+    );
+    setNotice({
+      tone: 'success',
+      text: `Saved Uganda Survey & Primary Markstone details for "${existing.revision.alias}".`,
+    });
+  };
+
+  const { openAtEvent: openPortfolioContextMenu, menuElement: portfolioContextMenu } =
+    useMarkstoneContextMenu();
 
   const handleImportRevisions = (revisions: ParcelRevision[], sourceLabel: string) => {
     const newRecords: LocalParcelRecord[] = revisions.map((rev) => ({
@@ -1827,8 +1876,8 @@ export function App() {
 
               {/* 2. MAP EXPLORER (Satellite GIS + Remote Plotting + Vector + Layers & Offline) */}
               {location.destination === 'map' && (
-                <div className="space-y-2.5">
-                  <div className="bg-ms-surface border border-ms-border px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-1.5">
+                  <div className="bg-ms-surface border border-ms-border px-2 py-1 flex flex-wrap items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1" role="tablist">
                       <button
                         type="button"
@@ -2008,9 +2057,98 @@ export function App() {
                             ) : (
                               filteredParcels.map((p) => {
                                 const isSel = selectedParcel?.id === p.id;
+                                const parcelCtxItems: ContextMenuItem[] = [
+                                  {
+                                    id: 'center-map',
+                                    label: 'Center & Inspect on Map',
+                                    icon: <MapIcon className="w-3.5 h-3.5" />,
+                                    onSelect: () => {
+                                      handleSelectParcel(p.id);
+                                      setMobilePlotsPane('map');
+                                    },
+                                  },
+                                  {
+                                    id: 'edit-in-field',
+                                    label: 'Edit / Survey in Field Studio',
+                                    icon: <Edit3 className="w-3.5 h-3.5" />,
+                                    onSelect: () => handleStartNewSurvey(p.id),
+                                  },
+                                  {
+                                    id: 'primary-markstone',
+                                    label: 'Primary Markstone & Land Board',
+                                    icon: <Landmark className="w-3.5 h-3.5" />,
+                                    onSelect: () => {
+                                      handleSelectParcel(p.id);
+                                      setShowInspectorDrawer(true);
+                                      setMobilePlotsPane('inspector');
+                                    },
+                                  },
+                                  {
+                                    id: 'print-plan',
+                                    label: 'Print Deed Plan',
+                                    icon: <Printer className="w-3.5 h-3.5" />,
+                                    onSelect: () => {
+                                      handleSelectParcel(p.id);
+                                      navigateCanonical({
+                                        surface: 'workspace',
+                                        workspaceId: activeWorkspace.id,
+                                        destination: 'reports',
+                                        tab: 'print',
+                                      });
+                                    },
+                                  },
+                                  {
+                                    id: 'share-plot',
+                                    label: 'Share / Client Portal Access',
+                                    icon: <Share2 className="w-3.5 h-3.5" />,
+                                    dividerBefore: true,
+                                    onSelect: () => {
+                                      handleSelectParcel(p.id);
+                                      const url = `${window.location.origin}${window.location.pathname}#/w/${encodeURIComponent(activeWorkspace.id)}/map?parcel=${encodeURIComponent(p.id)}`;
+                                      if (navigator.clipboard?.writeText) {
+                                        navigator.clipboard.writeText(url).catch(() => {});
+                                      }
+                                      setNotice({
+                                        tone: 'success',
+                                        text: `Copied direct link for "${p.revision.alias}".`,
+                                      });
+                                    },
+                                  },
+                                  {
+                                    id: 'duplicate',
+                                    label: 'Duplicate Plot',
+                                    icon: <Copy className="w-3.5 h-3.5" />,
+                                    onSelect: () => handleDuplicateParcel(p),
+                                  },
+                                  {
+                                    id: 'archive',
+                                    label: p.metadata?.archived ? 'Restore from Archive' : 'Archive Plot',
+                                    icon: p.metadata?.archived ? (
+                                      <RotateCcw className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <Archive className="w-3.5 h-3.5" />
+                                    ),
+                                    onSelect: () => handleToggleArchive(p.id),
+                                  },
+                                  ...(p.origin !== 'synthetic-fixture' && canEditSurvey
+                                    ? [
+                                        {
+                                          id: 'delete',
+                                          label: 'Delete Plot',
+                                          icon: <Trash2 className="w-3.5 h-3.5" />,
+                                          danger: true,
+                                          dividerBefore: true,
+                                          onSelect: () => setConfirmDeleteId(p.id),
+                                        },
+                                      ]
+                                    : []),
+                                ];
                                 return (
                                   <div
                                     key={p.id}
+                                    onContextMenu={(e) =>
+                                      openPortfolioContextMenu(e, parcelCtxItems)
+                                    }
                                     className={`p-2 border ${
                                       isSel
                                         ? 'border-ms-brand bg-ms-brand-subtle'
@@ -2034,7 +2172,14 @@ export function App() {
                                         </span>
                                       </div>
                                       <div className="flex items-center justify-between text-[10.5px] text-ms-muted">
-                                        <span className="truncate">{p.metadata?.location || p.sourceLabel}</span>
+                                        <span className="truncate">
+                                          {p.metadata?.primaryMarkstoneCode
+                                            ? `▲ ${p.metadata.primaryMarkstoneCode} · `
+                                            : ''}
+                                          {p.metadata?.district ||
+                                            p.metadata?.location ||
+                                            p.sourceLabel}
+                                        </span>
                                         <StatusIndicator
                                           status={p.metadata?.archived ? 'archived' : 'active'}
                                           label={p.metadata?.archived ? 'Archived' : 'Active'}
@@ -2068,6 +2213,11 @@ export function App() {
                                           <Trash2 className="w-3 h-3" />
                                         </button>
                                       )}
+                                      <ContextMenuButton
+                                        ariaLabel={`Actions for ${p.revision.alias}`}
+                                        size="sm"
+                                        items={parcelCtxItems}
+                                      />
                                     </div>
                                   </div>
                                 );
@@ -2102,6 +2252,7 @@ export function App() {
                               accountKey={authUser?.uid ?? 'local'}
                               onSelectParcel={handleSelectParcel}
                               onCreateDrawnParcel={canEditSurvey ? handleCreateDrawnParcel : undefined}
+                              onSaveRoadLayer={canEditSurvey ? handleSaveRoadLayer : undefined}
                               onSaveEditedParcel={canEditSurvey ? handleSaveEditedParcel : undefined}
                             />
                           ) : (
@@ -2142,6 +2293,19 @@ export function App() {
                               selectedEdgeId={selectedEdgeId}
                               focusPartIndex={focusPartIndex}
                               linkedProperty={linkedPropertyForSelected}
+                              surveyPoints={wsSurveyPoints}
+                              hasOverlap={detectPortfolioOverlaps(workspaceParcels).some(
+                                (f) =>
+                                  f.parcelAId === selectedParcel.id ||
+                                  f.parcelBId === selectedParcel.id
+                              )}
+                              overlapAreaM2={detectPortfolioOverlaps(workspaceParcels)
+                                .filter(
+                                  (f) =>
+                                    f.parcelAId === selectedParcel.id ||
+                                    f.parcelBId === selectedParcel.id
+                                )
+                                .reduce((sum, f) => sum + f.sharedAreaM2, 0)}
                               onAreaUnitChange={setAreaUnit}
                               onLengthUnitChange={setLengthUnit}
                               onSelectEdge={setSelectedEdgeId}
@@ -2158,6 +2322,32 @@ export function App() {
                                   tab: 'print',
                                 });
                               }}
+                              onUpdateParcelMetadata={
+                                canEditSurvey ? handleUpdateParcelMetadata : undefined
+                              }
+                              onShareParcel={(p) => {
+                                const url = `${window.location.origin}${window.location.pathname}#/w/${encodeURIComponent(activeWorkspace.id)}/map?parcel=${encodeURIComponent(p.id)}`;
+                                if (navigator.clipboard?.writeText) {
+                                  navigator.clipboard.writeText(url).catch(() => {});
+                                }
+                                setNotice({
+                                  tone: 'success',
+                                  text: `Copied shareable parcel link for "${p.revision.alias}".`,
+                                });
+                              }}
+                              onDeleteParcel={
+                                selectedParcel.origin !== 'synthetic-fixture' && canEditSurvey
+                                  ? (id) => setConfirmDeleteId(id)
+                                  : undefined
+                              }
+                              onOpenPrimaryMarkstones={() =>
+                                navigateCanonical({
+                                  surface: 'workspace',
+                                  workspaceId: activeWorkspace.id,
+                                  destination: 'surveys',
+                                  view: 'points',
+                                })
+                              }
                               onOpenProperty={(propId) =>
                                 navigateCanonical({
                                   surface: 'workspace',
@@ -2463,6 +2653,7 @@ export function App() {
                     setNotice({ tone: 'success', text: summary });
                   }}
                   onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
+                  onSaveRoadLayer={canEditSurvey ? handleSaveRoadLayer : undefined}
                   onAudit={appendAudit}
                   onDirtyChange={setHasUnsavedChanges}
                 />
@@ -2808,6 +2999,8 @@ export function App() {
           onCancel={() => setStagedImport(null)}
         />
       )}
+
+      {portfolioContextMenu}
 
       {confirmDeleteId && (
         <div
