@@ -10,6 +10,7 @@ import {
   Crosshair,
   Edit3,
   Footprints,
+  Globe,
   Layers,
   MapPin,
   Navigation,
@@ -31,7 +32,7 @@ import {
   utmToWgs84,
   wgs84ToUtm,
 } from '../engine/advancedSurvey';
-import { arc1960UtmToWgs84 } from '../engine/geodesyTools';
+import { arc1960UtmToWgs84, detectPortfolioOverlaps } from '../engine/geodesyTools';
 import { putOfflineBlob } from '../engine/offlineBlobDb';
 import {
   clearDraftCheckpoint,
@@ -60,6 +61,7 @@ import type {
 
 interface FieldCaptureWorkspaceProps {
   editingParcel: LocalParcelRecord | null;
+  existingParcels?: LocalParcelRecord[];
   areaUnit: AreaUnit;
   lengthUnit: LengthUnit;
   defaultGnssGateM?: 3 | 5 | 10;
@@ -67,6 +69,7 @@ interface FieldCaptureWorkspaceProps {
     record: LocalParcelRecord,
     isUpdate: boolean
   ) => void;
+  onStartRemoteSatellitePlot?: () => void;
   onCancelEdit: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }
@@ -87,7 +90,8 @@ interface DraftState {
   methods: ParcelMethod[];
 }
 
-const INITIAL_CENTER: Position = [32.0005, 0.0005];
+// Default vacant Block D slot east of East Garden so new field drafts never start on top of an existing plot
+const INITIAL_CENTER: Position = [32.5854, 0.3457];
 
 function recordToDraft(parcel: LocalParcelRecord | null): DraftState {
   if (!parcel) {
@@ -111,10 +115,12 @@ function recordToDraft(parcel: LocalParcelRecord | null): DraftState {
 
 export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
   editingParcel,
+  existingParcels = [],
   areaUnit,
   lengthUnit,
   defaultGnssGateM = 5,
   onSaveParcel,
+  onStartRemoteSatellitePlot,
   onCancelEdit,
   onDirtyChange,
 }) => {
@@ -249,20 +255,20 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
 
   // Manual Entry State (CAP04 — DD, DMS, UTM)
   const [manualCrs, setManualCrs] = useState<ManualCrs>('dd');
-  const [lonInput, setLonInput] = useState('32.000000');
-  const [latInput, setLatInput] = useState('0.000000');
+  const [lonInput, setLonInput] = useState('32.584900');
+  const [latInput, setLatInput] = useState('0.345200');
   const [dmsLatD, setDmsLatD] = useState('0');
-  const [dmsLatM, setDmsLatM] = useState('0');
-  const [dmsLatS, setDmsLatS] = useState('3.6');
+  const [dmsLatM, setDmsLatM] = useState('20');
+  const [dmsLatS, setDmsLatS] = useState('42.72');
   const [dmsLatH, setDmsLatH] = useState<'N' | 'S'>('N');
   const [dmsLonD, setDmsLonD] = useState('32');
-  const [dmsLonM, setDmsLonM] = useState('0');
-  const [dmsLonS, setDmsLonS] = useState('3.6');
+  const [dmsLonM, setDmsLonM] = useState('35');
+  const [dmsLonS, setDmsLonS] = useState('5.64');
   const [dmsLonH, setDmsLonH] = useState<'E' | 'W'>('E');
   const [utmZone, setUtmZone] = useState(36);
   const [utmHemi, setUtmHemi] = useState<'N' | 'S'>('N');
-  const [utmEasting, setUtmEasting] = useState('388740.0');
-  const [utmNorthing, setUtmNorthing] = useState('110.5');
+  const [utmEasting, setUtmEasting] = useState('453816.0');
+  const [utmNorthing, setUtmNorthing] = useState('38156.0');
   const [manualError, setManualError] = useState<string | null>(null);
 
   const handleAddManualCorner = (e: React.FormEvent) => {
@@ -308,8 +314,8 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
   };
 
   // Bearing & Distance Traverse State (CAP05)
-  const [travStartLon, setTravStartLon] = useState('32.000000');
-  const [travStartLat, setTravStartLat] = useState('0.000000');
+  const [travStartLon, setTravStartLon] = useState('32.584900');
+  const [travStartLat, setTravStartLat] = useState('0.345200');
   const [declinationDeg, setDeclinationDeg] = useState(0);
   const [useBowditch, setUseBowditch] = useState(true);
   const [travLegs, setTravLegs] = useState<TraverseLegInput[]>([
@@ -349,7 +355,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
   const [gnssRunning, setGnssRunning] = useState(false);
   const [gnssError, setGnssError] = useState<string | null>(null);
   const [gnssSamples, setGnssSamples] = useState<GnssSample[]>([]);
-  const [simTarget, setSimTarget] = useState<Position>([32.0004, 0.0004]);
+  const [simTarget, setSimTarget] = useState<Position>([32.5849, 0.3452]);
   const [simInjectSpike, setSimInjectSpike] = useState(false);
   const [serialStatus, setSerialStatus] = useState<string | null>(null);
   const [walkTrackActive, setWalkTrackActive] = useState(false);
@@ -539,10 +545,10 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
     // Shift simulator target to next corner automatically for fluid training demo
     if (gnssSource === 'simulator') {
       const nextStep = [
-        [32.0012, 0.0004],
-        [32.0012, 0.0011],
-        [32.0004, 0.0011],
-        [32.0004, 0.0004],
+        [32.5858, 0.3452],
+        [32.5858, 0.3461],
+        [32.5849, 0.3461],
+        [32.5849, 0.3452],
       ] as Position[];
       const count = draft.parts[draft.activePart]?.[draft.activeRing]?.length ?? 0;
       setSimTarget(nextStep[(count + 1) % nextStep.length]);
@@ -564,6 +570,28 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
       baseRevisionId: editingParcel?.revision.revisionId ?? null,
     });
   }, [draft, alias, editingParcel]);
+
+  const neighboringParcels = useMemo(
+    () =>
+      existingParcels.filter(
+        (p) => !p.metadata?.archived && p.id !== editingParcel?.id
+      ),
+    [existingParcels, editingParcel?.id]
+  );
+
+  const draftOverlapFindings = useMemo(() => {
+    if (!liveBuild || !liveBuild.analysis.valid || neighboringParcels.length === 0) return [];
+    const candidate: LocalParcelRecord = {
+      id: '__draft__',
+      origin: 'local-draft',
+      sourceLabel: 'Draft',
+      revision: liveBuild.revision,
+      history: [liveBuild.revision],
+    };
+    return detectPortfolioOverlaps([candidate, ...neighboringParcels]).filter(
+      (f) => f.parcelAId === '__draft__' || f.parcelBId === '__draft__'
+    );
+  }, [liveBuild, neighboringParcels]);
 
   const activeRingPoints = draft.parts[draft.activePart]?.[draft.activeRing] ?? [];
 
@@ -829,6 +857,17 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                 </button>
               );
             })}
+            {onStartRemoteSatellitePlot && (
+              <button
+                type="button"
+                onClick={onStartRemoteSatellitePlot}
+                title="Open live satellite imagery to create points & edges directly over visible plots and save as a plot"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 bg-ms-brand/10 text-ms-brand hover:bg-ms-brand hover:text-white transition-colors"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                Plot from Satellite
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -909,6 +948,17 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
           </div>
         )}
 
+        {/* Overlap prevention banner whenever draft boundary encroaches on an existing plot */}
+        {draftOverlapFindings.length > 0 && (
+          <div className="px-4 py-2 bg-ms-warning-subtle text-ms-warning text-xs flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              <strong>Plot Overlap Detected:</strong> {draftOverlapFindings[0].detail} Adjust corners
+              outside neighboring plot boundaries unless intentionally recording an easement or overlay.
+            </span>
+          </div>
+        )}
+
         {/* Simulation disclosure banner if GNSS training simulator is active */}
         {mode === 'gnss' && gnssSource === 'simulator' && (
           <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-950 flex items-center justify-between gap-2">
@@ -939,6 +989,49 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               </pattern>
             </defs>
             <rect width={CANVAS_W} height={CANVAS_H} fill="url(#fieldGrid)" />
+
+            {/* Subtle neighboring parcels context so surveyors avoid drawing plots on top of existing plots */}
+            {neighboringParcels.map((np) => {
+              const npParts = normalizeGeometryToParts(np.revision.geometry);
+              return (
+                <g key={`ctx-${np.id}`} opacity={0.65} pointerEvents="none">
+                  {npParts.map((poly, pIdx) => {
+                    const d = poly
+                      .map((ring) => {
+                        const pts = ring.map((pt) => toScreen(pt).map((n) => n.toFixed(1)).join(','));
+                        return `M ${pts.join(' L ')} Z`;
+                      })
+                      .join(' ');
+                    const extPts = (poly[0] ?? []).slice(0, -1).map((pt) => toScreen(pt));
+                    const cx = extPts.reduce((s, p) => s + p[0], 0) / Math.max(1, extPts.length);
+                    const cy = extPts.reduce((s, p) => s + p[1], 0) / Math.max(1, extPts.length);
+                    return (
+                      <g key={`ctx-${np.id}-${pIdx}`}>
+                        <path
+                          d={d}
+                          fill="rgba(100, 116, 139, 0.08)"
+                          fillRule="evenodd"
+                          stroke="#94a3b8"
+                          strokeWidth={1.25}
+                          strokeDasharray="4 4"
+                        />
+                        {pIdx === 0 && cx > 20 && cx < CANVAS_W - 20 && cy > 16 && cy < CANVAS_H - 16 && (
+                          <text
+                            x={cx}
+                            y={cy}
+                            textAnchor="middle"
+                            fontSize={9.5}
+                            fill="#64748b"
+                          >
+                            {np.revision.alias}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            })}
 
             {/* Render draft polygons & holes */}
             {draft.parts.map((poly, pIdx) => {

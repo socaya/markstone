@@ -2,6 +2,7 @@ import { SYNTHETIC_PARCELS } from '../data/fixtures';
 import type {
   AuditEventRecord,
   ClientDirectoryRecord,
+  DeliverableRecord,
   MapLayerRecord,
   ModuleRegistryItem,
   PermissionKey,
@@ -11,7 +12,9 @@ import type {
   ShareGrantRecord,
   SurveyPointRecord,
   SurveyProjectRecord,
+  SurveyRecord,
   SyncConflictRecord,
+  SyncQueueItem,
   WorkspaceDocumentRecord,
   WorkspaceMemberRecord,
   WorkspaceRole,
@@ -56,7 +59,10 @@ export const ROLE_PERMISSIONS: Record<WorkspaceRole, PermissionKey[]> = {
     'survey.edit',
     'survey.approve',
     'properties.manage',
+    'projects.read',
     'projects.manage',
+    'clients.read',
+    'financials.read',
     'sharing.manage',
     'billing.manage',
     'api_keys.manage',
@@ -70,7 +76,10 @@ export const ROLE_PERMISSIONS: Record<WorkspaceRole, PermissionKey[]> = {
     'survey.edit',
     'survey.approve',
     'properties.manage',
+    'projects.read',
     'projects.manage',
+    'clients.read',
+    'financials.read',
     'sharing.manage',
     'billing.manage',
     'api_keys.manage',
@@ -81,11 +90,14 @@ export const ROLE_PERMISSIONS: Record<WorkspaceRole, PermissionKey[]> = {
     'survey.edit',
     'survey.approve',
     'properties.manage',
+    'projects.read',
     'projects.manage',
+    'clients.read',
+    'financials.read',
     'sharing.manage',
     'audit.read',
   ],
-  qa_reviewer: ['survey.approve', 'properties.manage', 'audit.read'],
+  qa_reviewer: ['survey.approve', 'projects.read', 'properties.manage', 'audit.read'],
   field_surveyor: ['survey.capture', 'survey.edit', 'properties.manage'],
   client_viewer: [],
 };
@@ -142,10 +154,13 @@ export interface PlatformState {
   properties: PropertyRecord[];
   projects: SurveyProjectRecord[];
   clients: ClientDirectoryRecord[];
+  surveys: SurveyRecord[];
+  deliverables: DeliverableRecord[];
   shareGrants: ShareGrantRecord[];
   qualityReviews: QualityReviewRecord[];
   auditEvents: AuditEventRecord[];
   syncConflicts: SyncConflictRecord[];
+  syncQueue: SyncQueueItem[];
   lastCloudSyncUtc?: string | null;
 }
 
@@ -179,6 +194,7 @@ export const DEFAULT_WORKSPACES: WorkspaceTenant[] = [
     id: 'ws-meridian',
     slug: 'meridian-geomatics-ug',
     name: 'Meridian Geomatics & Survey LLP',
+    experience: 'professional',
     tier: 'business',
     country: 'Uganda',
     defaultUnit: 'acres',
@@ -194,9 +210,29 @@ export const DEFAULT_WORKSPACES: WorkspaceTenant[] = [
     ),
   },
   {
+    id: 'ws-personal',
+    slug: 'personal-land-surveys',
+    name: 'Personal Land & Surveys',
+    experience: 'personal',
+    tier: 'personal',
+    country: 'Uganda',
+    defaultUnit: 'acres',
+    seatCount: 1,
+    seatLimit: 1,
+    activeParcelsCount: 2,
+    status: 'active',
+    settings: defaultSettingsFor(
+      'Personal Land & Surveys',
+      '',
+      'Private Local Device Workspace',
+      'USD'
+    ),
+  },
+  {
     id: 'ws-kigezi',
     slug: 'kigezi-land-holdings',
     name: 'Kigezi Land Holdings Ltd',
+    experience: 'professional',
     tier: 'professional',
     country: 'Uganda',
     defaultUnit: 'decimals',
@@ -215,6 +251,7 @@ export const DEFAULT_WORKSPACES: WorkspaceTenant[] = [
     id: 'ws-nile',
     slug: 'nile-enterprise-cadastre',
     name: 'Nile Basin Infrastructure Cadastre',
+    experience: 'professional',
     tier: 'enterprise',
     country: 'Uganda / Kenya',
     defaultUnit: 'ha',
@@ -567,15 +604,15 @@ export const DEFAULT_SURVEY_POINTS: SurveyPointRecord[] = [
     workspaceId: 'ws-meridian',
     parcelId: P_ESTATE,
     code: 'BM-KMP-01',
-    name: 'Kololo Primary Geodetic Control',
+    name: 'Ntinda Primary Geodetic Control',
     pointType: 'control_benchmark',
     monumentType: 'brass_plaque',
-    lon: 32.5825,
-    lat: 0.3136,
+    lon: 32.58348,
+    lat: 0.34692,
     elevationM: 1218.42,
     accuracyM: 0.012,
     status: 'verified',
-    notes: 'Order-1 primary reference pillar for Wakiso/Kampala RTK base setup.',
+    notes: 'Order-1 primary reference pillar on the Block A / Block B arterial corridor.',
     observedAtUtc: '2026-11-18T08:30:00Z',
   },
   {
@@ -583,11 +620,11 @@ export const DEFAULT_SURVEY_POINTS: SurveyPointRecord[] = [
     workspaceId: 'ws-meridian',
     parcelId: P_ESTATE,
     code: 'MK-EST-C1',
-    name: 'Large Estate SW Corner Markstone',
+    name: 'Ntinda Ridge SW Corner Markstone',
     pointType: 'boundary_beacon',
     monumentType: 'concrete_markstone',
     lon: 32.5812,
-    lat: 0.3141,
+    lat: 0.3452,
     elevationM: 1196.15,
     accuracyM: 0.025,
     status: 'verified',
@@ -599,15 +636,15 @@ export const DEFAULT_SURVEY_POINTS: SurveyPointRecord[] = [
     workspaceId: 'ws-meridian',
     parcelId: P_EAST,
     code: 'MK-EG-C1',
-    name: 'East Garden Origin Pin',
+    name: 'East Garden SW Corner Pin',
     pointType: 'boundary_beacon',
     monumentType: 'iron_pin',
-    lon: 32.0,
-    lat: 0.0,
-    elevationM: 1142.8,
+    lon: 32.5836,
+    lat: 0.3452,
+    elevationM: 1189.8,
     accuracyM: 0.018,
     status: 'staked',
-    notes: '16 mm capped rebar set at equatorial synthetic datum corner 1.',
+    notes: '16 mm capped rebar set at Block B-South corner 1 along the arterial reserve.',
     observedAtUtc: '2026-12-15T14:00:00Z',
   },
   {
@@ -640,12 +677,23 @@ export const DEFAULT_MAP_LAYERS: MapLayerRecord[] = [
       features: [
         {
           type: 'Feature',
-          properties: { name: '18m Arterial Reserve', corridor: 'Wakiso North' },
+          properties: { name: '24m Arterial Reserve', corridor: 'Ntinda Sector' },
           geometry: {
             type: 'LineString',
             coordinates: [
-              [32.5802, 0.3132],
-              [32.5842, 0.3158],
+              [32.58348, 0.34385],
+              [32.58348, 0.34705],
+            ],
+          },
+        },
+        {
+          type: 'Feature',
+          properties: { name: '24m Collector Road', corridor: 'Ntinda South' },
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [32.58105, 0.34509],
+              [32.58475, 0.34509],
             ],
           },
         },
@@ -1245,6 +1293,230 @@ export const DEFAULT_AUDIT_EVENTS: AuditEventRecord[] = [
   },
 ];
 
+export const DEFAULT_SURVEYS: SurveyRecord[] = [
+  {
+    id: 'surv-wakiso-01',
+    workspaceId: 'ws-meridian',
+    experience: 'professional',
+    projectId: 'proj-wakiso-subdiv',
+    clientId: 'cli-kampala-ridge',
+    parcelId: P_ESTATE,
+    parcelRevisionId: P_ESTATE_REV,
+    title: 'Wakiso Block 118 Boundary & Subdivision Survey',
+    type: 'subdivision',
+    status: 'approved',
+    assigneeName: 'D. Okello',
+    assigneeEmail: 'd.okello@meridian-geomatics.example',
+    crs: 'EPSG:4326 / UTM 36N',
+    method: 'external',
+    currentRevisionId: 'surv-wakiso-01-r1',
+    revisions: [
+      {
+        revisionId: 'surv-wakiso-01-r1',
+        versionNumber: 1,
+        parentRevisionId: null,
+        frozen: true,
+        status: 'approved',
+        savedAtUtc: '2026-12-28T11:30:00Z',
+        authorName: 'D. Okello',
+        parcelId: P_ESTATE,
+        parcelRevisionId: P_ESTATE_REV,
+        geometry: SYNTHETIC_PARCELS[0]?.revision.geometry ?? null,
+        metrics: SYNTHETIC_PARCELS[0]?.revision.metrics ?? null,
+        methods: ['external', 'gps'],
+        observationPointIds: ['pt-bm-01', 'pt-bcn-01'],
+        notes: 'RTK fixed perimeter observation reconciled against BM-KMP-01.',
+        submittedAtUtc: '2026-12-28T12:00:00Z',
+        reviewDecision: {
+          status: 'approved',
+          reviewerName: 'S. Namazzi',
+          reviewerRole: 'qa_reviewer',
+          reason: 'Ellipsoidal closure and markstone observations verified within 1:5000 tolerance.',
+          decidedAtUtc: '2026-12-28T14:22:00Z',
+        },
+      },
+    ],
+    syncState: 'synced',
+    notes: 'Approved boundary baseline for Block 118 subdivision design.',
+    createdAtUtc: '2026-12-20T08:00:00Z',
+    updatedAtUtc: '2026-12-28T14:22:00Z',
+  },
+  {
+    id: 'surv-east-01',
+    workspaceId: 'ws-meridian',
+    experience: 'professional',
+    projectId: 'proj-mukono-opening',
+    clientId: 'cli-equatorial-coop',
+    parcelId: P_EAST,
+    parcelRevisionId: P_EAST_REV,
+    title: 'East Garden Boundary Opening (Field Party A)',
+    type: 'boundary',
+    status: 'in_progress',
+    assigneeName: 'D. Okello',
+    assigneeEmail: 'd.okello@meridian-geomatics.example',
+    crs: 'EPSG:4326 / UTM 36N',
+    method: 'gps',
+    currentRevisionId: 'surv-east-01-r1',
+    revisions: [
+      {
+        revisionId: 'surv-east-01-r1',
+        versionNumber: 1,
+        parentRevisionId: null,
+        frozen: false,
+        status: 'in_progress',
+        savedAtUtc: '2026-12-29T09:15:00Z',
+        authorName: 'D. Okello',
+        parcelId: P_EAST,
+        parcelRevisionId: P_EAST_REV,
+        geometry: SYNTHETIC_PARCELS[1]?.revision.geometry ?? null,
+        metrics: SYNTHETIC_PARCELS[1]?.revision.metrics ?? null,
+        methods: ['gps'],
+        observationPointIds: ['pt-bcn-02'],
+        notes: 'Corner re-establishment active along Seeta collector reserve.',
+        submittedAtUtc: null,
+        reviewDecision: null,
+      },
+    ],
+    syncState: 'pending',
+    notes: 'Assigned field survey for Equatorial Growers Cooperative.',
+    createdAtUtc: '2026-12-27T07:30:00Z',
+    updatedAtUtc: '2026-12-29T09:15:00Z',
+  },
+  {
+    id: 'surv-east-02',
+    workspaceId: 'ws-meridian',
+    experience: 'professional',
+    projectId: 'proj-wakiso-subdiv',
+    clientId: 'cli-kampala-ridge',
+    parcelId: P_EAST,
+    parcelRevisionId: P_EAST_REV,
+    title: 'East Garden Independent Check Traverse',
+    type: 'traverse',
+    status: 'submitted',
+    assigneeName: 'R. Mukasa',
+    assigneeEmail: 'r.mukasa@meridian-geomatics.example',
+    crs: 'EPSG:4326 / UTM 36N',
+    method: 'traverse',
+    currentRevisionId: 'surv-east-02-r1',
+    revisions: [
+      {
+        revisionId: 'surv-east-02-r1',
+        versionNumber: 1,
+        parentRevisionId: null,
+        frozen: true,
+        status: 'submitted',
+        savedAtUtc: '2026-12-29T13:10:00Z',
+        authorName: 'R. Mukasa',
+        parcelId: P_EAST,
+        parcelRevisionId: P_EAST_REV,
+        geometry: SYNTHETIC_PARCELS[1]?.revision.geometry ?? null,
+        metrics: SYNTHETIC_PARCELS[1]?.revision.metrics ?? null,
+        methods: ['traverse'],
+        observationPointIds: [],
+        notes: 'Independent check traverse submitted for QA review.',
+        submittedAtUtc: '2026-12-29T13:10:00Z',
+        reviewDecision: null,
+      },
+    ],
+    syncState: 'synced',
+    notes: 'Separate engagement on shared land parcel — isolated from Cooperative project.',
+    createdAtUtc: '2026-12-28T10:00:00Z',
+    updatedAtUtc: '2026-12-29T13:10:00Z',
+  },
+  {
+    id: 'surv-personal-01',
+    workspaceId: 'ws-personal',
+    experience: 'personal',
+    projectId: null,
+    clientId: null,
+    parcelId: P_EAST,
+    parcelRevisionId: P_EAST_REV,
+    title: 'East Garden Weekend Area Check',
+    type: 'area_measurement',
+    status: 'draft',
+    assigneeName: 'Personal Owner',
+    crs: 'EPSG:4326',
+    method: 'walk',
+    currentRevisionId: 'surv-personal-01-r1',
+    revisions: [
+      {
+        revisionId: 'surv-personal-01-r1',
+        versionNumber: 1,
+        parentRevisionId: null,
+        frozen: false,
+        status: 'draft',
+        savedAtUtc: '2026-12-29T10:00:00Z',
+        authorName: 'Personal Owner',
+        parcelId: P_EAST,
+        parcelRevisionId: P_EAST_REV,
+        geometry: SYNTHETIC_PARCELS[1]?.revision.geometry ?? null,
+        metrics: SYNTHETIC_PARCELS[1]?.revision.metrics ?? null,
+        methods: ['walk'],
+        observationPointIds: [],
+        notes: 'Private perimeter walk saved locally on device.',
+        submittedAtUtc: null,
+        reviewDecision: null,
+      },
+    ],
+    syncState: 'local',
+    notes: 'Private local measurement without client or project.',
+    createdAtUtc: '2026-12-29T09:45:00Z',
+    updatedAtUtc: '2026-12-29T10:00:00Z',
+  },
+];
+
+export const DEFAULT_DELIVERABLES: DeliverableRecord[] = [
+  {
+    id: 'deliv-wakiso-dp-01',
+    workspaceId: 'ws-meridian',
+    surveyId: 'surv-wakiso-01',
+    surveyRevisionId: 'surv-wakiso-01-r1',
+    projectId: 'proj-wakiso-subdiv',
+    clientId: 'cli-kampala-ridge',
+    parcelId: P_ESTATE,
+    title: 'Wakiso Block 118 Approved Deed Plan (R1)',
+    format: 'deed_plan_pdf',
+    fileVersion: 1,
+    status: 'shared',
+    watermarked: false,
+    generatedBy: 'Eng. E. Kato',
+    generatedAtUtc: '2026-12-28T14:40:00Z',
+  },
+  {
+    id: 'deliv-personal-01',
+    workspaceId: 'ws-personal',
+    surveyId: 'surv-personal-01',
+    surveyRevisionId: 'surv-personal-01-r1',
+    projectId: null,
+    clientId: null,
+    parcelId: P_EAST,
+    title: 'East Garden Private Measurement Summary (Draft)',
+    format: 'coordinate_schedule_csv',
+    fileVersion: 1,
+    status: 'draft',
+    watermarked: true,
+    generatedBy: 'Personal Owner',
+    generatedAtUtc: '2026-12-29T10:05:00Z',
+  },
+];
+
+export const DEFAULT_SYNC_QUEUE: SyncQueueItem[] = [
+  {
+    id: 'syncq-east-01',
+    idempotencyKey: 'survey:surv-east-01:surv-east-01-r1',
+    workspaceId: 'ws-meridian',
+    entityType: 'survey',
+    entityId: 'surv-east-01',
+    label: 'East Garden Boundary Opening (R1 local capture)',
+    ownerRole: 'field_surveyor',
+    ownerName: 'D. Okello',
+    status: 'pending',
+    attempts: 1,
+    lastError: null,
+    updatedAtUtc: '2026-12-29T09:15:00Z',
+  },
+];
+
 export function createDefaultPlatformState(): PlatformState {
   return {
     activeWorkspaceId: 'ws-meridian',
@@ -1256,12 +1528,30 @@ export function createDefaultPlatformState(): PlatformState {
     mapLayers: DEFAULT_MAP_LAYERS,
     workspaceDocuments: DEFAULT_WORKSPACE_DOCUMENTS,
     properties: DEFAULT_PROPERTIES,
-    projects: DEFAULT_PROJECTS,
+    projects: DEFAULT_PROJECTS.map((p) => {
+      const prop = DEFAULT_PROPERTIES.find((pr) => pr.id === p.propertyId);
+      return {
+        ...p,
+        linkedParcelIds: prop ? [...prop.linkedParcelIds] : [],
+      };
+    }),
     clients: DEFAULT_CLIENTS,
-    shareGrants: DEFAULT_SHARE_GRANTS,
+    surveys: DEFAULT_SURVEYS,
+    deliverables: DEFAULT_DELIVERABLES,
+    shareGrants: DEFAULT_SHARE_GRANTS.map((g) =>
+      g.id === 'grant-01'
+        ? {
+            ...g,
+            surveyId: 'surv-wakiso-01',
+            deliverableId: 'deliv-wakiso-dp-01',
+            projectId: 'proj-wakiso-subdiv',
+          }
+        : g
+    ),
     qualityReviews: DEFAULT_QUALITY_REVIEWS,
     auditEvents: DEFAULT_AUDIT_EVENTS,
     syncConflicts: [],
+    syncQueue: DEFAULT_SYNC_QUEUE,
     lastCloudSyncUtc: null,
   };
 }
@@ -1277,13 +1567,29 @@ export function loadPlatformState(): PlatformState {
       const saved = existingModules.find((m) => m.key === def.key);
       return saved ? { ...def, enabled: saved.enabled } : def;
     });
-    const mergedWorkspaces = (
+    const rawWorkspaces =
       Array.isArray(parsed.workspaces) && parsed.workspaces.length > 0
         ? parsed.workspaces
-        : defaults.workspaces
+        : defaults.workspaces;
+    const hasPersonal = rawWorkspaces.some(
+      (w) => w.experience === 'personal' || w.id === 'ws-personal'
+    );
+    const mergedWorkspaces = (
+      hasPersonal
+        ? rawWorkspaces
+        : [...rawWorkspaces, DEFAULT_WORKSPACES.find((w) => w.id === 'ws-personal')!]
     ).map((w) => ({
       ...w,
-      seatLimit: w.seatLimit ?? (w.tier === 'enterprise' ? 50 : w.tier === 'business' ? 12 : w.tier === 'professional' ? 5 : 1),
+      experience: w.experience ?? (w.tier === 'personal' ? 'personal' : 'professional'),
+      seatLimit:
+        w.seatLimit ??
+        (w.tier === 'enterprise'
+          ? 50
+          : w.tier === 'business'
+            ? 12
+            : w.tier === 'professional'
+              ? 5
+              : 1),
       settings: w.settings ?? defaultSettingsFor(w.name, 'SRB-PENDING', w.country),
     }));
 
@@ -1292,7 +1598,10 @@ export function loadPlatformState(): PlatformState {
       activeRole: parsed.activeRole ?? defaults.activeRole,
       workspaces: mergedWorkspaces,
       modules: mergedModules,
-      members: Array.isArray(parsed.members) && parsed.members.length > 0 ? parsed.members : defaults.members,
+      members:
+        Array.isArray(parsed.members) && parsed.members.length > 0
+          ? parsed.members
+          : defaults.members,
       surveyPoints:
         Array.isArray(parsed.surveyPoints) && parsed.surveyPoints.length > 0
           ? parsed.surveyPoints
@@ -1317,15 +1626,26 @@ export function loadPlatformState(): PlatformState {
         Array.isArray(parsed.clients) && parsed.clients.length > 0
           ? parsed.clients
           : defaults.clients,
-      shareGrants:
-        Array.isArray(parsed.shareGrants) ? parsed.shareGrants : defaults.shareGrants,
-      qualityReviews:
-        Array.isArray(parsed.qualityReviews) ? parsed.qualityReviews : defaults.qualityReviews,
+      surveys:
+        Array.isArray(parsed.surveys) && parsed.surveys.length > 0
+          ? parsed.surveys
+          : defaults.surveys,
+      deliverables:
+        Array.isArray(parsed.deliverables) && parsed.deliverables.length > 0
+          ? parsed.deliverables
+          : defaults.deliverables,
+      shareGrants: Array.isArray(parsed.shareGrants)
+        ? parsed.shareGrants
+        : defaults.shareGrants,
+      qualityReviews: Array.isArray(parsed.qualityReviews)
+        ? parsed.qualityReviews
+        : defaults.qualityReviews,
       auditEvents:
         Array.isArray(parsed.auditEvents) && parsed.auditEvents.length > 0
           ? parsed.auditEvents
           : defaults.auditEvents,
       syncConflicts: Array.isArray(parsed.syncConflicts) ? parsed.syncConflicts : [],
+      syncQueue: Array.isArray(parsed.syncQueue) ? parsed.syncQueue : defaults.syncQueue,
       lastCloudSyncUtc: parsed.lastCloudSyncUtc ?? null,
     };
   } catch {

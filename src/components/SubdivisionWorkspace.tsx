@@ -885,30 +885,42 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                         />
                       )}
                       {showLabel && (
-                        <text
-                          x={cx}
-                          y={cy + 3}
-                          textAnchor="middle"
-                          fontSize={lot.kind === 'road' ? 9 : 9.5}
-                          fontWeight={600}
-                          fill="#1c1f22"
-                          className="font-mono"
-                        >
-                          {lot.kind === 'road'
-                            ? lot.roadRole === 'spine'
-                              ? 'SPINE'
-                              : 'LANE'
-                            : isGreen
-                              ? 'PARK'
-                              : lot.label.replace('Residual ', 'R')}
-                        </text>
+                        <g pointerEvents="none">
+                          <text
+                            x={cx}
+                            y={maxPxY - minPxY > 28 && lot.kind !== 'road' ? cy - 2 : cy + 3}
+                            textAnchor="middle"
+                            fontSize={lot.kind === 'road' ? 9 : 9.5}
+                            fontWeight={700}
+                            fill="#141c27"
+                          >
+                            {lot.kind === 'road'
+                              ? lot.roadRole === 'spine'
+                                ? 'SPINE ROAD'
+                                : 'ACCESS LANE'
+                              : isGreen
+                                ? 'PARK'
+                                : lot.label.replace('Residual ', 'R')}
+                          </text>
+                          {lot.kind !== 'road' && maxPxX - minPxX > 44 && maxPxY - minPxY > 28 && (
+                            <text
+                              x={cx}
+                              y={cy + 9.5}
+                              textAnchor="middle"
+                              fontSize={8}
+                              fill="#4c5a6b"
+                            >
+                              {Math.round(lot.areaM2).toLocaleString()} m²
+                            </text>
+                          )}
+                        </g>
                       )}
                     </g>
                   );
                 })}
               </svg>
 
-              <div className="absolute top-2.5 right-2.5 px-2.5 py-1 bg-ms-surface/95 text-[11px] font-mono text-ms-secondary flex items-center gap-1.5">
+              <div className="absolute top-2.5 right-2.5 px-2.5 py-1 bg-ms-surface/95 text-[11px] font-medium text-ms-secondary flex items-center gap-1.5">
                 <Compass className="w-3.5 h-3.5 text-ms-brand" />
                 <span>Local ENU Metric Frame · Proposed</span>
               </div>

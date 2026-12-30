@@ -141,4 +141,64 @@ describe('Markstone REST API, Scope Enforcement, Webhooks & DXF Server Routes', 
     expect(dxfText).toContain('PARCEL_BOUNDARY');
     expect(dxfText).toContain('EOF');
   });
+
+  it('enforces professional projectId requirement and strict explicit revision lookup on /api/v1/surveys', async () => {
+    const proHeaders = {
+      Authorization: `Bearer ${sessionToken}`,
+      'Content-Type': 'application/json',
+      'X-Workspace-Id': 'ws-meridian',
+    };
+    const personalHeaders = {
+      Authorization: `Bearer ${sessionToken}`,
+      'Content-Type': 'application/json',
+      'X-Workspace-Id': 'ws-personal',
+    };
+
+    // Professional survey without projectId -> 422 PROJECT_REQUIRED (N06 / N08)
+    const rejectPro = await fetch(`${baseUrl}/api/v1/surveys`, {
+      method: 'POST',
+      headers: proHeaders,
+      body: JSON.stringify({ title: 'Orphan Pro Survey', surveyType: 'boundary' }),
+    });
+    expect(rejectPro.status).toBe(422);
+
+    // Personal survey without projectId -> 201 created cleanly (N02)
+    const okPersonal = await fetch(`${baseUrl}/api/v1/surveys`, {
+      method: 'POST',
+      headers: personalHeaders,
+      body: JSON.stringify({
+        id: 'surv-api-personal-test',
+        title: 'Personal Field Check',
+        surveyType: 'boundary',
+      }),
+    });
+    expect(okPersonal.status).toBe(201);
+    const createdPersonal = (await okPersonal.json()) as {
+      survey: { id: string; currentRevisionId: string };
+    };
+    expect(createdPersonal.survey.id).toBe('surv-api-personal-test');
+
+    // Explicit valid revision succeeds
+    const okRev = await fetch(
+      `${baseUrl}/api/v1/surveys/surv-api-personal-test?revision=${encodeURIComponent(
+        createdPersonal.survey.currentRevisionId
+      )}`,
+      { headers: personalHeaders }
+    );
+    expect(okRev.status).toBe(200);
+
+    // Explicit nonexistent revision returns 404 (zero silent fallback to latest - N15)
+    const missingRev = await fetch(
+      `${baseUrl}/api/v1/surveys/surv-api-personal-test?revision=rev-missing-404`,
+      { headers: personalHeaders }
+    );
+    expect(missingRev.status).toBe(404);
+
+    // Cross-workspace lookup returns 404 (N16)
+    const crossWs = await fetch(`${baseUrl}/api/v1/surveys/surv-api-personal-test`, {
+      headers: proHeaders,
+    });
+    expect(crossWs.status).toBe(404);
+  });
 });
+

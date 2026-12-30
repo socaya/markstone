@@ -397,10 +397,10 @@ export interface SubdivisionParams {
   orientation: 'east-west' | 'north-south';
 }
 
-export function buildV15BenchmarkParcel(): ParcelRevision {
-  // Exact 200 x 200 ft engineering square (60.96 m x 60.96 m) near equator for V15 verification
+export function buildV15BenchmarkParcel(origin: Position = [32.5836, 0.34638]): ParcelRevision {
+  // Exact 200 x 200 ft engineering square (60.96 m x 60.96 m) in Block B-North for V15 verification
   const sideM = 200 * 0.3048; // 60.96 m
-  const p0: Position = [32.005, 0.0005];
+  const p0: Position = origin;
   const p1 = computeGeodesicDirect(p0, 90, sideM);
   const p2 = computeGeodesicDirect(p1, 0, sideM);
   const p3 = computeGeodesicDirect(p0, 0, sideM);

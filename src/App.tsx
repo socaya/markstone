@@ -6,23 +6,17 @@ import {
   Briefcase,
   Building,
   Calculator,
-  ClipboardCheck,
-  ClipboardList,
-  Code2,
+  ChevronDown,
+  ChevronRight,
   Compass,
   Copy,
-  Crosshair,
-  Database,
-  Edit3,
-  FileArchive,
-  FileText,
+  FileOutput,
   FolderOpen,
   Globe,
   HelpCircle,
-  Layers,
   LayoutDashboard,
   Lock,
-  MapPin,
+  Map as MapIcon,
   Menu,
   Moon,
   PanelLeft,
@@ -30,13 +24,9 @@ import {
   PanelLeftOpen,
   PanelRight,
   Plus,
-  Printer,
   RotateCcw,
-  Route,
   Search,
   Settings,
-  Shield,
-  SlidersHorizontal,
   Sun,
   Trash2,
   Upload,
@@ -44,12 +34,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ApiGisHubWorkspace } from './components/ApiGisHubWorkspace';
 import { AuthAccountModal } from './components/AuthAccountModal';
+import { ClientDetailWorkspace } from './components/ClientDetailWorkspace';
 import { CogoToolsWorkspace } from './components/CogoToolsWorkspace';
-import { DocumentsLibraryWorkspace } from './components/DocumentsLibraryWorkspace';
-import { FieldCaptureWorkspace } from './components/FieldCaptureWorkspace';
 import { ImportPreviewModal } from './components/ImportPreviewModal';
+import { LandRegisterWorkspace } from './components/LandRegisterWorkspace';
 import { MapLayersWorkspace } from './components/MapLayersWorkspace';
 import {
   KeyboardShortcutsModal,
@@ -60,24 +49,18 @@ import {
 } from './components/NavigationOverlays';
 import { ParcelInspector } from './components/ParcelInspector';
 import { ParcelVectorCanvas } from './components/ParcelVectorCanvas';
-import { ProjectsClientsWorkspace } from './components/ProjectsClientsWorkspace';
-import { PropertiesWorkspace } from './components/PropertiesWorkspace';
+import { ProjectDetailWorkspace } from './components/ProjectDetailWorkspace';
 import { PublicLandingSurface } from './components/PublicLandingSurface';
-import { QualitySyncWorkspace } from './components/QualitySyncWorkspace';
-import { ReviewWorkspace } from './components/ReviewWorkspace';
-import { SaasOperationsWorkspace } from './components/SaasOperationsWorkspace';
-import { SatelliteGisMap } from './components/SatelliteGisMap';
-import { SubdivisionWorkspace } from './components/SubdivisionWorkspace';
+import { ReportsHubWorkspace } from './components/ReportsHubWorkspace';
+import { SatelliteGisMap, type RemotePlotMetadata } from './components/SatelliteGisMap';
+import { SettingsHubWorkspace } from './components/SettingsHubWorkspace';
 import {
   ClientPortalSurface,
   PlatformOperatorSurface,
 } from './components/SurfacesWorkspace';
-import {
-  SurveyDashboardWorkspace,
-  type DashboardRouteTarget,
-} from './components/SurveyDashboardWorkspace';
+import { SurveyDashboardWorkspace } from './components/SurveyDashboardWorkspace';
 import { SurveyPointsWorkspace } from './components/SurveyPointsWorkspace';
-import { TeamSettingsWorkspace } from './components/TeamSettingsWorkspace';
+import { SurveyRecordWorkspace } from './components/SurveyRecordWorkspace';
 import {
   Button,
   EmptyState,
@@ -101,29 +84,37 @@ import {
   type UserPreferences,
 } from './engine/localStore';
 import {
-  ALL_NAV_ROUTES,
-  buildNavigationHash,
-  checkRouteRoleAccess,
-  parseNavigationHash,
-  ROUTE_BREADCRUMBS,
+  buildCanonicalHash,
+  buildContextualBreadcrumbs,
+  getActiveSidebarDestination,
+  getSidebarDestinations,
+  parseCanonicalHash,
+  translateLegacyRouteToCanonical,
+  validateScopedLocation,
+  type AccessContext,
   type AppSurface,
+  type CanonicalDestinationId,
+  type CanonicalLocation,
   type NavRoute,
 } from './engine/navigationRouter';
 import {
   hasPermission,
-  isModuleEntitled,
   isPlatformOperator,
   loadPlatformState,
   ROLE_LABELS,
   savePlatformState,
   type PlatformState,
 } from './engine/platformStore';
-import { loadJobs } from './engine/saasStore';
 import {
   buildRevisionFromParts,
   formatArea,
   validateAndAnalyzeRevision,
 } from './engine/surveyEngine';
+import {
+  createSurveyRecord,
+  enqueueSyncOperation,
+  migratePlatformStateIdempotent,
+} from './engine/surveyWorkflow';
 import { optionalAuthFetch, subscribeAuth } from './lib/firebase';
 import type {
   AppNotificationItem,
@@ -136,89 +127,81 @@ import type {
   ParcelRevision,
   Position,
   SaasTierId,
+  SurveyProjectRecord,
+  SurveyRecord,
   WorkspaceRole,
   WorkspaceTenant,
 } from './types/parcel';
 
-interface NavGroup {
-  group: string;
-  items: {
-    id: NavRoute;
-    matchRoutes?: NavRoute[];
-    moduleKey: string;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }[];
+function sidebarIconFor(id: CanonicalDestinationId): React.ComponentType<{ className?: string }> {
+  switch (id) {
+    case 'dashboard':
+      return LayoutDashboard;
+    case 'map':
+      return MapIcon;
+    case 'clients':
+      return Users;
+    case 'projects':
+      return Briefcase;
+    case 'land':
+      return Building;
+    case 'surveys':
+      return Compass;
+    case 'tools':
+      return Calculator;
+    case 'reports':
+      return FileOutput;
+    case 'settings':
+    default:
+      return Settings;
+  }
 }
 
-const SIDEBAR_GROUPS: NavGroup[] = [
-  {
-    group: 'Overview',
-    items: [
-      { id: 'dashboard', moduleKey: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    ],
-  },
-  {
-    group: 'Surveying & GIS',
-    items: [
-      { id: 'plots', moduleKey: 'plots-gis', label: 'Plots & Satellite GIS', icon: MapPin },
-      { id: 'field', moduleKey: 'field-capture', label: 'Field Capture & GNSS', icon: Compass },
-      { id: 'points', moduleKey: 'points-beacons', label: 'Points & Beacons', icon: Crosshair },
-      { id: 'cogo', moduleKey: 'cogo-tools', label: 'COGO & Geodesy', icon: Calculator },
-      { id: 'layers', moduleKey: 'map-layers', label: 'Map Layers & Offline', icon: Layers },
-      { id: 'subdivision', moduleKey: 'subdivision-roads', label: 'Subdivision & Roads', icon: Route },
-      { id: 'quality', moduleKey: 'quality-approvals', label: 'Quality & Approvals', icon: ClipboardCheck },
-    ],
-  },
-  {
-    group: 'Land & Practice',
-    items: [
-      { id: 'properties', moduleKey: 'properties-tenure', label: 'Properties & Titles', icon: Building },
-      { id: 'documents', moduleKey: 'documents-vault', label: 'Documents & Evidence', icon: FileText },
-      { id: 'projects', moduleKey: 'projects-clients', label: 'Projects & Clients', icon: Briefcase },
-      {
-        id: 'ops-jobs',
-        matchRoutes: ['ops-jobs', 'ops-invoicing', 'ops-billing'],
-        moduleKey: 'job-cards',
-        label: 'Jobs, Invoicing & Plans',
-        icon: ClipboardList,
-      },
-    ],
-  },
-  {
-    group: 'Integrations & Output',
-    items: [
-      { id: 'gis-shapefiles', moduleKey: 'shapefile-studio', label: 'Shapefiles & CAD DXF', icon: FileArchive },
-      {
-        id: 'gis-api',
-        matchRoutes: ['gis-api', 'gis-webhooks'],
-        moduleKey: 'rest-api-webhooks',
-        label: 'API Keys & Webhooks',
-        icon: Code2,
-      },
-      { id: 'review', moduleKey: 'print-reports', label: 'Reports & Print Plans', icon: Printer },
-    ],
-  },
-  {
-    group: 'Administration',
-    items: [
-      { id: 'team', moduleKey: 'team-staff', label: 'Team & Staff', icon: Users },
-      { id: 'settings', moduleKey: 'workspace-settings', label: 'Workspace Settings', icon: Settings },
-      { id: 'sync-audit', moduleKey: 'sync-audit', label: 'Sync, Conflicts & Audit', icon: Database },
-    ],
-  },
-];
-
 export function App() {
-  const initialLoad = useMemo(() => loadParcelsSafely(SYNTHETIC_PARCELS), []);
-  const initialHashNav = useMemo(
-    () => parseNavigationHash(typeof window !== 'undefined' ? window.location.hash : ''),
-    []
-  );
-  const initialPlatform = useMemo(() => loadPlatformState(), []);
+  const initialBootstrap = useMemo(() => {
+    const loadedParcels = loadParcelsSafely(SYNTHETIC_PARCELS);
+    const loadedPlatform = loadPlatformState();
+    const migrated = migratePlatformStateIdempotent(loadedPlatform, loadedParcels.parcels);
+    const defaultWs =
+      migrated.state.workspaces.find((w) => w.id === migrated.state.activeWorkspaceId) ??
+      migrated.state.workspaces[0];
+    const parsed = parseCanonicalHash(
+      typeof window !== 'undefined' ? window.location.hash : '',
+      defaultWs?.id ?? 'ws-meridian',
+      defaultWs?.experience ?? 'professional'
+    );
+    const matchedWs =
+      migrated.state.workspaces.find((w) => w.id === parsed.workspaceId) ?? defaultWs;
 
-  // Multi-Workspace, RBAC & Platform Domain State (single source of truth)
-  const [platformState, setPlatformState] = useState<PlatformState>(initialPlatform);
+    return {
+      parcels: loadedParcels.parcels,
+      recoveredFromCorruption: loadedParcels.recoveredFromCorruption,
+      platform: {
+        ...migrated.state,
+        activeWorkspaceId: matchedWs?.id ?? migrated.state.activeWorkspaceId,
+      },
+      initialLocation: {
+        ...parsed,
+        workspaceId: matchedWs?.id ?? parsed.workspaceId,
+      },
+      wasLegacyAlias: Boolean(parsed.isLegacyAlias),
+    };
+  }, []);
+
+  const [platformState, setPlatformState] = useState<PlatformState>(initialBootstrap.platform);
+  const [parcels, setParcels] = useState<LocalParcelRecord[]>(initialBootstrap.parcels);
+  const [location, setLocation] = useState<CanonicalLocation>(initialBootstrap.initialLocation);
+
+  // Per-workspace last safe location memory (N16)
+  const [lastSafeByWs, setLastSafeByWs] = useState<Record<string, CanonicalLocation>>(() => ({
+    [initialBootstrap.initialLocation.workspaceId ?? initialBootstrap.platform.activeWorkspaceId]:
+      initialBootstrap.initialLocation,
+  }));
+
+  const isPoppingHistoryRef = useRef(false);
+  const workspaceSwitchSeqRef = useRef(0);
+  const mobileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+
   const activeWorkspaceId =
     platformState.activeWorkspaceId || platformState.workspaces[0]?.id || 'ws-meridian';
   const currentRole: WorkspaceRole = platformState.activeRole || 'org_owner';
@@ -230,27 +213,22 @@ export function App() {
     [platformState.workspaces, activeWorkspaceId]
   );
 
-  const setActiveWorkspaceId = useCallback((wsId: string) => {
-    setPlatformState((prev) => ({ ...prev, activeWorkspaceId: wsId }));
-  }, []);
-
-  const setCurrentRole = useCallback((role: WorkspaceRole) => {
-    setPlatformState((prev) => ({ ...prev, activeRole: role }));
-  }, []);
-
   // Persist platform state locally
   useEffect(() => {
     savePlatformState(platformState);
   }, [platformState]);
 
-  // Navigation & Surface State
-  const [surface, setSurface] = useState<AppSurface>(initialHashNav.surface);
-  const [route, setRoute] = useState<NavRoute>(initialHashNav.route);
-  const [selectedPropertyId, setSelectedPropertyId] = useState<string>(
-    () => initialHashNav.propertyId ?? initialPlatform.properties[0]?.id ?? ''
-  );
+  // Replace legacy alias URL once on initial load (zero redirect loops - N14)
+  useEffect(() => {
+    if (initialBootstrap.wasLegacyAlias && typeof window !== 'undefined') {
+      const canonical = buildCanonicalHash(initialBootstrap.initialLocation, activeWorkspaceId);
+      window.history.replaceState(null, '', canonical);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const [portalClientId, setPortalClientId] = useState<string>(
-    () => initialPlatform.clients[0]?.id ?? 'cli-kira'
+    () => initialBootstrap.platform.clients[0]?.id ?? 'cli-kira'
   );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -279,12 +257,58 @@ export function App() {
     label: string;
     run: () => void;
   } | null>(null);
+
+  // Map Explorer State
   const [showPortfolioDrawer, setShowPortfolioDrawer] = useState(true);
   const [showInspectorDrawer, setShowInspectorDrawer] = useState(true);
+  const [mapExplorerTab, setMapExplorerTab] = useState<'map' | 'layers'>('map');
+  const [plotsMapView, setPlotsMapView] = useState<'satellite' | 'vector'>(() =>
+    import.meta.env.VITE_GOOGLE_MAPS_API_KEY ? 'satellite' : 'vector'
+  );
+  const [remotePlotNonce, setRemotePlotNonce] = useState(0);
+  const [selectedParcelId, setSelectedParcelId] = useState<string>(
+    () => initialBootstrap.initialLocation.parcelId ?? initialBootstrap.parcels[0]?.id ?? ''
+  );
+  const [selectedRevisionId, setSelectedRevisionId] = useState<string | null>(null);
+  const [compareRevisionId, setCompareRevisionId] = useState<string | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [focusPartIndex, setFocusPartIndex] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [methodFilter, setMethodFilter] = useState<'all' | ParcelMethod>('all');
+  const [showArchived, setShowArchived] = useState(false);
+  const [mobilePlotsPane, setMobilePlotsPane] = useState<'list' | 'map' | 'inspector'>('map');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [stagedImport, setStagedImport] = useState<StagedImportResult | null>(null);
+
+  // Independent Survey Tools commit target (explicit selection required — never implicit overwrite N24!)
+  const [toolsTab, setToolsTab] = useState<'cogo' | 'control-points'>('cogo');
+  const [toolsTargetSurveyId, setToolsTargetSurveyId] = useState<string>('');
+  const [toolsTargetRevisionId, setToolsTargetRevisionId] = useState<string>('');
 
   // Firebase Auth (optional — offline capture always works with zero login)
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [preferences, setPreferences] = useState<UserPreferences>(loadPreferences);
+  const [areaUnit, setAreaUnit] = useState<AreaUnit>(() => loadPreferences().areaUnit);
+  const [lengthUnit, setLengthUnit] = useState<LengthUnit>(() => loadPreferences().lengthUnit);
+  const [shapefileExportCount, setShapefileExportCount] = useState(0);
+  const [apiCallCount, setApiCallCount] = useState(0);
+  const [dataRevisionKey, setDataRevisionKey] = useState(0);
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  const [notice, setNotice] = useState<{
+    tone: 'info' | 'warning' | 'error' | 'success';
+    text: string;
+  } | null>(() =>
+    initialBootstrap.recoveredFromCorruption
+      ? {
+          tone: 'warning',
+          text: 'Recovered local portfolio from corrupt browser storage and restored synthetic verification fixtures.',
+        }
+      : null
+  );
+
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const unsub = subscribeAuth((user) => {
@@ -296,14 +320,11 @@ export function App() {
     return unsub;
   }, []);
 
-  // Apply dark/light theme attribute
+  // Theme & Sidebar persistence
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      if (darkTheme) {
-        document.documentElement.dataset.theme = 'dark';
-      } else {
-        delete document.documentElement.dataset.theme;
-      }
+      if (darkTheme) document.documentElement.dataset.theme = 'dark';
+      else delete document.documentElement.dataset.theme;
     }
     try {
       window.localStorage.setItem('markstone_theme', darkTheme ? 'dark' : 'light');
@@ -316,101 +337,117 @@ export function App() {
     try {
       window.localStorage.setItem('markstone_sidebar_collapsed', sidebarCollapsed ? '1' : '0');
     } catch {
-      // Ignore storage failures
+      // ignore
     }
   }, [sidebarCollapsed]);
 
-  // Enforce strict operator surface isolation when switching role away from platform_superadmin
   useEffect(() => {
-    if (surface === 'platform-operator' && !isPlatformOperator(currentRole)) {
-      setSurface('workspace');
+    savePreferences({ ...preferences, areaUnit, lengthUnit });
+  }, [areaUnit, lengthUnit, preferences]);
+
+  useEffect(() => {
+    const res = saveParcelsSafely(parcels);
+    if (!res.ok && res.error) setNotice({ tone: 'error', text: res.error });
+  }, [parcels]);
+
+  useEffect(() => {
+    const handleQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+  }, []);
+
+  // Enforce strict operator surface isolation
+  useEffect(() => {
+    if (location.surface === 'platform-operator' && !isPlatformOperator(currentRole)) {
+      setLocation((prev) => ({ ...prev, surface: 'workspace', destination: 'dashboard' }));
     }
-  }, [currentRole, surface]);
+  }, [currentRole, location.surface]);
 
-  const actorDisplayName = authUser?.displayName || authUser?.email || ROLE_LABELS[currentRole];
+  // Mobile drawer Escape & focus return (N21)
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSidebarOpen(false);
+        setTimeout(() => mobileMenuBtnRef.current?.focus(), 0);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [sidebarOpen]);
 
-  const appendAudit = useCallback(
-    (action: string, targetType: string, targetId: string, summary: string) => {
-      const entry: AuditEventRecord = {
-        id: `aud-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        workspaceId: activeWorkspace.id,
-        actorName: actorDisplayName,
-        actorRole: currentRole,
-        action,
-        targetType,
-        targetId,
-        summary,
-        timestampUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-      };
-      setPlatformState((prev) => ({
-        ...prev,
-        auditEvents: [entry, ...prev.auditEvents].slice(0, 250),
-      }));
-    },
-    [activeWorkspace.id, actorDisplayName, currentRole]
-  );
+  // Sync canonical hash URL (pushState on navigation, never looping on popstate/hashchange)
+  useEffect(() => {
+    if (isPoppingHistoryRef.current) {
+      isPoppingHistoryRef.current = false;
+      return;
+    }
+    const nextHash = buildCanonicalHash(location, activeWorkspace.id);
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash);
+    }
+  }, [location, activeWorkspace.id]);
 
-  // Parcels & Preferences
-  const [plotsMapView, setPlotsMapView] = useState<'satellite' | 'vector'>(() =>
-    import.meta.env.VITE_GOOGLE_MAPS_API_KEY ? 'satellite' : 'vector'
-  );
-  const [reviewInitialTab, setReviewInitialTab] = useState<
-    'print' | 'validation' | 'specs' | 'settings'
-  >('print');
-  const [parcels, setParcels] = useState<LocalParcelRecord[]>(initialLoad.parcels);
-  const [selectedParcelId, setSelectedParcelId] = useState<string>(
-    () =>
-      (initialHashNav.parcelId &&
-      initialLoad.parcels.some((p) => p.id === initialHashNav.parcelId)
-        ? initialHashNav.parcelId
-        : initialLoad.parcels[0]?.id) ?? ''
-  );
-  const [selectedRevisionId, setSelectedRevisionId] = useState<string | null>(null);
-  const [compareRevisionId, setCompareRevisionId] = useState<string | null>(null);
-  const [editingParcel, setEditingParcel] = useState<LocalParcelRecord | null>(null);
+  // Handle browser Back/Forward & external hash links (including legacy aliases)
+  useEffect(() => {
+    const handleHashOrPop = () => {
+      const parsed = parseCanonicalHash(
+        window.location.hash,
+        activeWorkspace.id,
+        activeWorkspace.experience
+      );
+      isPoppingHistoryRef.current = true;
+      const targetWs = platformState.workspaces.find((w) => w.id === parsed.workspaceId);
+      if (targetWs && targetWs.id !== activeWorkspace.id) {
+        setPlatformState((prev) => ({ ...prev, activeWorkspaceId: targetWs.id }));
+      }
+      setLocation(parsed);
+      if (parsed.isLegacyAlias) {
+        const canonical = buildCanonicalHash(parsed, activeWorkspace.id);
+        window.history.replaceState(null, '', canonical);
+      }
+    };
+    window.addEventListener('hashchange', handleHashOrPop);
+    window.addEventListener('popstate', handleHashOrPop);
+    return () => {
+      window.removeEventListener('hashchange', handleHashOrPop);
+      window.removeEventListener('popstate', handleHashOrPop);
+    };
+  }, [activeWorkspace.id, activeWorkspace.experience, platformState.workspaces]);
 
-  const [preferences, setPreferences] = useState<UserPreferences>(loadPreferences);
-  const [areaUnit, setAreaUnit] = useState<AreaUnit>(() => loadPreferences().areaUnit);
-  const [lengthUnit, setLengthUnit] = useState<LengthUnit>(() => loadPreferences().lengthUnit);
-  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-  const [focusPartIndex, setFocusPartIndex] = useState<number | null>(null);
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+        return;
+      }
+      if (
+        e.key === '?' &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !(document.activeElement instanceof HTMLInputElement) &&
+        !(document.activeElement instanceof HTMLTextAreaElement) &&
+        !(document.activeElement instanceof HTMLSelectElement)
+      ) {
+        e.preventDefault();
+        setHelpOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
-  // SaaS usage metrics & dashboard live revision key
-  const [shapefileExportCount, setShapefileExportCount] = useState(0);
-  const [apiCallCount, setApiCallCount] = useState(0);
-  const [dataRevisionKey, setDataRevisionKey] = useState(0);
-
-  // Google Maps Platform Demo Key Quota Banner state
-  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
-
-  // Plots search & filter state
-  const [searchQuery, setSearchQuery] = useState('');
-  const [methodFilter, setMethodFilter] = useState<'all' | ParcelMethod>('all');
-  const [showArchived, setShowArchived] = useState(false);
-  const [mobilePlotsPane, setMobilePlotsPane] = useState<'list' | 'map' | 'inspector'>('map');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [stagedImport, setStagedImport] = useState<StagedImportResult | null>(null);
-  const [notice, setNotice] = useState<{
-    tone: 'info' | 'warning' | 'error' | 'success';
-    text: string;
-  } | null>(() =>
-    initialLoad.recoveredFromCorruption
-      ? {
-          tone: 'warning',
-          text: 'Recovered local portfolio from corrupt browser storage and restored synthetic verification fixtures.',
-        }
-      : null
-  );
-
-  const importInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Workspace-Isolated Slices
+  // Workspace-isolated slices (strict workspaceId isolation — N16)
   const workspaceParcels = useMemo(
     () =>
       parcels.filter(
         (p) =>
           !p.deletedAtUtc &&
-          (!p.workspaceId || p.workspaceId === activeWorkspace.id || p.origin === 'synthetic-fixture')
+          (p.workspaceId === activeWorkspace.id ||
+            (!p.workspaceId && activeWorkspace.id === 'ws-meridian'))
       ),
     [parcels, activeWorkspace.id]
   );
@@ -418,8 +455,7 @@ export function App() {
   const deletedParcels = useMemo(
     () =>
       parcels.filter(
-        (p) =>
-          Boolean(p.deletedAtUtc) && (!p.workspaceId || p.workspaceId === activeWorkspace.id)
+        (p) => Boolean(p.deletedAtUtc) && p.workspaceId === activeWorkspace.id
       ),
     [parcels, activeWorkspace.id]
   );
@@ -435,6 +471,22 @@ export function App() {
   const wsClients = useMemo(
     () => platformState.clients.filter((c) => c.workspaceId === activeWorkspace.id),
     [platformState.clients, activeWorkspace.id]
+  );
+  const wsSurveys = useMemo(
+    () => (platformState.surveys ?? []).filter((s) => s.workspaceId === activeWorkspace.id),
+    [platformState.surveys, activeWorkspace.id]
+  );
+  const wsDeliverables = useMemo(
+    () => (platformState.deliverables ?? []).filter((d) => d.workspaceId === activeWorkspace.id),
+    [platformState.deliverables, activeWorkspace.id]
+  );
+  const wsSyncQueue = useMemo(
+    () => (platformState.syncQueue ?? []).filter((q) => q.workspaceId === activeWorkspace.id),
+    [platformState.syncQueue, activeWorkspace.id]
+  );
+  const wsDocuments = useMemo(
+    () => platformState.workspaceDocuments.filter((d) => d.workspaceId === activeWorkspace.id),
+    [platformState.workspaceDocuments, activeWorkspace.id]
   );
   const wsShareGrants = useMemo(
     () => platformState.shareGrants.filter((g) => g.workspaceId === activeWorkspace.id),
@@ -461,123 +513,231 @@ export function App() {
     [platformState.syncConflicts, activeWorkspace.id]
   );
 
-  // Sync unit changes into preferences
-  useEffect(() => {
-    const nextPrefs: UserPreferences = { ...preferences, areaUnit, lengthUnit };
-    savePreferences(nextPrefs);
-  }, [areaUnit, lengthUnit, preferences]);
-
-  // Persist parcels safely
-  useEffect(() => {
-    const res = saveParcelsSafely(parcels);
-    if (!res.ok && res.error) {
-      setNotice({ tone: 'error', text: res.error });
+  // Fieldworker / assigned survey scope
+  const assignedSurveyIds = useMemo(() => {
+    if (currentRole === 'field_surveyor') {
+      const strictIds = new Set<string>();
+      for (const s of wsSurveys) {
+        const assignee = s.assigneeName.toLowerCase();
+        if (assignee.includes('samuel') || assignee.includes('field')) {
+          strictIds.add(s.id);
+        }
+      }
+      return strictIds;
     }
-  }, [parcels]);
+    return new Set(wsSurveys.map((s) => s.id));
+  }, [wsSurveys, currentRole]);
 
-  // Detect Google Maps quota failure
-  useEffect(() => {
-    const handleAuthFailure = () => setMapsQuotaExceeded(true);
-    (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = handleAuthFailure;
-    return () => {
-      delete (window as unknown as { gm_authFailure?: () => void }).gm_authFailure;
-    };
-  }, []);
+  const accessCtx = useMemo<AccessContext>(
+    () => ({
+      experience: activeWorkspace.experience,
+      role: currentRole,
+      tier: activeWorkspace.tier,
+      modules: platformState.modules,
+      hasAssignedSurveys: assignedSurveyIds.size > 0,
+    }),
+    [activeWorkspace.experience, currentRole, activeWorkspace.tier, platformState.modules, assignedSurveyIds]
+  );
 
-  // Hash URL sync & browser back/forward support
-  useEffect(() => {
-    const nextHash = buildNavigationHash({
-      surface,
-      route,
-      parcelId: selectedParcelId || undefined,
-      propertyId: selectedPropertyId || undefined,
-    });
-    if (window.location.hash !== nextHash) {
-      window.history.pushState(null, '', nextHash);
-    }
-  }, [surface, route, selectedParcelId, selectedPropertyId]);
+  const actorDisplayName = authUser?.displayName || authUser?.email || ROLE_LABELS[currentRole];
 
-  useEffect(() => {
-    const onHashChange = () => {
-      const parsed = parseNavigationHash(window.location.hash);
-      setSurface(parsed.surface);
-      setRoute(parsed.route);
-      if (parsed.parcelId) setSelectedParcelId(parsed.parcelId);
-      if (parsed.propertyId) setSelectedPropertyId(parsed.propertyId);
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+  const appendAudit = useCallback(
+    (action: string, targetType: string, targetId: string, summary: string) => {
+      const entry: AuditEventRecord = {
+        id: `aud-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        workspaceId: activeWorkspace.id,
+        actorName: actorDisplayName,
+        actorRole: currentRole,
+        action,
+        targetType,
+        targetId,
+        summary,
+        timestampUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      };
+      setPlatformState((prev) => ({
+        ...prev,
+        auditEvents: [entry, ...prev.auditEvents].slice(0, 250),
+      }));
+    },
+    [activeWorkspace.id, actorDisplayName, currentRole]
+  );
 
-  // Global Keyboard Shortcuts (Ctrl/Cmd+K & ?)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCommandOpen((prev) => !prev);
+  const runGuardedNav = useCallback(
+    (contextLabel: string, action: () => void) => {
+      if (hasUnsavedChanges) {
+        setPendingNavAction({ label: contextLabel, run: action });
         return;
       }
-      if (
-        e.key === '?' &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !(document.activeElement instanceof HTMLInputElement) &&
-        !(document.activeElement instanceof HTMLTextAreaElement) &&
-        !(document.activeElement instanceof HTMLSelectElement)
-      ) {
-        e.preventDefault();
-        setHelpOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+      action();
+    },
+    [hasUnsavedChanges]
+  );
 
-  // Guarded navigation when unsaved form edits exist
-  const runGuardedNav = (contextLabel: string, action: () => void) => {
-    if (hasUnsavedChanges) {
-      setPendingNavAction({ label: contextLabel, run: action });
-      return;
-    }
-    action();
-  };
-
-  const navigateRoute = (nextRoute: NavRoute) => {
-    const label = ROUTE_BREADCRUMBS[route]?.label ?? 'Active Editor';
-    runGuardedNav(label, () => {
-      setSurface('workspace');
-      setRoute(nextRoute);
-      setSidebarOpen(false);
-    });
-  };
-
-  const switchSurface = (nextSurface: AppSurface) => {
-    if (nextSurface === 'platform-operator' && !isPlatformOperator(currentRole)) {
-      setNotice({
-        tone: 'error',
-        text: 'Operator Console requires the Platform Super Admin role.',
+  const navigateCanonical = useCallback(
+    (next: CanonicalLocation) => {
+      const normalized: CanonicalLocation = {
+        ...next,
+        workspaceId: next.workspaceId ?? activeWorkspace.id,
+      };
+      runGuardedNav('Active Editor', () => {
+        setLocation(normalized);
+        if (normalized.surface === 'workspace' && normalized.workspaceId) {
+          setLastSafeByWs((prev) => ({ ...prev, [normalized.workspaceId!]: normalized }));
+        }
+        if (normalized.parcelId) setSelectedParcelId(normalized.parcelId);
+        if (normalized.destination === 'map' && normalized.tab === 'layers') {
+          setMapExplorerTab('layers');
+        } else if (normalized.destination === 'map') {
+          setMapExplorerTab('map');
+        }
+        if (normalized.destination === 'tools' && normalized.tab === 'control-points') {
+          setToolsTab('control-points');
+        } else if (normalized.destination === 'tools') {
+          setToolsTab('cogo');
+        }
+        setSidebarOpen(false);
       });
-      return;
-    }
-    const label = ROUTE_BREADCRUMBS[route]?.label ?? 'Active Editor';
-    runGuardedNav(label, () => {
-      setSurface(nextSurface);
-      setSidebarOpen(false);
-    });
-  };
+    },
+    [activeWorkspace.id, runGuardedNav]
+  );
 
-  // PostgreSQL Cloud Sync Push & Pull
+  // Legacy route bridge (used by NotificationsDrawer etc.)
+  const navigateLegacyRoute = useCallback(
+    (legacyRoute: NavRoute) => {
+      const canonical = translateLegacyRouteToCanonical({
+        legacyRoute,
+        workspaceId: activeWorkspace.id,
+        experience: activeWorkspace.experience,
+        parcelId: selectedParcelId || undefined,
+      });
+      navigateCanonical(canonical);
+    },
+    [activeWorkspace.id, activeWorkspace.experience, selectedParcelId, navigateCanonical]
+  );
+
+  // Strict Workspace Switcher (clears cross-workspace selections & restores safe location - N16)
+  const handleSwitchWorkspace = useCallback(
+    (nextWsId: string) => {
+      if (nextWsId === activeWorkspace.id) return;
+      const targetWs = platformState.workspaces.find((w) => w.id === nextWsId);
+      if (!targetWs) return;
+      runGuardedNav('Active Workspace', () => {
+        workspaceSwitchSeqRef.current += 1;
+        setPlatformState((prev) => ({ ...prev, activeWorkspaceId: nextWsId }));
+        // Clear cross-workspace selection completely
+        setSelectedParcelId('');
+        setSelectedRevisionId(null);
+        setCompareRevisionId(null);
+        setSelectedEdgeId(null);
+        setFocusPartIndex(null);
+        setToolsTargetSurveyId('');
+        setToolsTargetRevisionId('');
+        const restored = lastSafeByWs[nextWsId] ?? {
+          surface: 'workspace',
+          workspaceId: nextWsId,
+          destination: 'dashboard',
+        };
+        setLocation({ ...restored, workspaceId: nextWsId });
+        setNotice({
+          tone: 'info',
+          text: `Switched to ${targetWs.name} (${targetWs.experience === 'personal' ? 'Personal' : 'Professional'} Workspace).`,
+        });
+      });
+    },
+    [activeWorkspace.id, platformState.workspaces, lastSafeByWs, runGuardedNav]
+  );
+
+  const switchSurface = useCallback(
+    (nextSurface: AppSurface) => {
+      if (nextSurface === 'platform-operator' && !isPlatformOperator(currentRole)) {
+        setNotice({ tone: 'error', text: 'Operator Console requires Platform Super Admin role.' });
+        return;
+      }
+      navigateCanonical({
+        surface: nextSurface,
+        workspaceId: activeWorkspace.id,
+        destination: 'dashboard',
+      });
+    },
+    [currentRole, activeWorkspace.id, navigateCanonical]
+  );
+
+  // Start New Survey action (Personal creates durable draft immediately; Professional opens Project Picker)
+  const handleStartNewSurvey = useCallback(
+    (parcelId?: string, projectId?: string) => {
+      if (activeWorkspace.experience === 'personal') {
+        const res = createSurveyRecord({
+          workspace: activeWorkspace,
+          title: `Land Survey ${wsSurveys.length + 1}`,
+          type: 'boundary',
+          parcelId,
+          parcels: workspaceParcels,
+          assigneeName: actorDisplayName,
+          actorName: actorDisplayName,
+        });
+        if (res.ok) {
+          setPlatformState((prev) => ({
+            ...prev,
+            surveys: [res.survey, ...(prev.surveys ?? [])],
+            syncQueue: enqueueSyncOperation(prev.syncQueue ?? [], {
+              idempotencyKey: `survey:${res.survey.id}:create`,
+              workspaceId: activeWorkspace.id,
+              entityType: 'survey',
+              entityId: res.survey.id,
+              label: `Local draft survey "${res.survey.title}"`,
+              ownerRole: currentRole,
+              ownerName: actorDisplayName,
+              status: 'pending',
+            }),
+          }));
+          appendAudit('survey.created', 'survey', res.survey.id, `Created personal survey "${res.survey.title}".`);
+          navigateCanonical({
+            surface: 'workspace',
+            workspaceId: activeWorkspace.id,
+            destination: 'surveys',
+            surveyId: res.survey.id,
+            tab: 'capture',
+            revisionId: res.survey.currentRevisionId,
+          });
+        }
+      } else {
+        navigateCanonical({
+          surface: 'workspace',
+          workspaceId: activeWorkspace.id,
+          destination: 'surveys',
+          view: 'new',
+          projectId,
+          parcelId,
+        });
+      }
+    },
+    [
+      activeWorkspace,
+      workspaceParcels,
+      wsSurveys.length,
+      actorDisplayName,
+      currentRole,
+      appendAudit,
+      navigateCanonical,
+    ]
+  );
+
+  // Cloud Sync Push / Pull with workspace-switch sequence guard (N16)
   const handlePushCloudSync = useCallback(
     async (forceOverwriteParcelIds?: string[]): Promise<string> => {
+      const seq = workspaceSwitchSeqRef.current;
+      const wsSnapshot = activeWorkspace;
       setSyncBusy(true);
       try {
         const outcome = await pushWorkspaceSnapshot({
-          workspace: activeWorkspace,
+          workspace: wsSnapshot,
           platform: platformState,
           parcels,
           forceOverwriteParcelIds,
         });
+        if (workspaceSwitchSeqRef.current !== seq) {
+          return 'Ignored stale sync response after workspace switch.';
+        }
         setPlatformState((prev) => {
           const existingIds = new Set(prev.syncConflicts.map((c) => c.id));
           const mergedConflicts = [
@@ -588,13 +748,15 @@ export function App() {
             ...prev,
             lastCloudSyncUtc: outcome.syncedAtUtc,
             syncConflicts: mergedConflicts,
+            syncQueue: (prev.syncQueue ?? []).map((q) =>
+              q.workspaceId === wsSnapshot.id && q.status === 'pending'
+                ? { ...q, status: outcome.persisted ? 'synced' : 'pending' }
+                : q
+            ),
           };
         });
-        appendAudit('sync.push', 'workspace', activeWorkspace.id, outcome.message);
-        setNotice({
-          tone: outcome.conflicts.length > 0 ? 'warning' : 'success',
-          text: outcome.message,
-        });
+        appendAudit('sync.push', 'workspace', wsSnapshot.id, outcome.message);
+        setNotice({ tone: outcome.conflicts.length > 0 ? 'warning' : 'success', text: outcome.message });
         return outcome.message;
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Cloud sync push failed.';
@@ -608,19 +770,21 @@ export function App() {
   );
 
   const handlePullCloudSync = useCallback(async (): Promise<string> => {
+    const seq = workspaceSwitchSeqRef.current;
+    const wsIdSnapshot = activeWorkspace.id;
     setSyncBusy(true);
     try {
-      const outcome = await pullWorkspaceSnapshot(activeWorkspace.id, platformState, parcels);
+      const outcome = await pullWorkspaceSnapshot(wsIdSnapshot, platformState, parcels);
+      if (workspaceSwitchSeqRef.current !== seq) {
+        return 'Ignored stale pull response after workspace switch.';
+      }
       if (outcome.persisted && outcome.platformPatch) {
         setParcels(outcome.pulledParcels);
         setPlatformState((prev) => ({ ...prev, ...outcome.platformPatch }));
         setDataRevisionKey((k) => k + 1);
       }
-      appendAudit('sync.pull', 'workspace', activeWorkspace.id, outcome.message);
-      setNotice({
-        tone: outcome.persisted ? 'success' : 'info',
-        text: outcome.message,
-      });
+      appendAudit('sync.pull', 'workspace', wsIdSnapshot, outcome.message);
+      setNotice({ tone: outcome.persisted ? 'success' : 'info', text: outcome.message });
       return outcome.message;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Cloud sync pull failed.';
@@ -631,29 +795,17 @@ export function App() {
     }
   }, [activeWorkspace.id, platformState, parcels, appendAudit]);
 
-  const handleResolveConflict = (
-    conflictId: string,
-    resolution: 'keep_local' | 'keep_server' | 'fork'
-  ) => {
+  const handleResolveConflict = (conflictId: string, resolution: 'keep_local' | 'keep_server' | 'fork') => {
     const conflict = platformState.syncConflicts.find((c) => c.id === conflictId);
     if (!conflict) return;
-
     if (resolution === 'keep_server') {
       setParcels((prev) =>
         prev.map((p) =>
           p.id === conflict.parcelId
-            ? {
-                ...p,
-                revision: conflict.serverRevision,
-                history: [conflict.serverRevision, ...(p.history ?? [])],
-              }
+            ? { ...p, revision: conflict.serverRevision, history: [conflict.serverRevision, ...(p.history ?? [])] }
             : p
         )
       );
-      setNotice({
-        tone: 'info',
-        text: `Accepted PostgreSQL revision for "${conflict.parcelAlias}".`,
-      });
     } else if (resolution === 'fork') {
       const forkedId = `fork-${Date.now().toString(36)}`;
       const forkedRev: ParcelRevision = {
@@ -673,23 +825,13 @@ export function App() {
         },
         ...prev.map((p) =>
           p.id === conflict.parcelId
-            ? {
-                ...p,
-                revision: conflict.serverRevision,
-                history: [conflict.serverRevision, ...(p.history ?? [])],
-              }
+            ? { ...p, revision: conflict.serverRevision, history: [conflict.serverRevision, ...(p.history ?? [])] }
             : p
         ),
       ]);
-      setNotice({
-        tone: 'success',
-        text: `Forked local copy "${forkedRev.alias}" and accepted server revision on original parcel.`,
-      });
     } else {
-      // keep_local -> push with forceOverwriteParcelIds
       void handlePushCloudSync([conflict.parcelId]);
     }
-
     const nextStatus =
       resolution === 'keep_local'
         ? 'resolved_local'
@@ -698,129 +840,10 @@ export function App() {
           : 'forked';
     setPlatformState((prev) => ({
       ...prev,
-      syncConflicts: prev.syncConflicts.map((c) =>
-        c.id === conflictId ? { ...c, status: nextStatus } : c
-      ),
+      syncConflicts: prev.syncConflicts.map((c) => (c.id === conflictId ? { ...c, status: nextStatus } : c)),
     }));
-    appendAudit(
-      'sync.conflict_resolved',
-      'parcel',
-      conflict.parcelId,
-      `Resolved sync conflict on "${conflict.parcelAlias}" using "${resolution}".`
-    );
+    appendAudit('sync.conflict_resolved', 'parcel', conflict.parcelId, `Resolved sync conflict using "${resolution}".`);
   };
-
-  // Selected Parcel & Revision Calculations
-  const selectedParcel = useMemo(
-    () =>
-      workspaceParcels.find((p) => p.id === selectedParcelId) ??
-      workspaceParcels[0] ??
-      null,
-    [workspaceParcels, selectedParcelId]
-  );
-
-  const activeRevision = useMemo<ParcelRevision | null>(() => {
-    if (!selectedParcel) return null;
-    if (selectedRevisionId && selectedParcel.history) {
-      const found = selectedParcel.history.find((r) => r.revisionId === selectedRevisionId);
-      if (found) return found;
-    }
-    return selectedParcel.revision;
-  }, [selectedParcel, selectedRevisionId]);
-
-  const compareRevision = useMemo<ParcelRevision | null>(() => {
-    if (!selectedParcel || !compareRevisionId || !selectedParcel.history) return null;
-    return selectedParcel.history.find((r) => r.revisionId === compareRevisionId) ?? null;
-  }, [selectedParcel, compareRevisionId]);
-
-  const selectedAnalysis = useMemo(
-    () => (activeRevision ? validateAndAnalyzeRevision(activeRevision) : null),
-    [activeRevision]
-  );
-
-  const linkedPropertyForSelected = useMemo(() => {
-    if (!selectedParcel) return null;
-    return (
-      wsProperties.find((prop) => prop.linkedParcelIds.includes(selectedParcel.id)) ?? null
-    );
-  }, [selectedParcel, wsProperties]);
-
-  // Filtered plots list
-  const filteredParcels = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return workspaceParcels.filter((p) => {
-      if (!showArchived && p.metadata?.archived) return false;
-      if (methodFilter !== 'all' && !p.revision.methods.includes(methodFilter)) return false;
-      if (!q) return true;
-      return (
-        p.revision.alias.toLowerCase().includes(q) ||
-        (p.metadata?.reference ?? '').toLowerCase().includes(q) ||
-        (p.metadata?.location ?? '').toLowerCase().includes(q) ||
-        p.sourceLabel.toLowerCase().includes(q)
-      );
-    });
-  }, [workspaceParcels, searchQuery, methodFilter, showArchived]);
-
-  // Real-Time Workspace Notifications
-  const workspaceNotifications = useMemo<AppNotificationItem[]>(() => {
-    const items: AppNotificationItem[] = [];
-    const nowIso = new Date().toISOString();
-
-    for (const conf of wsSyncConflicts.filter((c) => c.status === 'open')) {
-      items.push({
-        id: `notif-conf-${conf.id}`,
-        title: `Sync conflict: ${conf.parcelAlias}`,
-        detail: `Local revision differs from PostgreSQL revision ${conf.serverRevisionId.slice(0, 8)}.`,
-        tone: 'error',
-        route: 'sync-audit',
-        timestampUtc: conf.detectedAtUtc,
-        read: false,
-      });
-    }
-
-    const overlaps = detectPortfolioOverlaps(workspaceParcels);
-    for (const ov of overlaps.slice(0, 3)) {
-      items.push({
-        id: `notif-ov-${ov.parcelAId}-${ov.parcelBId}`,
-        title: 'Boundary overlap detected',
-        detail: ov.detail,
-        tone: 'warning',
-        route: 'plots',
-        timestampUtc: nowIso,
-        read: false,
-      });
-    }
-
-    const reviewedIds = new Set(wsQualityReviews.map((r) => r.parcelId));
-    for (const p of workspaceParcels.filter((x) => !reviewedIds.has(x.id)).slice(0, 3)) {
-      items.push({
-        id: `notif-qa-${p.id}`,
-        title: `QA review pending: ${p.revision.alias}`,
-        detail: 'Parcel has not yet received a formal quality review decision.',
-        tone: 'info',
-        route: 'quality',
-        timestampUtc: p.revision.savedAt,
-        read: false,
-      });
-    }
-
-    const soonMs = Date.now() + 7 * 86400_000;
-    for (const g of wsShareGrants.filter(
-      (x) => x.status === 'active' && new Date(x.expiresAtUtc).getTime() <= soonMs
-    )) {
-      items.push({
-        id: `notif-share-${g.id}`,
-        title: `Client share expiring: ${g.parcelAlias}`,
-        detail: `Grant to ${g.clientName} expires on ${g.expiresAtUtc.slice(0, 10)}.`,
-        tone: 'warning',
-        route: 'projects',
-        timestampUtc: g.grantedAtUtc,
-        read: false,
-      });
-    }
-
-    return items;
-  }, [wsSyncConflicts, workspaceParcels, wsQualityReviews, wsShareGrants]);
 
   // Parcel Handlers
   const handleSelectParcel = (id: string) => {
@@ -831,39 +854,22 @@ export function App() {
     setFocusPartIndex(null);
   };
 
-  const handleSaveFieldParcel = (record: LocalParcelRecord, isUpdate: boolean) => {
-    const tagged: LocalParcelRecord = {
-      ...record,
-      workspaceId: record.workspaceId ?? activeWorkspace.id,
-    };
+  const handleUpsertParcel = (record: LocalParcelRecord, isUpdate: boolean) => {
+    const tagged: LocalParcelRecord = { ...record, workspaceId: record.workspaceId ?? activeWorkspace.id };
     setParcels((prev) => {
-      if (isUpdate) {
+      const exists = prev.some((p) => p.id === tagged.id);
+      if (isUpdate || exists) {
         return prev.map((p) => (p.id === tagged.id ? tagged : p));
       }
       return [tagged, ...prev];
     });
     setSelectedParcelId(tagged.id);
-    setSelectedRevisionId(null);
-    setCompareRevisionId(null);
-    setEditingParcel(null);
-    setHasUnsavedChanges(false);
-    setRoute('plots');
-    appendAudit(
-      isUpdate ? 'parcel.updated' : 'parcel.created',
-      'parcel',
-      tagged.id,
-      `${isUpdate ? 'Saved new revision for' : 'Created'} parcel "${tagged.revision.alias}".`
-    );
-    setNotice({
-      tone: 'success',
-      text: `${isUpdate ? 'Updated' : 'Saved'} "${tagged.revision.alias}" locally (WGS84 ${formatArea(tagged.revision.metrics.netM2, areaUnit)}).`,
-    });
   };
 
-  const handleCreateDrawnParcel = (ring: Position[]) => {
+  const handleCreateDrawnParcel = (ring: Position[], meta?: RemotePlotMetadata) => {
     if (ring.length < 3) return;
     const id = `map-draw-${Date.now().toString(36)}`;
-    const alias = `Map Parcel ${workspaceParcels.length + 1}`;
+    const alias = meta?.alias?.trim() || `Remote Plot ${workspaceParcels.length + 1}`;
     const { revision } = buildRevisionFromParts({
       parcelId: id,
       alias,
@@ -874,72 +880,29 @@ export function App() {
       id,
       workspaceId: activeWorkspace.id,
       origin: 'local-draft',
-      sourceLabel: 'Satellite Map Draw',
+      sourceLabel: meta?.sourceLabel || 'Remote Satellite Plotting',
       revision,
       history: [revision],
       metadata: {
-        location: activeWorkspace.country,
-        notes: 'Digitized directly on interactive satellite map.',
+        reference: meta?.reference,
+        location: meta?.location || activeWorkspace.country,
+        tenure: meta?.tenure,
+        notes:
+          meta?.notes ||
+          'Digitized remotely from satellite imagery (indicative WGS84 boundary; ground verification required for legal cadastre).',
       },
     };
+    const overlapCheck = detectPortfolioOverlaps([record, ...workspaceParcels]).filter(
+      (f) => f.parcelAId === id || f.parcelBId === id
+    );
     setParcels((prev) => [record, ...prev]);
     handleSelectParcel(id);
-    appendAudit('parcel.map_drawn', 'parcel', id, `Digitized "${alias}" directly on Satellite GIS map.`);
-    setNotice({
-      tone: 'success',
-      text: `Created "${alias}" directly on the map (${formatArea(revision.metrics.netM2, areaUnit)}).`,
-    });
-  };
-
-  const handleCommitCogoRevision = (revision: ParcelRevision, sourceLabel: string) => {
-    const record: LocalParcelRecord = {
-      id: revision.parcelId,
-      workspaceId: activeWorkspace.id,
-      origin: 'local-draft',
-      sourceLabel,
-      revision,
-      history: [revision],
-      metadata: {
-        location: activeWorkspace.country,
-        notes: `Generated via ${sourceLabel}`,
-      },
-    };
-    setParcels((prev) => [record, ...prev]);
-    handleSelectParcel(record.id);
-    appendAudit('cogo.parcel_committed', 'parcel', record.id, `Committed "${revision.alias}" from ${sourceLabel}.`);
-    setNotice({
-      tone: 'success',
-      text: `Saved "${revision.alias}" (${formatArea(revision.metrics.netM2, areaUnit)}) to portfolio.`,
-    });
-  };
-
-  const handleCommitLotsToPortfolio = (
-    records: LocalParcelRecord[],
-    summary: string,
-    parentPropertyId?: string
-  ) => {
-    const tagged = records.map((r) => ({ ...r, workspaceId: activeWorkspace.id }));
-    setParcels((prev) => [...tagged, ...prev]);
-    if (tagged[0]) handleSelectParcel(tagged[0].id);
-
-    if (parentPropertyId && tagged.length > 0) {
-      const newIds = tagged.map((r) => r.id);
-      setPlatformState((prev) => ({
-        ...prev,
-        properties: prev.properties.map((prop) =>
-          prop.id === parentPropertyId
-            ? {
-                ...prop,
-                linkedParcelIds: Array.from(new Set([...prop.linkedParcelIds, ...newIds])),
-                updatedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-              }
-            : prop
-        ),
-      }));
-    }
-
-    appendAudit('subdivision.committed', 'parcel', tagged[0]?.id ?? 'batch', summary);
-    setNotice({ tone: 'success', text: summary });
+    appendAudit('parcel.remote_satellite_plotted', 'parcel', id, `Remote plotted "${alias}" from Satellite GIS.`);
+    setNotice(
+      overlapCheck.length > 0
+        ? { tone: 'warning', text: `Saved "${alias}", but detected boundary overlap: ${overlapCheck[0].detail}` }
+        : { tone: 'success', text: `Saved remote satellite plot "${alias}" (${formatArea(revision.metrics.netM2, areaUnit)}).` }
+    );
   };
 
   const handleImportRevisions = (revisions: ParcelRevision[], sourceLabel: string) => {
@@ -969,16 +932,8 @@ export function App() {
       return Array.from(map.values());
     });
     if (newRecords[0]) handleSelectParcel(newRecords[0].id);
-    appendAudit(
-      'parcel.imported',
-      'parcel',
-      newRecords[0]?.id ?? 'batch',
-      `Imported ${newRecords.length} parcel revision(s) from ${sourceLabel}.`
-    );
-    setNotice({
-      tone: 'success',
-      text: `Imported ${newRecords.length} validated parcel(s) from ${sourceLabel}.`,
-    });
+    appendAudit('parcel.imported', 'parcel', newRecords[0]?.id ?? 'batch', `Imported ${newRecords.length} parcel(s) from ${sourceLabel}.`);
+    setNotice({ tone: 'success', text: `Imported ${newRecords.length} validated parcel(s) from ${sourceLabel}.` });
   };
 
   const handleLocalFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -988,33 +943,21 @@ export function App() {
     try {
       const lower = file.name.toLowerCase();
       const outcome = lower.endsWith('.zip')
-        ? await stageShapefileZipImport({
-            fileName: file.name,
-            fileSizeBytes: file.size,
-            bytes: await file.arrayBuffer(),
-          })
-        : stageLocalFileImport({
-            fileName: file.name,
-            fileSizeBytes: file.size,
-            text: await file.text(),
-          });
+        ? await stageShapefileZipImport({ fileName: file.name, fileSizeBytes: file.size, bytes: await file.arrayBuffer() })
+        : stageLocalFileImport({ fileName: file.name, fileSizeBytes: file.size, text: await file.text() });
       if (!outcome.ok) {
         setNotice({ tone: 'error', text: outcome.error });
         return;
       }
       setStagedImport(outcome.staged);
     } catch (err: unknown) {
-      setNotice({
-        tone: 'error',
-        text: err instanceof Error ? err.message : 'Unable to parse selected file.',
-      });
+      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Unable to parse selected file.' });
     }
   };
 
   const handleConfirmStagedImport = (customAlias: string) => {
     if (!stagedImport) return;
-    const rev: ParcelRevision = { ...stagedImport.revision, alias: customAlias };
-    handleImportRevisions([rev], `${stagedImport.detectedFormat} · ${stagedImport.fileName}`);
+    handleImportRevisions([{ ...stagedImport.revision, alias: customAlias }], `${stagedImport.detectedFormat} · ${stagedImport.fileName}`);
     setStagedImport(null);
   };
 
@@ -1028,97 +971,131 @@ export function App() {
       alias: `${parcel.revision.alias} (Copy)`,
       savedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
     };
-    const rec: LocalParcelRecord = {
-      ...parcel,
-      id: copyId,
-      workspaceId: activeWorkspace.id,
-      origin: 'local-draft',
-      sourceLabel: 'Duplicated Parcel',
-      revision: copyRev,
-      history: [copyRev],
-    };
-    setParcels((prev) => [rec, ...prev]);
+    setParcels((prev) => [
+      { ...parcel, id: copyId, workspaceId: activeWorkspace.id, origin: 'local-draft', sourceLabel: 'Duplicated Parcel', revision: copyRev, history: [copyRev] },
+      ...prev,
+    ]);
     handleSelectParcel(copyId);
-    appendAudit('parcel.duplicated', 'parcel', copyId, `Duplicated "${parcel.revision.alias}".`);
   };
 
   const handleToggleArchive = (id: string) => {
     setParcels((prev) =>
-      prev.map((p) =>
-        p.id === id
-          ? { ...p, metadata: { ...p.metadata, archived: !p.metadata?.archived } }
-          : p
-      )
+      prev.map((p) => (p.id === id ? { ...p, metadata: { ...p.metadata, archived: !p.metadata?.archived } } : p))
     );
   };
 
-  // Soft-delete tombstone (recoverable from Sync, Conflicts & Audit)
   const handleDeleteConfirmed = (id: string) => {
-    const target = parcels.find((p) => p.id === id);
     const ts = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
     setParcels((prev) => prev.map((p) => (p.id === id ? { ...p, deletedAtUtc: ts } : p)));
     setConfirmDeleteId(null);
-    if (selectedParcelId === id) {
-      const next = workspaceParcels.find((p) => p.id !== id);
-      setSelectedParcelId(next?.id ?? '');
-    }
-    if (target) {
-      appendAudit(
-        'parcel.deleted_tombstone',
-        'parcel',
-        id,
-        `Moved "${target.revision.alias}" to recovery tombstone.`
-      );
-      setNotice({
-        tone: 'warning',
-        text: `Moved "${target.revision.alias}" to recovery tombstones. You can restore it anytime under Sync, Conflicts & Audit.`,
-      });
-    }
+    if (selectedParcelId === id) setSelectedParcelId('');
+    setNotice({ tone: 'warning', text: 'Moved parcel to recoverable tombstones under Settings → Offline & Sync.' });
   };
 
   const handleRestoreDeletedParcel = (id: string) => {
-    const target = parcels.find((p) => p.id === id);
-    setParcels((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, deletedAtUtc: undefined } : p))
-    );
+    setParcels((prev) => prev.map((p) => (p.id === id ? { ...p, deletedAtUtc: undefined } : p)));
     handleSelectParcel(id);
-    if (target) {
-      appendAudit('parcel.restored', 'parcel', id, `Restored "${target.revision.alias}" from tombstone.`);
-      setNotice({ tone: 'success', text: `Restored "${target.revision.alias}" to active portfolio.` });
-    }
+    setNotice({ tone: 'success', text: 'Restored parcel to active land register.' });
   };
 
-  // Client Share Comments
+  const handleCommitLotsToPortfolio = (records: LocalParcelRecord[], summary: string, parentPropertyId?: string) => {
+    const tagged = records.map((r) => ({ ...r, workspaceId: activeWorkspace.id }));
+    setParcels((prev) => [...tagged, ...prev]);
+    if (tagged[0]) handleSelectParcel(tagged[0].id);
+    if (parentPropertyId && tagged.length > 0) {
+      const newIds = tagged.map((r) => r.id);
+      setPlatformState((prev) => ({
+        ...prev,
+        properties: prev.properties.map((prop) =>
+          prop.id === parentPropertyId
+            ? { ...prop, linkedParcelIds: Array.from(new Set([...prop.linkedParcelIds, ...newIds])), updatedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') }
+            : prop
+        ),
+      }));
+    }
+    appendAudit('subdivision.committed', 'parcel', tagged[0]?.id ?? 'batch', summary);
+    setNotice({ tone: 'success', text: summary });
+  };
+
   const handleAddShareComment = (grantId: string, comment: ClientShareComment) => {
     setPlatformState((prev) => ({
       ...prev,
       shareGrants: prev.shareGrants.map((g) =>
-        g.id === grantId
-          ? { ...g, clientComments: [comment, ...(g.clientComments ?? [])] }
-          : g
+        g.id === grantId ? { ...g, clientComments: [comment, ...(g.clientComments ?? [])] } : g
       ),
     }));
-    appendAudit('portal.comment_added', 'share_grant', grantId, `Client comment posted by ${comment.authorName}.`);
   };
 
-  // Command palette modules list
-  const commandModules = useMemo(
-    () =>
-      ALL_NAV_ROUTES.map((id) => ({
-        id,
-        label: ROUTE_BREADCRUMBS[id].label,
-        section: ROUTE_BREADCRUMBS[id].section,
-      })),
-    []
+  // Explicit parcel selection for Map Explorer (never silently falling back to another workspace's parcel)
+  const selectedParcel = useMemo(
+    () => workspaceParcels.find((p) => p.id === selectedParcelId) ?? workspaceParcels[0] ?? null,
+    [workspaceParcels, selectedParcelId]
   );
-
-  const wsJobsForSearch = useMemo(
-    () => loadJobs(activeWorkspace.id),
-    [activeWorkspace.id, dataRevisionKey]
+  const activeRevision = useMemo<ParcelRevision | null>(() => {
+    if (!selectedParcel) return null;
+    if (selectedRevisionId && selectedParcel.history) {
+      return selectedParcel.history.find((r) => r.revisionId === selectedRevisionId) ?? selectedParcel.revision;
+    }
+    return selectedParcel.revision;
+  }, [selectedParcel, selectedRevisionId]);
+  const compareRevision = useMemo<ParcelRevision | null>(() => {
+    if (!selectedParcel || !compareRevisionId || !selectedParcel.history) return null;
+    return selectedParcel.history.find((r) => r.revisionId === compareRevisionId) ?? null;
+  }, [selectedParcel, compareRevisionId]);
+  const selectedAnalysis = useMemo(
+    () => (activeRevision ? validateAndAnalyzeRevision(activeRevision) : null),
+    [activeRevision]
   );
+  const linkedPropertyForSelected = useMemo(
+    () => (selectedParcel ? wsProperties.find((prop) => prop.linkedParcelIds.includes(selectedParcel.id)) ?? null : null),
+    [selectedParcel, wsProperties]
+  );
+  const filteredParcels = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return workspaceParcels.filter((p) => {
+      if (!showArchived && p.metadata?.archived) return false;
+      if (methodFilter !== 'all' && !p.revision.methods.includes(methodFilter)) return false;
+      if (!q) return true;
+      return (
+        p.revision.alias.toLowerCase().includes(q) ||
+        (p.metadata?.reference ?? '').toLowerCase().includes(q) ||
+        (p.metadata?.location ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [workspaceParcels, searchQuery, methodFilter, showArchived]);
 
-  // Full-bleed Public Overview Surface
-  if (surface === 'public') {
+  // Notifications
+  const workspaceNotifications = useMemo<AppNotificationItem[]>(() => {
+    const items: AppNotificationItem[] = [];
+    const nowIso = new Date().toISOString();
+    for (const conf of wsSyncConflicts.filter((c) => c.status === 'open')) {
+      items.push({
+        id: `notif-conf-${conf.id}`,
+        title: `Sync conflict: ${conf.parcelAlias}`,
+        detail: `Local revision differs from PostgreSQL revision.`,
+        tone: 'error',
+        route: 'sync-audit',
+        timestampUtc: conf.detectedAtUtc,
+        read: false,
+      });
+    }
+    const overlaps = detectPortfolioOverlaps(workspaceParcels);
+    for (const ov of overlaps.slice(0, 3)) {
+      items.push({
+        id: `notif-ov-${ov.parcelAId}-${ov.parcelBId}`,
+        title: 'Boundary overlap detected',
+        detail: ov.detail,
+        tone: 'warning',
+        route: 'plots',
+        timestampUtc: nowIso,
+        read: false,
+      });
+    }
+    return items;
+  }, [wsSyncConflicts, workspaceParcels]);
+
+  // Separate Full-Screen Surfaces
+  if (location.surface === 'public') {
     return (
       <PublicLandingSurface
         user={authUser}
@@ -1128,8 +1105,7 @@ export function App() {
     );
   }
 
-  // Full-screen Client Portal Surface
-  if (surface === 'client-portal') {
+  if (location.surface === 'client-portal') {
     return (
       <div className="min-h-screen bg-ms-canvas text-ms-ink">
         <ClientPortalSurface
@@ -1148,8 +1124,7 @@ export function App() {
     );
   }
 
-  // Full-screen Platform Operator Console Surface
-  if (surface === 'platform-operator') {
+  if (location.surface === 'platform-operator') {
     return (
       <div className="min-h-screen bg-ms-canvas text-ms-ink p-3 md:p-5">
         <PlatformOperatorSurface
@@ -1158,71 +1133,132 @@ export function App() {
           modules={platformState.modules}
           members={platformState.members}
           auditEvents={platformState.auditEvents}
-          onToggleModule={(moduleKey) => {
+          onToggleModule={(moduleKey) =>
             setPlatformState((prev) => ({
               ...prev,
-              modules: prev.modules.map((m) =>
-                m.key === moduleKey ? { ...m, enabled: !m.enabled } : m
-              ),
-            }));
-          }}
-          onUpdateModuleTier={(moduleKey, tier: SaasTierId) => {
+              modules: prev.modules.map((m) => (m.key === moduleKey ? { ...m, enabled: !m.enabled } : m)),
+            }))
+          }
+          onUpdateModuleTier={(moduleKey, tier: SaasTierId) =>
             setPlatformState((prev) => ({
               ...prev,
-              modules: prev.modules.map((m) =>
-                m.key === moduleKey ? { ...m, minTier: tier } : m
-              ),
-            }));
-          }}
-          onUpdateWorkspaceTier={(wsId, tier: SaasTierId) => {
+              modules: prev.modules.map((m) => (m.key === moduleKey ? { ...m, minTier: tier } : m)),
+            }))
+          }
+          onUpdateWorkspaceTier={(wsId, tier: SaasTierId) =>
             setPlatformState((prev) => ({
               ...prev,
               workspaces: prev.workspaces.map((w) => (w.id === wsId ? { ...w, tier } : w)),
-            }));
-          }}
+            }))
+          }
           onCreateWorkspace={(workspace: WorkspaceTenant) => {
-            setPlatformState((prev) => ({
-              ...prev,
-              workspaces: [...prev.workspaces, workspace],
-            }));
-            appendAudit('operator.workspace_created', 'workspace', workspace.id, `Created tenant "${workspace.name}".`);
+            setPlatformState((prev) => ({ ...prev, workspaces: [...prev.workspaces, workspace] }));
           }}
-          onToggleWorkspaceStatus={(wsId: string) => {
+          onToggleWorkspaceStatus={(wsId: string) =>
             setPlatformState((prev) => ({
               ...prev,
               workspaces: prev.workspaces.map((w) =>
-                w.id === wsId
-                  ? { ...w, status: w.status === 'active' ? 'suspended' : 'active' }
-                  : w
+                w.id === wsId ? { ...w, status: w.status === 'active' ? 'suspended' : 'active' } : w
               ),
-            }));
-          }}
+            }))
+          }
           onReturnToWorkspace={() => switchSurface('workspace')}
         />
       </div>
     );
   }
 
-  // Access check & entitlement for active route
-  const routeBreadcrumb = ROUTE_BREADCRUMBS[route];
-  const roleCheck = checkRouteRoleAccess(currentRole, route);
-  const currentModuleRecord = platformState.modules.find(
-    (m) => m.key === routeBreadcrumb.moduleKey
-  );
-  const moduleEntitled = currentModuleRecord
-    ? isModuleEntitled(currentModuleRecord, activeWorkspace.tier).entitled
-    : true;
+  // Sidebar items & strict scoped validation
+  const { primary: sidebarPrimary, footer: sidebarFooter } = getSidebarDestinations(accessCtx);
+  const activeSidebarDest = getActiveSidebarDestination(location, activeWorkspace.experience);
+
+  const scopedValidation = validateScopedLocation({
+    location,
+    activeWorkspaceId: activeWorkspace.id,
+    experience: activeWorkspace.experience,
+    role: currentRole,
+    clients: wsClients,
+    projects: wsProjects,
+    surveys: wsSurveys,
+    parcels: workspaceParcels,
+    assignedSurveyIds,
+  });
+
+  const breadcrumbs = buildContextualBreadcrumbs({
+    location,
+    workspaceId: activeWorkspace.id,
+    experience: activeWorkspace.experience,
+    role: currentRole,
+    clients: wsClients,
+    projects: wsProjects,
+    surveys: wsSurveys,
+    parcels: workspaceParcels,
+  });
 
   const canEditSurvey = hasPermission(currentRole, 'survey.edit');
   const canManageProjects = hasPermission(currentRole, 'projects.manage');
-  const canManageSharing = hasPermission(currentRole, 'sharing.manage');
-  const canApproveQuality = hasPermission(currentRole, 'survey.approve');
-  const canReadAudit = hasPermission(currentRole, 'audit.read');
-  const canManageApiKeys = hasPermission(currentRole, 'api_keys.manage');
+
+  // Role-appropriate primary CTA for sidebar
+  const sidebarPrimaryCta = (() => {
+    if (!canEditSurvey) return null;
+    if (activeWorkspace.experience === 'personal') {
+      return { label: 'New Survey', onClick: () => handleStartNewSurvey() };
+    }
+    if (!hasPermission(currentRole, 'projects.read')) {
+      const firstAssigned = wsSurveys.find((s) => assignedSurveyIds.has(s.id));
+      if (firstAssigned) {
+        return {
+          label: 'Resume Survey',
+          onClick: () =>
+            navigateCanonical({
+              surface: 'workspace',
+              workspaceId: activeWorkspace.id,
+              destination: 'surveys',
+              surveyId: firstAssigned.id,
+              tab: 'capture',
+              revisionId: firstAssigned.currentRevisionId,
+            }),
+        };
+      }
+      return null;
+    }
+    if (currentRole === 'qa_reviewer') {
+      return {
+        label: 'Review Queue',
+        onClick: () =>
+          navigateCanonical({
+            surface: 'workspace',
+            workspaceId: activeWorkspace.id,
+            destination: 'projects',
+            view: 'review',
+          }),
+      };
+    }
+    if (canManageProjects) {
+      return {
+        label: 'New Project',
+        onClick: () =>
+          navigateCanonical({
+            surface: 'workspace',
+            workspaceId: activeWorkspace.id,
+            destination: 'projects',
+            view: 'new',
+          }),
+      };
+    }
+    return { label: 'New Survey', onClick: () => handleStartNewSurvey() };
+  })();
+
+  const editableSurveysForTools = wsSurveys.filter(
+    (s) =>
+      (s.status === 'draft' || s.status === 'changes_requested') &&
+      (activeWorkspace.experience === 'personal' ||
+        hasPermission(currentRole, 'projects.read') ||
+        assignedSurveyIds.has(s.id))
+  );
 
   return (
     <div className="min-h-screen flex bg-ms-canvas text-ms-ink">
-      {/* Hidden local file import input */}
       <input
         ref={importInputRef}
         type="file"
@@ -1235,21 +1271,31 @@ export function App() {
       {sidebarOpen && (
         <div
           className="no-print fixed inset-0 z-40 bg-black/40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
+          onClick={() => {
+            setSidebarOpen(false);
+            setTimeout(() => mobileMenuBtnRef.current?.focus(), 0);
+          }}
         />
       )}
 
-      {/* Persistent Left Navigation Rail */}
+      {/* Slim, Experience-Specific Left Navigation Rail (240px / 60px collapsed) */}
       <aside
+        aria-label="Primary navigation"
         className={`no-print fixed lg:sticky top-0 left-0 z-40 h-screen bg-ms-rail-bg text-ms-rail-text flex flex-col shrink-0 transition-all duration-150 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        } ${sidebarCollapsed ? 'w-14' : 'w-56'}`}
+        } ${sidebarCollapsed ? 'w-[60px]' : 'w-[240px]'}`}
       >
-        {/* Rail Header */}
+        {/* Rail Brand & Collapse */}
         <div className="h-11 px-2.5 flex items-center justify-between bg-[#131922] shrink-0">
           <button
             type="button"
-            onClick={() => navigateRoute('dashboard')}
+            onClick={() =>
+              navigateCanonical({
+                surface: 'workspace',
+                workspaceId: activeWorkspace.id,
+                destination: 'dashboard',
+              })
+            }
             className="flex items-center gap-2 min-w-0 text-left"
           >
             <MarkstoneLogo size="sm" compact={sidebarCollapsed} />
@@ -1258,1022 +1304,1206 @@ export function App() {
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
             title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             className="hidden lg:inline-flex p-1 text-ms-rail-muted hover:text-ms-rail-text hover:bg-ms-rail-hover"
           >
-            {sidebarCollapsed ? (
-              <PanelLeftOpen className="w-3.5 h-3.5" />
-            ) : (
-              <PanelLeftClose className="w-3.5 h-3.5" />
-            )}
+            {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
           </button>
           <button
             type="button"
-            onClick={() => setSidebarOpen(false)}
+            onClick={() => {
+              setSidebarOpen(false);
+              setTimeout(() => mobileMenuBtnRef.current?.focus(), 0);
+            }}
+            aria-label="Close navigation menu"
             className="lg:hidden p-1 text-ms-rail-muted hover:text-ms-rail-text"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Navigation Groups */}
-        <nav className="flex-1 overflow-y-auto py-2 px-1.5 space-y-2.5">
-          {SIDEBAR_GROUPS.map((grp) => (
-            <div key={grp.group} className="space-y-0.5">
-              {!sidebarCollapsed && (
-                <div className="px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-ms-rail-muted">
-                  {grp.group}
+        {/* Workspace Switcher in Sidebar Header (separate from Account Menu) */}
+        <div className="px-2 pt-2 pb-1.5 border-b border-white/10">
+          <button
+            type="button"
+            onClick={() => setWorkspaceModalOpen(true)}
+            title={`Switch workspace (${activeWorkspace.name})`}
+            className={`w-full flex items-center ${
+              sidebarCollapsed ? 'justify-center px-1.5' : 'justify-between px-2'
+            } py-1.5 text-left bg-white/5 hover:bg-white/10 transition-colors`}
+          >
+            {sidebarCollapsed ? (
+              <span className="text-[11px] font-bold text-white">
+                {activeWorkspace.experience === 'personal' ? 'P' : 'W'}
+              </span>
+            ) : (
+              <>
+                <div className="min-w-0">
+                  <div className="text-[12px] font-semibold text-white truncate">{activeWorkspace.name}</div>
+                  <div className="text-[10.5px] text-ms-rail-muted">
+                    {activeWorkspace.experience === 'personal' ? 'Personal Workspace' : 'Professional Workspace'}
+                  </div>
                 </div>
-              )}
-              {grp.items.map((item) => {
-                const Icon = item.icon;
-                const active = item.matchRoutes
-                  ? item.matchRoutes.includes(route)
-                  : route === item.id;
-                const modRecord = platformState.modules.find((m) => m.key === item.moduleKey);
-                const entitled = modRecord
-                  ? isModuleEntitled(modRecord, activeWorkspace.tier).entitled
-                  : true;
-                const access = checkRouteRoleAccess(currentRole, item.id);
-                const locked = !entitled || !access.allowed;
+                <ChevronDown className="w-3.5 h-3.5 text-ms-rail-muted shrink-0" />
+              </>
+            )}
+          </button>
+        </div>
 
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    title={sidebarCollapsed ? item.label : undefined}
-                    onClick={() => navigateRoute(item.id)}
-                    className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 text-[12px] transition-colors ${
-                      active
-                        ? 'bg-ms-rail-active text-white font-medium'
-                        : 'text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <Icon
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          active ? 'text-white' : 'text-ms-rail-muted'
-                        }`}
-                      />
-                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                    </span>
-                    {!sidebarCollapsed && locked && (
-                      <Lock className="w-3 h-3 text-ms-rail-muted shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        {/* Rail Footer: Surface & Context Quick Switch */}
-        <div className="p-2 bg-[#131922] space-y-1 shrink-0">
-          {!sidebarCollapsed ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setWorkspaceModalOpen(true)}
-                className="w-full text-left px-2 py-1.5 bg-ms-rail-hover hover:bg-white/10 transition-colors"
-              >
-                <div className="text-[11px] font-semibold text-ms-rail-text truncate">
-                  {activeWorkspace.name}
-                </div>
-                <div className="text-[10px] font-mono text-ms-rail-muted truncate">
-                  {ROLE_LABELS[currentRole]} · {activeWorkspace.tier}
-                </div>
-              </button>
-              <div className="grid grid-cols-2 gap-1">
-                <button
-                  type="button"
-                  onClick={() => switchSurface('client-portal')}
-                  className="px-2 py-1 text-[10.5px] text-ms-rail-muted hover:text-white hover:bg-ms-rail-hover flex items-center justify-center gap-1"
-                >
-                  <Users className="w-3 h-3" />
-                  Portal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchSurface('public')}
-                  className="px-2 py-1 text-[10.5px] text-ms-rail-muted hover:text-white hover:bg-ms-rail-hover flex items-center justify-center gap-1"
-                >
-                  <Globe className="w-3 h-3" />
-                  Public
-                </button>
-              </div>
-              {isPlatformOperator(currentRole) && (
-                <button
-                  type="button"
-                  onClick={() => switchSurface('platform-operator')}
-                  className="w-full px-2 py-1 text-[10.5px] bg-ms-brand/25 text-ms-rail-text hover:bg-ms-brand/40 flex items-center justify-center gap-1"
-                >
-                  <Shield className="w-3 h-3" />
-                  Platform Operator Console
-                </button>
-              )}
-            </>
-          ) : (
+        {/* Primary CTA above navigation */}
+        {sidebarPrimaryCta && (
+          <div className="px-2 pt-2">
             <button
               type="button"
-              onClick={() => setWorkspaceModalOpen(true)}
-              title="Workspace & Role Settings"
-              className="w-full p-1.5 flex justify-center text-ms-rail-muted hover:text-white hover:bg-ms-rail-hover"
+              onClick={sidebarPrimaryCta.onClick}
+              title={sidebarPrimaryCta.label}
+              className={`w-full flex items-center justify-center gap-1.5 h-8 text-[12px] font-semibold bg-ms-brand text-white hover:opacity-95 transition-opacity ${
+                sidebarCollapsed ? 'px-0' : 'px-2.5'
+              }`}
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              {!sidebarCollapsed && <span className="truncate">{sidebarPrimaryCta.label}</span>}
             </button>
-          )}
+          </div>
+        )}
+
+        {/* Clean Top-Level Navigation (Personal: 6 items, Professional: 7 items) */}
+        <nav className="flex-1 overflow-y-auto py-2 px-2 space-y-0.5">
+          {sidebarPrimary.map((item) => {
+            const Icon = sidebarIconFor(item.id);
+            const active = activeSidebarDest === item.id;
+            return (
+              <div
+                key={item.id}
+                className={item.gapAfter ? 'mb-2.5 pb-2.5 border-b border-white/10' : ''}
+              >
+                <button
+                  type="button"
+                  title={sidebarCollapsed ? item.label : undefined}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() =>
+                    navigateCanonical({
+                      surface: 'workspace',
+                      workspaceId: activeWorkspace.id,
+                      destination: item.id,
+                    })
+                  }
+                  className={`w-full flex items-center ${
+                    sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
+                  } py-2 text-[12.5px] font-medium transition-colors ${
+                    active
+                      ? 'bg-ms-brand text-white'
+                      : 'text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                </button>
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Footer: Settings Pinned */}
+        <div className="p-2 border-t border-white/10 space-y-1 shrink-0">
+          {sidebarFooter.map((item) => {
+            const Icon = sidebarIconFor(item.id);
+            const active = activeSidebarDest === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                title={sidebarCollapsed ? item.label : undefined}
+                aria-current={active ? 'page' : undefined}
+                onClick={() =>
+                  navigateCanonical({
+                    surface: 'workspace',
+                    workspaceId: activeWorkspace.id,
+                    destination: item.id,
+                    settingsSection: 'general',
+                  })
+                }
+                className={`w-full flex items-center ${
+                  sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
+                } py-2 text-[12.5px] font-medium transition-colors ${
+                  active
+                    ? 'bg-ms-brand text-white'
+                    : 'text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+              </button>
+            );
+          })}
         </div>
       </aside>
 
-      {/* Main Content Shell */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
-        {/* Compact Topbar */}
-        <header className="no-print sticky top-0 z-30 h-11 bg-ms-surface px-3 flex items-center justify-between gap-2 shadow-[0_1px_2px_rgba(20,28,39,0.05)]">
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Clean Contextual Top Bar */}
+        <header className="no-print sticky top-0 z-30 h-11 bg-ms-surface border-b border-ms-border px-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
+              ref={mobileMenuBtnRef}
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-1.5 text-ms-secondary hover:bg-ms-surface-hover"
+              className="lg:hidden p-1.5 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
             >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="flex items-center gap-1.5 text-[12px] min-w-0">
-              <button
-                type="button"
-                onClick={() => navigateRoute(routeBreadcrumb.sectionRoute)}
-                className="text-ms-muted hover:text-ms-ink hidden sm:inline truncate"
-              >
-                {routeBreadcrumb.section}
-              </button>
-              <span className="text-ms-muted hidden sm:inline">/</span>
-              <span className="font-semibold text-ms-ink truncate">{routeBreadcrumb.label}</span>
-            </div>
+
+            {/* Contextual Breadcrumbs */}
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1 min-w-0 text-[12.5px] overflow-x-auto">
+              {breadcrumbs.map((seg, idx) => {
+                const isLast = idx === breadcrumbs.length - 1;
+                return (
+                  <React.Fragment key={`${seg.label}-${idx}`}>
+                    {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-ms-muted shrink-0" />}
+                    {seg.location && !isLast ? (
+                      <button
+                        type="button"
+                        onClick={() => navigateCanonical(seg.location!)}
+                        className="text-ms-secondary hover:text-ms-ink whitespace-nowrap truncate max-w-[160px]"
+                      >
+                        {seg.label}
+                      </button>
+                    ) : (
+                      <span className="font-semibold text-ms-ink whitespace-nowrap truncate max-w-[220px]">
+                        {seg.label}
+                      </span>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </nav>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Global Search Trigger */}
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className="h-7 px-2 bg-ms-surface-secondary hover:bg-ms-surface-hover text-[11.5px] text-ms-secondary flex items-center gap-1.5"
+              className="inline-flex items-center gap-2 h-7 px-2.5 text-[12px] bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink border border-ms-border"
             >
               <Search className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Search…</span>
-              <kbd className="hidden sm:inline font-mono text-[10px] text-ms-muted">⌘K</kbd>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setWorkspaceModalOpen(true)}
-              title="Workspace, Role & Units"
-              className="h-7 px-2 bg-ms-surface-secondary hover:bg-ms-surface-hover text-[11.5px] text-ms-ink hidden sm:flex items-center gap-1.5"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-ms-brand" />
-              <span className="max-w-[120px] truncate">{activeWorkspace.name}</span>
-              <span className="font-mono text-[10px] text-ms-muted uppercase">{areaUnit}</span>
+              <span className="hidden sm:inline">Search…</span>
+              <kbd className="hidden md:inline font-mono text-[10px] text-ms-muted">⌘K</kbd>
             </button>
 
             <button
               type="button"
               onClick={() => setDarkTheme((d) => !d)}
-              title={darkTheme ? 'Switch to Light Concrete' : 'Switch to High-Contrast Field Dark'}
+              title="Toggle light/dark theme"
               aria-label="Toggle theme"
-              className="h-7 w-7 flex items-center justify-center bg-ms-surface-secondary hover:bg-ms-surface-hover text-ms-secondary hover:text-ms-ink"
+              className="p-1.5 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
             >
-              {darkTheme ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setNotificationsOpen(true)}
-              title="Workspace Alerts"
-              aria-label="Open notifications"
-              className="relative h-7 w-7 flex items-center justify-center bg-ms-surface-secondary hover:bg-ms-surface-hover text-ms-secondary hover:text-ms-ink"
-            >
-              <Bell className="w-3.5 h-3.5" />
-              {workspaceNotifications.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-3.5 px-1 bg-ms-error text-white text-[9px] font-bold flex items-center justify-center">
-                  {workspaceNotifications.length}
-                </span>
-              )}
+              {darkTheme ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
             <button
               type="button"
               onClick={() => setHelpOpen(true)}
-              title="Keyboard Shortcuts & Field Guide (?)"
-              aria-label="Open help"
-              className="h-7 w-7 flex items-center justify-center bg-ms-surface-secondary hover:bg-ms-surface-hover text-ms-secondary hover:text-ms-ink"
+              title="Keyboard shortcuts & help"
+              aria-label="Help"
+              className="p-1.5 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
             >
-              <HelpCircle className="w-3.5 h-3.5" />
+              <HelpCircle className="w-4 h-4" />
             </button>
 
             <button
               type="button"
+              onClick={() => setNotificationsOpen(true)}
+              title="Workspace alerts"
+              aria-label="Notifications"
+              className="relative p-1.5 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
+            >
+              <Bell className="w-4 h-4" />
+              {workspaceNotifications.length > 0 && (
+                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-ms-warning" />
+              )}
+            </button>
+
+            {/* Account Menu (strictly separate from Workspace Switcher) */}
+            <button
+              type="button"
               onClick={() => setAccountOpen(true)}
-              title="Account & PostgreSQL Cloud Sync"
-              className="h-7 px-2 bg-ms-surface-secondary hover:bg-ms-surface-hover text-[11.5px] text-ms-ink flex items-center gap-1.5"
+              title="Account & sync status"
+              className="inline-flex items-center gap-1.5 h-7 px-2 text-[12px] bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover border border-ms-border"
             >
               <UserIcon className="w-3.5 h-3.5 text-ms-brand" />
-              <span className="hidden md:inline max-w-[110px] truncate">
-                {authUser?.displayName || authUser?.email || 'Account'}
+              <span className="hidden md:inline max-w-[120px] truncate">
+                {authUser ? authUser.displayName || authUser.email : 'Local Device'}
               </span>
             </button>
           </div>
         </header>
 
-        {/* Global Notices */}
-        {mapsQuotaExceeded && (
-          <div className="no-print px-3 pt-2">
-            <NoticeBanner tone="warning">
-              Satellite imagery quota reached for the demo key. Switched map geometry tools to local
-              WGS84 vector precision mode.
+        {/* Main Workspace Canvas */}
+        <main className="flex-1 p-3 md:p-4 max-w-[1600px] w-full mx-auto space-y-3">
+          {notice && (
+            <NoticeBanner tone={notice.tone} onDismiss={() => setNotice(null)}>
+              {notice.text}
             </NoticeBanner>
-          </div>
-        )}
-        {notice && (
-          <div className="no-print px-3 pt-2 flex items-center justify-between gap-2">
-            <NoticeBanner tone={notice.tone} className="flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <span>{notice.text}</span>
-                <button
-                  type="button"
-                  onClick={() => setNotice(null)}
-                  className="text-ms-muted hover:text-ms-ink p-0.5"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </NoticeBanner>
-          </div>
-        )}
+          )}
 
-        {/* Active Module Workspace Area */}
-        <main className="flex-1 p-2.5 md:p-3 min-w-0">
-          {!roleCheck.allowed ? (
-            <div className="bg-ms-surface p-8 text-center space-y-2.5 max-w-lg mx-auto my-6">
-              <Lock className="w-6 h-6 text-ms-error mx-auto" />
-              <h2 className="text-[15px] font-bold text-ms-ink">Role Access Restricted</h2>
+          {/* Neutral Scoped Unavailable / Forbidden Guard (No silent first-record or latest-revision fallbacks - N15) */}
+          {!scopedValidation.valid ? (
+            <section className="bg-ms-surface border border-ms-border p-8 text-center space-y-3 max-w-lg mx-auto my-8">
+              <Lock className="w-6 h-6 text-ms-muted mx-auto" />
+              <h1 className="text-[15px] font-semibold text-ms-ink">
+                {scopedValidation.errorTitle || 'Item unavailable'}
+              </h1>
               <p className="text-[12.5px] text-ms-secondary">
-                Current role <strong className="text-ms-ink">{ROLE_LABELS[currentRole]}</strong>{' '}
-                lacks the <code className="font-mono">{roleCheck.requiredPermission}</code>{' '}
-                permission required for {routeBreadcrumb.label}.
+                {scopedValidation.errorDetail || 'This record cannot be opened in the current workspace or role.'}
               </p>
-              <div className="flex justify-center gap-2 pt-1">
-                <Button size="sm" variant="primary" onClick={() => setWorkspaceModalOpen(true)}>
-                  Switch Role / Context
-                </Button>
-                <Button size="sm" variant="secondary" onClick={() => navigateRoute('dashboard')}>
-                  Return to Dashboard
+              <div className="flex items-center justify-center gap-2 pt-1">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() =>
+                    navigateCanonical(
+                      scopedValidation.safeReturn ?? {
+                        surface: 'workspace',
+                        workspaceId: activeWorkspace.id,
+                        destination: 'dashboard',
+                      }
+                    )
+                  }
+                >
+                  Return to Safe View
                 </Button>
               </div>
-            </div>
-          ) : !moduleEntitled && currentModuleRecord ? (
-            <div className="bg-ms-surface p-8 text-center space-y-2.5 max-w-lg mx-auto my-6">
-              <Lock className="w-6 h-6 text-ms-warning mx-auto" />
-              <h2 className="text-[15px] font-bold text-ms-ink">
-                Upgrade Required for {currentModuleRecord.name}
-              </h2>
-              <p className="text-[12.5px] text-ms-secondary">
-                Workspace <strong className="text-ms-ink">{activeWorkspace.name}</strong> is on the{' '}
-                <strong className="text-ms-ink">{activeWorkspace.tier}</strong> plan. This module
-                requires <strong className="text-ms-ink">{currentModuleRecord.minTier}</strong> or
-                higher.
-              </p>
-              <div className="flex justify-center gap-2 pt-1">
-                <Button size="sm" variant="primary" onClick={() => navigateRoute('ops-billing')}>
-                  View Subscription Plans
-                </Button>
-                <Button size="sm" variant="secondary" onClick={() => navigateRoute('dashboard')}>
-                  Back to Dashboard
-                </Button>
-              </div>
-            </div>
+            </section>
           ) : (
             <>
               {/* 1. DASHBOARD */}
-              {route === 'dashboard' && (
+              {location.destination === 'dashboard' && (
                 <SurveyDashboardWorkspace
-                  workspaceId={activeWorkspace.id}
+                  workspace={activeWorkspace}
+                  role={currentRole}
                   parcels={workspaceParcels}
+                  surveys={wsSurveys}
+                  projects={wsProjects}
+                  deliverables={wsDeliverables}
+                  assignedSurveyIds={assignedSurveyIds}
                   qualityReviews={wsQualityReviews}
                   auditEvents={wsAuditEvents}
                   syncConflicts={wsSyncConflicts}
+                  syncQueue={wsSyncQueue}
                   lastCloudSyncUtc={platformState.lastCloudSyncUtc}
                   onSyncNow={async () => {
                     await handlePushCloudSync();
                   }}
                   syncBusy={syncBusy}
-                  workspaceName={activeWorkspace.name}
-                  workspaceTier={activeWorkspace.tier}
                   areaUnit={areaUnit}
-                  shapefileExportCount={shapefileExportCount}
-                  apiCallCount={apiCallCount}
                   dataRevisionKey={dataRevisionKey}
-                  onNavigate={(target: DashboardRouteTarget) => navigateRoute(target)}
-                  onOpenParcel={(id) => {
-                    handleSelectParcel(id);
-                    navigateRoute('plots');
-                  }}
-                  onOpenSubdivision={(id) => {
-                    handleSelectParcel(id);
-                    navigateRoute('subdivision');
-                  }}
-                  onOpenPrintPlan={(id) => {
-                    handleSelectParcel(id);
-                    setReviewInitialTab('print');
-                    navigateRoute('review');
+                  onNavigateCanonical={navigateCanonical}
+                  onStartNewSurvey={() => handleStartNewSurvey()}
+                  onOpenParcel={(parcelId) =>
+                    navigateCanonical({
+                      surface: 'workspace',
+                      workspaceId: activeWorkspace.id,
+                      destination: 'land',
+                      parcelId,
+                      tab: 'overview',
+                    })
+                  }
+                  onOpenPrintPlan={(parcelId) => {
+                    handleSelectParcel(parcelId);
+                    navigateCanonical({
+                      surface: 'workspace',
+                      workspaceId: activeWorkspace.id,
+                      destination: 'reports',
+                      tab: 'print',
+                    });
                   }}
                 />
               )}
 
-              {/* 2. PLOTS & SATELLITE GIS */}
-              {route === 'plots' && (
-                <div className="space-y-2">
-                  {/* Mobile Pane Switcher */}
-                  <div className="flex lg:hidden bg-ms-surface p-1 gap-1">
-                    {(['list', 'map', 'inspector'] as const).map((pane) => (
-                      <button
-                        key={pane}
-                        type="button"
-                        onClick={() => setMobilePlotsPane(pane)}
-                        className={`flex-1 py-1 text-[11.5px] font-medium capitalize ${
-                          mobilePlotsPane === pane
-                            ? 'bg-ms-brand text-white'
-                            : 'bg-ms-surface-secondary text-ms-secondary'
-                        }`}
-                      >
-                        {pane === 'list' ? `Parcels (${filteredParcels.length})` : pane}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Desktop Workspace Bar */}
-                  <div className="bg-ms-surface px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
+              {/* 2. MAP EXPLORER (Satellite GIS + Remote Plotting + Vector + Layers & Offline) */}
+              {location.destination === 'map' && (
+                <div className="space-y-2.5">
+                  <div className="bg-ms-surface border border-ms-border px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1" role="tablist">
                       <button
                         type="button"
-                        onClick={() => setShowPortfolioDrawer((v) => !v)}
-                        className={`hidden lg:inline-flex items-center gap-1 px-2 py-1 text-[11.5px] ${
-                          showPortfolioDrawer
-                            ? 'bg-ms-surface-secondary text-ms-ink font-medium'
-                            : 'text-ms-secondary hover:bg-ms-surface-hover'
+                        role="tab"
+                        aria-selected={mapExplorerTab === 'map'}
+                        onClick={() => setMapExplorerTab('map')}
+                        className={`px-3 py-1 text-[12px] font-medium border-b-2 ${
+                          mapExplorerTab === 'map'
+                            ? 'border-ms-brand text-ms-brand'
+                            : 'border-transparent text-ms-secondary hover:text-ms-ink'
                         }`}
                       >
-                        <PanelLeft className="w-3.5 h-3.5" />
-                        Portfolio ({filteredParcels.length})
+                        Map Explorer
                       </button>
-                      <div className="flex bg-ms-surface-secondary p-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setPlotsMapView('satellite')}
-                          className={`px-2 py-0.5 text-[11.5px] font-medium ${
-                            plotsMapView === 'satellite'
-                              ? 'bg-ms-brand text-white'
-                              : 'text-ms-secondary hover:text-ms-ink'
-                          }`}
-                        >
-                          Satellite GIS
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPlotsMapView('vector')}
-                          className={`px-2 py-0.5 text-[11.5px] font-medium ${
-                            plotsMapView === 'vector'
-                              ? 'bg-ms-brand text-white'
-                              : 'text-ms-secondary hover:text-ms-ink'
-                          }`}
-                        >
-                          CAD Vector
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={mapExplorerTab === 'layers'}
+                        onClick={() => setMapExplorerTab('layers')}
+                        className={`px-3 py-1 text-[12px] font-medium border-b-2 ${
+                          mapExplorerTab === 'layers'
+                            ? 'border-ms-brand text-ms-brand'
+                            : 'border-transparent text-ms-secondary hover:text-ms-ink'
+                        }`}
+                      >
+                        Layers &amp; Offline Packs
+                      </button>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {canEditSurvey && (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={() => {
-                            setEditingParcel(null);
-                            navigateRoute('field');
-                          }}
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          New Capture
-                        </Button>
+                      {mapExplorerTab === 'map' && (
+                        <>
+                          <div className="flex bg-ms-surface-secondary p-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setPlotsMapView('satellite')}
+                              className={`px-2 py-0.5 text-[11.5px] font-medium ${
+                                plotsMapView === 'satellite' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                              }`}
+                            >
+                              Satellite GIS
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPlotsMapView('vector')}
+                              className={`px-2 py-0.5 text-[11.5px] font-medium ${
+                                plotsMapView === 'vector' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                              }`}
+                            >
+                              CAD Vector
+                            </button>
+                          </div>
+                          {canEditSurvey && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                onClick={() => {
+                                  setPlotsMapView('satellite');
+                                  setMobilePlotsPane('map');
+                                  setRemotePlotNonce((n) => n + 1);
+                                }}
+                              >
+                                <Globe className="w-3.5 h-3.5" />
+                                Plot from Satellite
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => handleStartNewSurvey(selectedParcel?.id)}
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                New Survey
+                              </Button>
+                            </>
+                          )}
+                          <Button size="sm" variant="secondary" onClick={() => importInputRef.current?.click()}>
+                            <Upload className="w-3.5 h-3.5" />
+                            Import File
+                          </Button>
+                          <button
+                            type="button"
+                            onClick={() => setShowPortfolioDrawer((v) => !v)}
+                            className="hidden lg:inline-flex items-center gap-1 px-2 py-1 text-[11.5px] bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink"
+                          >
+                            <PanelLeft className="w-3.5 h-3.5" />
+                            List
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowInspectorDrawer((v) => !v)}
+                            className="hidden lg:inline-flex items-center gap-1 px-2 py-1 text-[11.5px] bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink"
+                          >
+                            <PanelRight className="w-3.5 h-3.5" />
+                            Inspector
+                          </button>
+                        </>
                       )}
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => importInputRef.current?.click()}
-                      >
-                        <Upload className="w-3.5 h-3.5" />
-                        Import File
-                      </Button>
-                      <button
-                        type="button"
-                        onClick={() => setShowInspectorDrawer((v) => !v)}
-                        className={`hidden lg:inline-flex items-center gap-1 px-2 py-1 text-[11.5px] ${
-                          showInspectorDrawer
-                            ? 'bg-ms-surface-secondary text-ms-ink font-medium'
-                            : 'text-ms-secondary hover:bg-ms-surface-hover'
-                        }`}
-                      >
-                        <PanelRight className="w-3.5 h-3.5" />
-                        Inspector
-                      </button>
                     </div>
                   </div>
 
-                  {/* Three-Pane GIS Grid */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
-                    {/* Left: Parcel Portfolio List */}
-                    <section
-                      className={`${
-                        mobilePlotsPane === 'list' ? 'block' : 'hidden'
-                      } ${showPortfolioDrawer ? 'lg:block lg:col-span-3' : 'lg:hidden'} bg-ms-surface p-2.5 space-y-2`}
-                    >
-                      <div className="space-y-1.5">
-                        <input
-                          type="search"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Filter alias, location, ref…"
-                          className="w-full h-7 px-2 text-[12px] text-ms-ink"
-                        />
-                        <div className="flex items-center gap-1.5">
-                          <select
-                            value={methodFilter}
-                            onChange={(e) => setMethodFilter(e.target.value as 'all' | ParcelMethod)}
-                            className="flex-1 h-7 px-1.5 text-[11px] text-ms-ink"
-                          >
-                            <option value="all">All Methods</option>
-                            <option value="walk">GNSS Walk</option>
-                            <option value="gps">GNSS Point</option>
-                            <option value="external">External RTK</option>
-                            <option value="map">Map Drawn</option>
-                            <option value="manual">Manual Coords</option>
-                            <option value="traverse">Traverse</option>
-                            <option value="import">Imported File</option>
-                          </select>
+                  {mapExplorerTab === 'layers' ? (
+                    <MapLayersWorkspace
+                      platform={platformState}
+                      parcels={workspaceParcels}
+                      selectedParcelId={selectedParcel?.id ?? ''}
+                      onUpdatePlatform={setPlatformState}
+                    />
+                  ) : (
+                    <>
+                      {/* Mobile Pane Switcher */}
+                      <div className="flex lg:hidden bg-ms-surface border border-ms-border p-1 gap-1">
+                        {(['list', 'map', 'inspector'] as const).map((pane) => (
                           <button
+                            key={pane}
                             type="button"
-                            onClick={() => setShowArchived((a) => !a)}
-                            className={`h-7 px-2 text-[11px] flex items-center gap-1 ${
-                              showArchived
+                            onClick={() => setMobilePlotsPane(pane)}
+                            className={`flex-1 py-1 text-[11.5px] font-medium capitalize ${
+                              mobilePlotsPane === pane
                                 ? 'bg-ms-brand text-white'
-                                : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
+                                : 'bg-ms-surface-secondary text-ms-secondary'
                             }`}
                           >
-                            <Archive className="w-3 h-3" />
-                            Arch
+                            {pane === 'list' ? `Parcels (${filteredParcels.length})` : pane}
                           </button>
-                        </div>
+                        ))}
                       </div>
 
-                      <div className="max-h-[68vh] overflow-y-auto space-y-1">
-                        {filteredParcels.length === 0 ? (
-                          <div className="p-4 text-center text-[11.5px] text-ms-muted bg-ms-surface-secondary">
-                            No parcels match current filters.
-                          </div>
-                        ) : (
-                          filteredParcels.map((p) => {
-                            const isSel = selectedParcel?.id === p.id;
-                            return (
-                              <div
-                                key={p.id}
-                                className={`p-2 transition-colors ${
-                                  isSel
-                                    ? 'bg-ms-brand-subtle'
-                                    : 'bg-ms-surface-secondary hover:bg-ms-surface-hover'
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
+                        {/* Portfolio Drawer */}
+                        <section
+                          className={`${mobilePlotsPane === 'list' ? 'block' : 'hidden'} ${
+                            showPortfolioDrawer ? 'lg:block lg:col-span-3' : 'lg:hidden'
+                          } bg-ms-surface border border-ms-border p-2.5 space-y-2`}
+                        >
+                          <div className="space-y-1.5">
+                            <input
+                              type="search"
+                              value={searchQuery}
+                              onChange={(e) => setSearchQuery(e.target.value)}
+                              placeholder="Filter parcels…"
+                              className="w-full h-7 px-2 text-[12px] text-ms-ink"
+                            />
+                            <div className="flex items-center gap-1.5">
+                              <select
+                                value={methodFilter}
+                                onChange={(e) => setMethodFilter(e.target.value as 'all' | ParcelMethod)}
+                                className="flex-1 h-7 px-1.5 text-[11px] text-ms-ink"
+                              >
+                                <option value="all">All Methods</option>
+                                <option value="walk">GNSS Walk</option>
+                                <option value="gps">GNSS Point</option>
+                                <option value="external">External RTK</option>
+                                <option value="map">Map Drawn</option>
+                                <option value="manual">Manual Coords</option>
+                                <option value="traverse">Traverse</option>
+                                <option value="import">Imported</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => setShowArchived((a) => !a)}
+                                className={`h-7 px-2 text-[11px] flex items-center gap-1 ${
+                                  showArchived ? 'bg-ms-brand text-white' : 'bg-ms-surface-secondary text-ms-secondary'
                                 }`}
                               >
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    handleSelectParcel(p.id);
-                                    setMobilePlotsPane('map');
-                                  }}
-                                  className="w-full text-left space-y-0.5"
-                                >
-                                  <div className="flex items-center justify-between gap-1.5">
-                                    <span className="text-[12px] font-semibold text-ms-ink truncate">
-                                      {p.revision.alias}
-                                    </span>
-                                    <span className="font-mono text-[10.5px] font-semibold text-ms-brand shrink-0">
-                                      {formatArea(p.revision.metrics.netM2, areaUnit)}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center justify-between gap-1 text-[10.5px] text-ms-muted">
-                                    <span className="truncate">
-                                      {p.metadata?.location || p.sourceLabel}
-                                    </span>
-                                    <StatusIndicator
-                                      status={p.metadata?.archived ? 'archived' : 'active'}
-                                      label={p.metadata?.archived ? 'Archived' : 'Active'}
-                                    />
-                                  </div>
-                                </button>
-                                <div className="flex items-center justify-end gap-1 pt-1 mt-1 border-t border-black/5">
-                                  {canEditSurvey && (
-                                    <button
-                                      type="button"
-                                      title="Edit in Field Capture"
-                                      onClick={() => {
-                                        setEditingParcel(p);
-                                        navigateRoute('field');
-                                      }}
-                                      className="p-1 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface"
-                                    >
-                                      <Edit3 className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    title="Duplicate parcel"
-                                    onClick={() => handleDuplicateParcel(p)}
-                                    className="p-1 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface"
-                                  >
-                                    <Copy className="w-3 h-3" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    title={p.metadata?.archived ? 'Unarchive' : 'Archive'}
-                                    onClick={() => handleToggleArchive(p.id)}
-                                    className="p-1 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface"
-                                  >
-                                    {p.metadata?.archived ? (
-                                      <RotateCcw className="w-3 h-3" />
-                                    ) : (
-                                      <Archive className="w-3 h-3" />
-                                    )}
-                                  </button>
-                                  {p.origin !== 'synthetic-fixture' && canEditSurvey && (
-                                    <button
-                                      type="button"
-                                      title="Delete parcel"
-                                      onClick={() => setConfirmDeleteId(p.id)}
-                                      className="p-1 text-ms-error hover:bg-ms-surface"
-                                    >
-                                      <Trash2 className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                </div>
+                                <Archive className="w-3 h-3" />
+                                Arch
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="max-h-[68vh] overflow-y-auto space-y-1">
+                            {filteredParcels.length === 0 ? (
+                              <div className="p-4 text-center text-[11.5px] text-ms-muted bg-ms-surface-secondary">
+                                No parcels match filters.
                               </div>
-                            );
-                          })
-                        )}
+                            ) : (
+                              filteredParcels.map((p) => {
+                                const isSel = selectedParcel?.id === p.id;
+                                return (
+                                  <div
+                                    key={p.id}
+                                    className={`p-2 border ${
+                                      isSel
+                                        ? 'border-ms-brand bg-ms-brand-subtle'
+                                        : 'border-ms-border bg-ms-surface-secondary hover:bg-ms-surface-hover'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        handleSelectParcel(p.id);
+                                        setMobilePlotsPane('map');
+                                      }}
+                                      className="w-full text-left space-y-0.5"
+                                    >
+                                      <div className="flex items-center justify-between gap-1.5">
+                                        <span className="text-[12px] font-semibold text-ms-ink truncate">
+                                          {p.revision.alias}
+                                        </span>
+                                        <span className="font-mono text-[10.5px] font-semibold text-ms-brand shrink-0">
+                                          {formatArea(p.revision.metrics.netM2, areaUnit)}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center justify-between text-[10.5px] text-ms-muted">
+                                        <span className="truncate">{p.metadata?.location || p.sourceLabel}</span>
+                                        <StatusIndicator
+                                          status={p.metadata?.archived ? 'archived' : 'active'}
+                                          label={p.metadata?.archived ? 'Archived' : 'Active'}
+                                        />
+                                      </div>
+                                    </button>
+                                    <div className="flex items-center justify-end gap-1 pt-1 mt-1 border-t border-black/5">
+                                      <button
+                                        type="button"
+                                        title="Duplicate parcel"
+                                        onClick={() => handleDuplicateParcel(p)}
+                                        className="p-1 text-ms-secondary hover:text-ms-ink"
+                                      >
+                                        <Copy className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        title={p.metadata?.archived ? 'Unarchive' : 'Archive'}
+                                        onClick={() => handleToggleArchive(p.id)}
+                                        className="p-1 text-ms-secondary hover:text-ms-ink"
+                                      >
+                                        {p.metadata?.archived ? <RotateCcw className="w-3 h-3" /> : <Archive className="w-3 h-3" />}
+                                      </button>
+                                      {p.origin !== 'synthetic-fixture' && canEditSurvey && (
+                                        <button
+                                          type="button"
+                                          title="Delete parcel"
+                                          onClick={() => setConfirmDeleteId(p.id)}
+                                          className="p-1 text-ms-error"
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+                        </section>
+
+                        {/* Center Map */}
+                        <section
+                          className={`${mobilePlotsPane === 'map' ? 'block' : 'hidden lg:block'} ${
+                            showPortfolioDrawer && showInspectorDrawer
+                              ? 'lg:col-span-5'
+                              : showPortfolioDrawer || showInspectorDrawer
+                                ? 'lg:col-span-8'
+                                : 'lg:col-span-12'
+                          }`}
+                        >
+                          {plotsMapView === 'satellite' && !mapsQuotaExceeded ? (
+                            <SatelliteGisMap
+                              parcels={workspaceParcels}
+                              selectedParcelId={selectedParcel?.id ?? ''}
+                              selectedAnalysis={selectedAnalysis}
+                              compareRevision={compareRevision}
+                              mapLayers={wsMapLayers}
+                              surveyPoints={wsSurveyPoints}
+                              areaUnit={areaUnit}
+                              lengthUnit={lengthUnit}
+                              startRemotePlotNonce={remotePlotNonce}
+                              onSelectParcel={handleSelectParcel}
+                              onCreateDrawnParcel={canEditSurvey ? handleCreateDrawnParcel : undefined}
+                            />
+                          ) : (
+                            <ParcelVectorCanvas
+                              parcels={workspaceParcels}
+                              selectedParcelId={selectedParcel?.id ?? ''}
+                              selectedAnalysis={selectedAnalysis}
+                              compareRevision={compareRevision}
+                              mapLayers={wsMapLayers}
+                              surveyPoints={wsSurveyPoints}
+                              selectedEdgeId={selectedEdgeId}
+                              focusPartIndex={focusPartIndex}
+                              areaUnit={areaUnit}
+                              lengthUnit={lengthUnit}
+                              onSelectParcel={handleSelectParcel}
+                              onSelectEdge={setSelectedEdgeId}
+                              onClearFocusPart={() => setFocusPartIndex(null)}
+                              onCreateDrawnParcel={canEditSurvey ? handleCreateDrawnParcel : undefined}
+                            />
+                          )}
+                        </section>
+
+                        {/* Inspector */}
+                        <section
+                          className={`${mobilePlotsPane === 'inspector' ? 'block' : 'hidden'} ${
+                            showInspectorDrawer ? 'lg:block lg:col-span-4' : 'lg:hidden'
+                          }`}
+                        >
+                          {selectedParcel && activeRevision && selectedAnalysis ? (
+                            <ParcelInspector
+                              parcel={selectedParcel}
+                              activeRevision={activeRevision}
+                              compareRevisionId={compareRevisionId}
+                              analysis={selectedAnalysis}
+                              areaUnit={areaUnit}
+                              lengthUnit={lengthUnit}
+                              defaultCoordFormat={preferences.coordFormat}
+                              selectedEdgeId={selectedEdgeId}
+                              focusPartIndex={focusPartIndex}
+                              linkedProperty={linkedPropertyForSelected}
+                              onAreaUnitChange={setAreaUnit}
+                              onLengthUnitChange={setLengthUnit}
+                              onSelectEdge={setSelectedEdgeId}
+                              onFocusPart={setFocusPartIndex}
+                              onSelectRevision={setSelectedRevisionId}
+                              onToggleCompareRevision={setCompareRevisionId}
+                              onEditInField={(p) => handleStartNewSurvey(p.id)}
+                              onOpenPrintPlan={(p) => {
+                                handleSelectParcel(p.id);
+                                navigateCanonical({
+                                  surface: 'workspace',
+                                  workspaceId: activeWorkspace.id,
+                                  destination: 'reports',
+                                  tab: 'print',
+                                });
+                              }}
+                              onOpenProperty={(propId) =>
+                                navigateCanonical({
+                                  surface: 'workspace',
+                                  workspaceId: activeWorkspace.id,
+                                  destination: 'land',
+                                  view: 'properties',
+                                  propertyId: propId,
+                                })
+                              }
+                              onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
+                              onDxfExported={() =>
+                                appendAudit('export.dxf', 'parcel', selectedParcel.id, `Exported DXF for "${selectedParcel.revision.alias}".`)
+                              }
+                            />
+                          ) : (
+                            <EmptyState
+                              icon={<FolderOpen className="w-5 h-5" />}
+                              title="No parcel selected"
+                              description="Select a parcel or capture a new survey."
+                            />
+                          )}
+                        </section>
                       </div>
-                    </section>
-
-                    {/* Center: Map or Vector Canvas */}
-                    <section
-                      className={`${
-                        mobilePlotsPane === 'map' ? 'block' : 'hidden lg:block'
-                      } ${
-                        showPortfolioDrawer && showInspectorDrawer
-                          ? 'lg:col-span-5'
-                          : showPortfolioDrawer || showInspectorDrawer
-                            ? 'lg:col-span-8'
-                            : 'lg:col-span-12'
-                      }`}
-                    >
-                      {plotsMapView === 'satellite' && !mapsQuotaExceeded ? (
-                        <SatelliteGisMap
-                          parcels={workspaceParcels}
-                          selectedParcelId={selectedParcel?.id ?? ''}
-                          selectedAnalysis={selectedAnalysis}
-                          compareRevision={compareRevision}
-                          mapLayers={wsMapLayers}
-                          surveyPoints={wsSurveyPoints}
-                          areaUnit={areaUnit}
-                          lengthUnit={lengthUnit}
-                          onSelectParcel={handleSelectParcel}
-                          onCreateDrawnParcel={canEditSurvey ? handleCreateDrawnParcel : undefined}
-                        />
-                      ) : (
-                        <ParcelVectorCanvas
-                          parcels={workspaceParcels}
-                          selectedParcelId={selectedParcel?.id ?? ''}
-                          selectedAnalysis={selectedAnalysis}
-                          compareRevision={compareRevision}
-                          selectedEdgeId={selectedEdgeId}
-                          focusPartIndex={focusPartIndex}
-                          lengthUnit={lengthUnit}
-                          onSelectParcel={handleSelectParcel}
-                          onSelectEdge={setSelectedEdgeId}
-                          onClearFocusPart={() => setFocusPartIndex(null)}
-                        />
-                      )}
-                    </section>
-
-                    {/* Right: Parcel Inspector */}
-                    <section
-                      className={`${
-                        mobilePlotsPane === 'inspector' ? 'block' : 'hidden'
-                      } ${showInspectorDrawer ? 'lg:block lg:col-span-4' : 'lg:hidden'}`}
-                    >
-                      {selectedParcel && activeRevision && selectedAnalysis ? (
-                        <ParcelInspector
-                          parcel={selectedParcel}
-                          activeRevision={activeRevision}
-                          compareRevisionId={compareRevisionId}
-                          analysis={selectedAnalysis}
-                          areaUnit={areaUnit}
-                          lengthUnit={lengthUnit}
-                          defaultCoordFormat={preferences.coordFormat}
-                          selectedEdgeId={selectedEdgeId}
-                          focusPartIndex={focusPartIndex}
-                          linkedProperty={linkedPropertyForSelected}
-                          onAreaUnitChange={setAreaUnit}
-                          onLengthUnitChange={setLengthUnit}
-                          onSelectEdge={setSelectedEdgeId}
-                          onFocusPart={setFocusPartIndex}
-                          onSelectRevision={setSelectedRevisionId}
-                          onToggleCompareRevision={setCompareRevisionId}
-                          onEditInField={(p) => {
-                            setEditingParcel(p);
-                            navigateRoute('field');
-                          }}
-                          onOpenPrintPlan={(p) => {
-                            handleSelectParcel(p.id);
-                            setReviewInitialTab('print');
-                            navigateRoute('review');
-                          }}
-                          onOpenProperty={(propId) => {
-                            setSelectedPropertyId(propId);
-                            navigateRoute('properties');
-                          }}
-                          onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
-                          onDxfExported={() =>
-                            appendAudit(
-                              'export.dxf',
-                              'parcel',
-                              selectedParcel.id,
-                              `Exported AutoCAD DXF for "${selectedParcel.revision.alias}".`
-                            )
-                          }
-                        />
-                      ) : (
-                        <EmptyState
-                          icon={<FolderOpen className="w-5 h-5" />}
-                          title="No parcel selected"
-                          description="Select a parcel from the portfolio or capture a new boundary."
-                        />
-                      )}
-                    </section>
-                  </div>
+                    </>
+                  )}
                 </div>
               )}
 
-              {/* 3. FIELD CAPTURE & GNSS */}
-              {route === 'field' && (
-                <FieldCaptureWorkspace
-                  editingParcel={editingParcel}
-                  areaUnit={areaUnit}
-                  lengthUnit={lengthUnit}
-                  defaultGnssGateM={preferences.gnssGateM}
-                  onSaveParcel={handleSaveFieldParcel}
-                  onCancelEdit={() => {
-                    setEditingParcel(null);
-                    setHasUnsavedChanges(false);
-                    navigateRoute('plots');
-                  }}
-                  onDirtyChange={setHasUnsavedChanges}
-                />
-              )}
-
-              {/* 4. POINTS & BEACONS REGISTRY */}
-              {route === 'points' && (
-                <SurveyPointsWorkspace
-                  platform={platformState}
-                  parcels={workspaceParcels}
-                  selectedParcelId={selectedParcel?.id ?? ''}
-                  onUpdatePlatform={setPlatformState}
-                />
-              )}
-
-              {/* 5. COGO & GEODESY HUB */}
-              {route === 'cogo' && (
-                <CogoToolsWorkspace
-                  parcels={workspaceParcels}
-                  selectedParcelId={selectedParcel?.id ?? ''}
-                  onCommitParcelRevision={handleCommitCogoRevision}
-                />
-              )}
-
-              {/* 6. MAP LAYERS & OFFLINE PACKS */}
-              {route === 'layers' && (
-                <MapLayersWorkspace
-                  platform={platformState}
-                  parcels={workspaceParcels}
-                  selectedParcelId={selectedParcel?.id ?? ''}
-                  onUpdatePlatform={setPlatformState}
-                />
-              )}
-
-              {/* 7. SUBDIVISION & ROAD ACCESS */}
-              {route === 'subdivision' && (
-                <SubdivisionWorkspace
-                  parcels={workspaceParcels}
-                  selectedParcelId={selectedParcel?.id ?? ''}
-                  areaUnit={areaUnit}
-                  lengthUnit={lengthUnit}
-                  properties={wsProperties}
-                  onSelectParcel={handleSelectParcel}
-                  onCommitLotsToPortfolio={handleCommitLotsToPortfolio}
-                  onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
-                />
-              )}
-
-              {/* 8. QUALITY & SYNC / CONFLICTS / AUDIT */}
-              {(route === 'quality' || route === 'sync-audit') && (
-                <QualitySyncWorkspace
+              {/* 3. CLIENTS (Professional only) */}
+              {location.destination === 'clients' && (
+                <ClientDetailWorkspace
                   workspaceId={activeWorkspace.id}
-                  initialTab={route === 'sync-audit' ? 'sync-audit' : 'quality'}
-                  onTabChange={(tab) => navigateRoute(tab === 'sync-audit' ? 'sync-audit' : 'quality')}
-                  parcels={workspaceParcels}
-                  deletedParcels={deletedParcels}
-                  areaUnit={areaUnit}
-                  reviews={wsQualityReviews}
-                  auditEvents={wsAuditEvents}
-                  syncConflicts={wsSyncConflicts}
-                  workspaceSettings={activeWorkspace.settings}
-                  currentRole={currentRole}
-                  actorName={actorDisplayName}
-                  canApprove={canApproveQuality}
-                  canReadAudit={canReadAudit}
-                  isSignedIn={Boolean(authUser)}
-                  lastCloudSyncUtc={platformState.lastCloudSyncUtc}
-                  syncBusy={syncBusy}
-                  onRecordReview={(rev) => {
-                    setPlatformState((prev) => ({
-                      ...prev,
-                      qualityReviews: [rev, ...prev.qualityReviews],
-                    }));
-                    appendAudit(
-                      `quality.${rev.status}`,
-                      'parcel',
-                      rev.parcelId,
-                      `Recorded QA status "${rev.status}" for "${rev.parcelAlias}".`
-                    );
-                  }}
-                  onPushCloudSync={() => handlePushCloudSync()}
-                  onPullCloudSync={handlePullCloudSync}
-                  onResolveConflict={handleResolveConflict}
-                  onRestoreDeletedParcel={handleRestoreDeletedParcel}
-                  onOpenBackupSettings={() => {
-                    setReviewInitialTab('settings');
-                    navigateRoute('review');
-                  }}
-                />
-              )}
-
-              {/* 9. PROPERTIES & TITLES */}
-              {route === 'properties' && (
-                <PropertiesWorkspace
-                  workspaceId={activeWorkspace.id}
-                  properties={wsProperties}
-                  parcels={workspaceParcels}
-                  areaUnit={areaUnit}
-                  actorName={actorDisplayName}
-                  canManage={canManageProjects}
-                  selectedPropertyId={selectedPropertyId}
-                  onSelectProperty={setSelectedPropertyId}
-                  onDirtyChange={setHasUnsavedChanges}
-                  onAddProperty={(prop) => {
-                    setPlatformState((prev) => ({
-                      ...prev,
-                      properties: [prop, ...prev.properties],
-                    }));
-                    setSelectedPropertyId(prop.id);
-                    appendAudit('property.created', 'property', prop.id, `Created property dossier "${prop.title}".`);
-                  }}
-                  onUpdateProperty={(prop) => {
-                    setPlatformState((prev) => ({
-                      ...prev,
-                      properties: prev.properties.map((x) => (x.id === prop.id ? prop : x)),
-                    }));
-                    appendAudit('property.updated', 'property', prop.id, `Updated property dossier "${prop.title}".`);
-                  }}
-                  onDeleteProperty={(id) => {
-                    setPlatformState((prev) => ({
-                      ...prev,
-                      properties: prev.properties.filter((x) => x.id !== id),
-                    }));
-                    appendAudit('property.deleted', 'property', id, `Removed property dossier ${id}.`);
-                  }}
-                  onOpenParcel={(parcelId) => {
-                    handleSelectParcel(parcelId);
-                    navigateRoute('plots');
-                  }}
-                />
-              )}
-
-              {/* 10. DOCUMENTS & EVIDENCE LIBRARY */}
-              {route === 'documents' && (
-                <DocumentsLibraryWorkspace
-                  platform={platformState}
-                  onUpdatePlatform={setPlatformState}
-                />
-              )}
-
-              {/* 11. PROJECTS, CLIENTS & SHARING */}
-              {route === 'projects' && (
-                <ProjectsClientsWorkspace
-                  workspaceId={activeWorkspace.id}
-                  projects={wsProjects}
+                  role={currentRole}
                   clients={wsClients}
+                  projects={wsProjects}
                   properties={wsProperties}
                   parcels={workspaceParcels}
+                  documents={wsDocuments}
                   shareGrants={wsShareGrants}
-                  actorName={actorDisplayName}
-                  canManageProjects={canManageProjects}
-                  canManageSharing={canManageSharing}
-                  onDirtyChange={setHasUnsavedChanges}
-                  onAddProject={(proj) => {
-                    setPlatformState((prev) => ({
-                      ...prev,
-                      projects: [proj, ...prev.projects],
-                    }));
-                    appendAudit('project.created', 'project', proj.id, `Created project "${proj.title}".`);
-                  }}
-                  onUpdateProject={(proj) => {
-                    setPlatformState((prev) => ({
-                      ...prev,
-                      projects: prev.projects.map((p) => (p.id === proj.id ? proj : p)),
-                    }));
-                  }}
-                  onDeleteProject={(id) => {
-                    setPlatformState((prev) => ({
-                      ...prev,
-                      projects: prev.projects.filter((p) => p.id !== id),
-                    }));
-                    appendAudit('project.deleted', 'project', id, `Deleted project ${id}.`);
-                  }}
+                  selectedClientId={location.clientId}
+                  activeTab={location.tab}
+                  onNavigate={navigateCanonical}
                   onAddClient={(cli) => {
-                    setPlatformState((prev) => ({
-                      ...prev,
-                      clients: [cli, ...prev.clients],
-                    }));
+                    setPlatformState((prev) => ({ ...prev, clients: [cli, ...prev.clients] }));
                     appendAudit('client.created', 'client', cli.id, `Added client "${cli.name}".`);
                   }}
-                  onUpdateClient={(cli) => {
+                  onUpdateClient={(cli) =>
                     setPlatformState((prev) => ({
                       ...prev,
                       clients: prev.clients.map((c) => (c.id === cli.id ? cli : c)),
-                    }));
-                  }}
-                  onDeleteClient={(id) => {
-                    setPlatformState((prev) => ({
-                      ...prev,
-                      clients: prev.clients.filter((c) => c.id !== id),
-                    }));
-                    appendAudit('client.deleted', 'client', id, `Removed client ${id}.`);
-                  }}
-                  onGrantShare={(grant) => {
-                    setPlatformState((prev) => ({
-                      ...prev,
-                      shareGrants: [grant, ...prev.shareGrants],
-                    }));
-                    appendAudit(
-                      'share.granted',
-                      'share_grant',
-                      grant.id,
-                      `Shared "${grant.parcelAlias}" with ${grant.clientName}.`
-                    );
+                    }))
+                  }
+                  onAddProject={(proj) => {
+                    setPlatformState((prev) => ({ ...prev, projects: [proj, ...prev.projects] }));
+                    appendAudit('project.created', 'project', proj.id, `Created project "${proj.title}".`);
                   }}
                   onRevokeShare={(grantId) => {
                     const ts = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
                     setPlatformState((prev) => ({
                       ...prev,
                       shareGrants: prev.shareGrants.map((g) =>
-                        g.id === grantId ? { ...g, status: 'revoked', revokedAt: ts } : g
+                        g.id === grantId ? { ...g, status: 'revoked', revokedAtUtc: ts } : g
                       ),
                     }));
-                    appendAudit('share.revoked', 'share_grant', grantId, `Revoked share grant ${grantId}.`);
                   }}
                   onOpenClientPortal={(clientId) => {
                     setPortalClientId(clientId);
                     switchSurface('client-portal');
                   }}
+                  onDirtyChange={setHasUnsavedChanges}
                 />
               )}
 
-              {/* 12. JOBS, INVOICING & BILLING */}
-              {(route === 'ops-jobs' || route === 'ops-invoicing' || route === 'ops-billing') && (
-                <SaasOperationsWorkspace
-                  workspaceId={activeWorkspace.id}
-                  workspaceSettings={activeWorkspace.settings}
-                  parcels={workspaceParcels}
-                  clients={wsClients}
+              {/* 4. PROJECTS (Professional only) */}
+              {location.destination === 'projects' && (
+                <ProjectDetailWorkspace
+                  workspace={activeWorkspace}
+                  role={currentRole}
+                  actorName={actorDisplayName}
                   projects={wsProjects}
+                  clients={wsClients}
+                  properties={wsProperties}
+                  parcels={workspaceParcels}
+                  surveys={wsSurveys}
+                  deliverables={wsDeliverables}
+                  documents={wsDocuments}
+                  shareGrants={wsShareGrants}
+                  mapLayers={wsMapLayers}
+                  surveyPoints={wsSurveyPoints}
+                  assignedSurveyIds={assignedSurveyIds}
                   areaUnit={areaUnit}
+                  lengthUnit={lengthUnit}
                   shapefileExportCount={shapefileExportCount}
                   apiCallCount={apiCallCount}
-                  initialTab={
-                    route === 'ops-invoicing'
-                      ? 'invoicing'
-                      : route === 'ops-billing'
-                        ? 'billing'
-                        : 'jobs'
+                  selectedProjectId={location.projectId}
+                  activeTab={location.tab}
+                  activeView={location.view}
+                  onNavigate={navigateCanonical}
+                  onAddProject={(proj: SurveyProjectRecord) => {
+                    setPlatformState((prev) => ({ ...prev, projects: [proj, ...prev.projects] }));
+                    appendAudit('project.created', 'project', proj.id, `Created project "${proj.title}".`);
+                  }}
+                  onUpdateProject={(proj: SurveyProjectRecord) =>
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      projects: prev.projects.map((p) => (p.id === proj.id ? proj : p)),
+                    }))
                   }
-                  onTabChange={(tab) =>
-                    navigateRoute(
-                      tab === 'invoicing'
-                        ? 'ops-invoicing'
-                        : tab === 'billing'
-                          ? 'ops-billing'
-                          : 'ops-jobs'
-                    )
-                  }
+                  onAddClient={(cli) => {
+                    setPlatformState((prev) => ({ ...prev, clients: [cli, ...prev.clients] }));
+                    appendAudit('client.created', 'client', cli.id, `Added client "${cli.name}".`);
+                  }}
+                  onAddSurvey={(surv: SurveyRecord) => {
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      surveys: [surv, ...(prev.surveys ?? [])],
+                    }));
+                    appendAudit('survey.created', 'survey', surv.id, `Created survey "${surv.title}".`);
+                  }}
+                  onGrantShare={(grant) => {
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      shareGrants: [grant, ...prev.shareGrants],
+                    }));
+                    appendAudit('share.granted', 'share_grant', grant.id, `Shared "${grant.parcelAlias}" with ${grant.clientName}.`);
+                  }}
+                  onRevokeShare={(grantId) => {
+                    const ts = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      shareGrants: prev.shareGrants.map((g) =>
+                        g.id === grantId ? { ...g, status: 'revoked', revokedAtUtc: ts } : g
+                      ),
+                    }));
+                  }}
+                  onRevokeDeliverable={(deliverableId) => {
+                    const ts = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      deliverables: (prev.deliverables ?? []).map((d) =>
+                        d.id === deliverableId ? { ...d, status: 'withdrawn' } : d
+                      ),
+                      shareGrants: prev.shareGrants.map((g) =>
+                        g.deliverableId === deliverableId && g.status === 'active'
+                          ? { ...g, status: 'revoked', revokedAtUtc: ts }
+                          : g
+                      ),
+                    }));
+                    appendAudit('deliverable.revoked', 'deliverable', deliverableId, `Withdrew deliverable ${deliverableId} and revoked linked shares.`);
+                  }}
                   onOperationsChange={() => setDataRevisionKey((k) => k + 1)}
-                  onOpenParcel={(parcelId) => {
-                    handleSelectParcel(parcelId);
-                    navigateRoute('plots');
-                  }}
-                  onOpenSubdivision={(parcelId) => {
-                    handleSelectParcel(parcelId);
-                    navigateRoute('subdivision');
-                  }}
+                  onDirtyChange={setHasUnsavedChanges}
                 />
               )}
 
-              {/* 13. API, WEBHOOKS & SHAPEFILE / DXF STUDIO */}
-              {(route === 'gis-shapefiles' || route === 'gis-api' || route === 'gis-webhooks') && (
-                <ApiGisHubWorkspace
-                  workspaceId={activeWorkspace.id}
+              {/* 5. LAND REGISTER (My Land / Land & Properties) */}
+              {location.destination === 'land' && (
+                <LandRegisterWorkspace
+                  workspace={activeWorkspace}
+                  role={currentRole}
+                  actorName={actorDisplayName}
                   parcels={workspaceParcels}
-                  selectedParcelId={selectedParcel?.id ?? ''}
+                  properties={wsProperties}
+                  surveys={wsSurveys}
+                  projects={wsProjects}
+                  documents={wsDocuments}
+                  mapLayers={wsMapLayers}
+                  surveyPoints={wsSurveyPoints}
                   areaUnit={areaUnit}
-                  initialTab={
-                    route === 'gis-shapefiles'
-                      ? 'shapefiles'
-                      : route === 'gis-webhooks'
-                        ? 'webhooks'
-                        : 'api'
-                  }
-                  onTabChange={(tab) =>
-                    navigateRoute(
-                      tab === 'shapefiles'
-                        ? 'gis-shapefiles'
-                        : tab === 'webhooks'
-                          ? 'gis-webhooks'
-                          : 'gis-api'
-                    )
-                  }
-                  canManageApiKeys={canManageApiKeys}
-                  onImportRevisions={handleImportRevisions}
-                  onApiActivity={() => setApiCallCount((c) => c + 1)}
-                  onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
-                  onAuditRecord={appendAudit}
-                  onOpenReviewWorkspace={(tab) => {
-                    if (tab) setReviewInitialTab(tab);
-                    navigateRoute('review');
+                  lengthUnit={lengthUnit}
+                  selectedParcelId={location.parcelId}
+                  selectedPropertyId={location.propertyId}
+                  activeTab={location.tab}
+                  activeView={location.view}
+                  onNavigate={navigateCanonical}
+                  onStartSurveyForParcel={(parcelId) => handleStartNewSurvey(parcelId)}
+                  onAdoptBoundary={(updatedParcel, updatedSurvey) => {
+                    handleUpsertParcel(updatedParcel, true);
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      surveys: (prev.surveys ?? []).map((s) =>
+                        s.id === updatedSurvey.id ? updatedSurvey : s
+                      ),
+                    }));
+                    appendAudit('parcel.boundary_adopted', 'parcel', updatedParcel.id, `Adopted boundary into "${updatedParcel.revision.alias}".`);
+                    setNotice({ tone: 'success', text: `Adopted boundary into "${updatedParcel.revision.alias}".` });
                   }}
+                  onAddProperty={(prop) => {
+                    setPlatformState((prev) => ({ ...prev, properties: [prop, ...prev.properties] }));
+                    appendAudit('property.created', 'property', prop.id, `Created property "${prop.title}".`);
+                  }}
+                  onUpdateProperty={(prop) =>
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      properties: prev.properties.map((x) => (x.id === prop.id ? prop : x)),
+                    }))
+                  }
+                  onDeleteProperty={(id) =>
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      properties: prev.properties.filter((x) => x.id !== id),
+                    }))
+                  }
+                  onDirtyChange={setHasUnsavedChanges}
                 />
               )}
 
-              {/* 14. REPORTS, DEED PLAN PRINTING & VALIDATION */}
-              {route === 'review' && selectedParcel && selectedAnalysis && (
-                <ReviewWorkspace
-                  parcel={selectedParcel}
-                  allParcels={workspaceParcels}
-                  analysis={selectedAnalysis}
+              {/* 6. SURVEYS (My Surveys / Project Surveys / Contextual Survey Editor) */}
+              {location.destination === 'surveys' && (
+                <SurveyRecordWorkspace
+                  workspace={activeWorkspace}
+                  platform={platformState}
+                  role={currentRole}
+                  actorName={actorDisplayName}
+                  surveys={wsSurveys}
+                  projects={wsProjects}
+                  clients={wsClients}
+                  parcels={workspaceParcels}
+                  properties={wsProperties}
+                  deliverables={wsDeliverables}
+                  documents={wsDocuments}
+                  surveyPoints={wsSurveyPoints}
+                  mapLayers={wsMapLayers}
+                  qualityReviews={wsQualityReviews}
+                  assignedSurveyIds={assignedSurveyIds}
                   areaUnit={areaUnit}
                   lengthUnit={lengthUnit}
                   preferences={preferences}
-                  workspaceSettings={activeWorkspace.settings}
+                  mapsQuotaExceeded={mapsQuotaExceeded}
+                  selectedSurveyId={location.surveyId}
+                  requestedRevisionId={location.revisionId}
+                  activeTab={location.tab}
+                  activeView={location.view}
+                  initialProjectId={location.projectId}
+                  initialParcelId={location.parcelId}
+                  onNavigate={navigateCanonical}
+                  onUpdatePlatform={setPlatformState}
+                  onCreateSurvey={(surv) => {
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      surveys: [surv, ...(prev.surveys ?? [])],
+                      syncQueue: enqueueSyncOperation(prev.syncQueue ?? [], {
+                        idempotencyKey: `survey:${surv.id}:create`,
+                        workspaceId: activeWorkspace.id,
+                        entityType: 'survey',
+                        entityId: surv.id,
+                        label: `Saved survey "${surv.title}" locally`,
+                        ownerRole: currentRole,
+                        ownerName: actorDisplayName,
+                        status: 'pending',
+                      }),
+                    }));
+                  }}
+                  onUpdateSurvey={(surv) => {
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      surveys: (prev.surveys ?? []).map((s) => (s.id === surv.id ? surv : s)),
+                      syncQueue: enqueueSyncOperation(prev.syncQueue ?? [], {
+                        idempotencyKey: `survey:${surv.id}:${surv.currentRevisionId}`,
+                        workspaceId: activeWorkspace.id,
+                        entityType: 'survey',
+                        entityId: surv.id,
+                        label: `Updated "${surv.title}" (${surv.status})`,
+                        ownerRole: currentRole,
+                        ownerName: actorDisplayName,
+                        status: 'pending',
+                      }),
+                    }));
+                  }}
+                  onUpsertParcel={handleUpsertParcel}
+                  onCreateProject={(proj) => {
+                    setPlatformState((prev) => ({ ...prev, projects: [proj, ...prev.projects] }));
+                    appendAudit('project.created', 'project', proj.id, `Created project "${proj.title}".`);
+                  }}
+                  onCreateDeliverable={(deliv) => {
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      deliverables: [deliv, ...(prev.deliverables ?? [])],
+                    }));
+                  }}
+                  onAddDocument={(doc) => {
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      workspaceDocuments: [doc, ...prev.workspaceDocuments],
+                    }));
+                  }}
+                  onRecordQualityReview={(qr) => {
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      qualityReviews: [qr, ...prev.qualityReviews],
+                    }));
+                  }}
+                  onCommitLots={handleCommitLotsToPortfolio}
                   onUpdatePreferences={(next) => {
                     setPreferences(next);
                     setAreaUnit(next.areaUnit);
                     setLengthUnit(next.lengthUnit);
-                    savePreferences(next);
                   }}
                   onRestoreBackup={(restored, summary) => {
                     setParcels(restored);
-                    if (restored[0]) handleSelectParcel(restored[0].id);
-                    appendAudit('backup.restored', 'workspace', activeWorkspace.id, summary);
                     setNotice({ tone: 'success', text: summary });
                   }}
-                  initialTab={reviewInitialTab}
+                  onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
+                  onAudit={appendAudit}
+                  onDirtyChange={setHasUnsavedChanges}
                 />
               )}
 
-              {/* 15. TEAM & STAFF / WORKSPACE SETTINGS */}
-              {(route === 'team' || route === 'settings') && (
-                <TeamSettingsWorkspace
-                  mode={route === 'team' ? 'team' : 'settings'}
+              {/* 7. INDEPENDENT SURVEY TOOLS (COGO, CRS & Shared Control Points — Explicit Target Required N24) */}
+              {location.destination === 'tools' && (
+                <div className="space-y-3">
+                  <div className="bg-ms-surface border border-ms-border px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1" role="tablist">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={toolsTab === 'cogo'}
+                        onClick={() => setToolsTab('cogo')}
+                        className={`px-3 py-1 text-[12.5px] font-medium border-b-2 ${
+                          toolsTab === 'cogo'
+                            ? 'border-ms-brand text-ms-brand'
+                            : 'border-transparent text-ms-secondary hover:text-ms-ink'
+                        }`}
+                      >
+                        COGO, Traverse &amp; CRS
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={toolsTab === 'control-points'}
+                        onClick={() => setToolsTab('control-points')}
+                        className={`px-3 py-1 text-[12.5px] font-medium border-b-2 ${
+                          toolsTab === 'control-points'
+                            ? 'border-ms-brand text-ms-brand'
+                            : 'border-transparent text-ms-secondary hover:text-ms-ink'
+                        }`}
+                      >
+                        Control Points &amp; Beacons
+                      </button>
+                    </div>
+
+                    {toolsTab === 'cogo' && (
+                      <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                        <span className="text-ms-secondary">Save COGO output to:</span>
+                        <select
+                          aria-label="Target survey for COGO output"
+                          value={toolsTargetSurveyId}
+                          onChange={(e) => {
+                            const sid = e.target.value;
+                            setToolsTargetSurveyId(sid);
+                            const found = editableSurveysForTools.find((s) => s.id === sid);
+                            setToolsTargetRevisionId(found?.currentRevisionId ?? '');
+                          }}
+                          className="h-7 px-2 text-[12px]"
+                        >
+                          <option value="">Scratchpad only (select survey to save)</option>
+                          {editableSurveysForTools.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.title}
+                            </option>
+                          ))}
+                        </select>
+                        {toolsTargetSurveyId && (
+                          <select
+                            aria-label="Target survey revision"
+                            value={toolsTargetRevisionId}
+                            onChange={(e) => setToolsTargetRevisionId(e.target.value)}
+                            className="h-7 px-2 text-[12px] font-mono"
+                          >
+                            {(
+                              editableSurveysForTools.find((s) => s.id === toolsTargetSurveyId)?.revisions ?? []
+                            )
+                              .filter((r) => !r.frozen && r.status === 'draft')
+                              .map((r) => (
+                                <option key={r.revisionId} value={r.revisionId}>
+                                  {`R${r.versionNumber}`}
+                                </option>
+                              ))}
+                          </select>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {toolsTab === 'cogo' ? (
+                    <CogoToolsWorkspace
+                      parcels={workspaceParcels}
+                      selectedParcelId={selectedParcel?.id ?? ''}
+                      onCommitParcelRevision={(revision, sourceLabel) => {
+                        // Explicit target required — never silently overwrite an existing survey (N24)
+                        if (!toolsTargetSurveyId || !toolsTargetRevisionId) {
+                          setNotice({
+                            tone: 'warning',
+                            text: 'Select an explicit target survey and editable revision in the bar above before saving COGO results.',
+                          });
+                          return;
+                        }
+                        const target = wsSurveys.find((s) => s.id === toolsTargetSurveyId);
+                        if (!target) return;
+                        const targetRev = target.revisions.find(
+                          (r) => r.revisionId === toolsTargetRevisionId
+                        );
+                        if (!targetRev || targetRev.frozen || targetRev.status !== 'draft') {
+                          setNotice({
+                            tone: 'error',
+                            text: 'Target revision is frozen. Reopen the survey as a new revision first.',
+                          });
+                          return;
+                        }
+                        const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+                        setPlatformState((prev) => ({
+                          ...prev,
+                          surveys: (prev.surveys ?? []).map((s) =>
+                            s.id === target.id
+                              ? {
+                                  ...s,
+                                  updatedAtUtc: now,
+                                  syncState: 'pending',
+                                  revisions: s.revisions.map((r) =>
+                                    r.revisionId === targetRev.revisionId
+                                      ? {
+                                          ...r,
+                                          geometry: revision.geometry,
+                                          metrics: revision.metrics,
+                                          savedAtUtc: now,
+                                        }
+                                      : r
+                                  ),
+                                }
+                              : s
+                          ),
+                        }));
+                        appendAudit(
+                          'tools.cogo_saved_to_survey',
+                          'survey',
+                          target.id,
+                          `Saved ${sourceLabel} calculation into "${target.title}" (R${targetRev.versionNumber}).`
+                        );
+                        setNotice({
+                          tone: 'success',
+                          text: `Saved ${sourceLabel} result into "${target.title}" (R${targetRev.versionNumber}).`,
+                        });
+                      }}
+                    />
+                  ) : (
+                    <SurveyPointsWorkspace
+                      platform={platformState}
+                      parcels={workspaceParcels}
+                      selectedParcelId={selectedParcel?.id ?? ''}
+                      onUpdatePlatform={setPlatformState}
+                    />
+                  )}
+                </div>
+              )}
+
+              {/* 8. REPORTS HUB */}
+              {location.destination === 'reports' && (
+                <ReportsHubWorkspace
+                  workspace={activeWorkspace}
                   platform={platformState}
+                  role={currentRole}
+                  deliverables={wsDeliverables}
+                  surveys={wsSurveys}
+                  projects={wsProjects}
+                  clients={wsClients}
+                  parcels={workspaceParcels}
+                  shareGrants={wsShareGrants}
+                  selectedParcelId={selectedParcel?.id ?? ''}
+                  areaUnit={areaUnit}
+                  lengthUnit={lengthUnit}
+                  preferences={preferences}
+                  activeTab={location.tab}
+                  onNavigate={navigateCanonical}
+                  onSelectParcel={handleSelectParcel}
                   onUpdatePlatform={setPlatformState}
-                  onSyncPush={async () => {
-                    await handlePushCloudSync();
+                  onImportRevisions={handleImportRevisions}
+                  onUpdatePreferences={(next) => {
+                    setPreferences(next);
+                    setAreaUnit(next.areaUnit);
+                    setLengthUnit(next.lengthUnit);
                   }}
-                  onSyncPull={async () => {
-                    await handlePullCloudSync();
+                  onRestoreBackup={(restored, summary) => {
+                    setParcels(restored);
+                    setNotice({ tone: 'success', text: summary });
                   }}
-                  syncBusy={syncBusy}
+                  onRevokeShare={(grantId) => {
+                    const ts = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      shareGrants: prev.shareGrants.map((g) =>
+                        g.id === grantId ? { ...g, status: 'revoked', revokedAtUtc: ts } : g
+                      ),
+                    }));
+                  }}
+                  onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
+                  onApiActivity={() => setApiCallCount((c) => c + 1)}
+                  onAudit={appendAudit}
+                />
+              )}
+
+              {/* 9. SETTINGS HUB */}
+              {location.destination === 'settings' && (
+                <SettingsHubWorkspace
+                  workspace={activeWorkspace}
+                  platform={platformState}
+                  role={currentRole}
+                  actorName={actorDisplayName}
+                  accessCtx={accessCtx}
+                  parcels={workspaceParcels}
+                  deletedParcels={deletedParcels}
+                  clients={wsClients}
+                  projects={wsProjects}
+                  qualityReviews={wsQualityReviews}
+                  auditEvents={wsAuditEvents}
+                  syncConflicts={wsSyncConflicts}
+                  syncQueue={wsSyncQueue}
+                  selectedParcelId={selectedParcel?.id ?? ''}
+                  areaUnit={areaUnit}
+                  lengthUnit={lengthUnit}
+                  preferences={preferences}
+                  shapefileExportCount={shapefileExportCount}
+                  apiCallCount={apiCallCount}
                   userEmail={authUser?.email ?? null}
+                  syncBusy={syncBusy}
+                  activeSection={location.settingsSection}
+                  activeTab={location.tab}
+                  onNavigate={navigateCanonical}
+                  onUpdatePlatform={setPlatformState}
+                  onChangeAreaUnit={setAreaUnit}
+                  onChangeLengthUnit={setLengthUnit}
+                  onUpdatePreferences={(next) => {
+                    setPreferences(next);
+                    setAreaUnit(next.areaUnit);
+                    setLengthUnit(next.lengthUnit);
+                  }}
+                  onSyncPush={() => handlePushCloudSync()}
+                  onSyncPull={handlePullCloudSync}
+                  onRetrySyncQueueItem={(itemId) => {
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      syncQueue: (prev.syncQueue ?? []).map((q) =>
+                        q.id === itemId ? { ...q, status: 'pending', attempts: q.attempts + 1 } : q
+                      ),
+                    }));
+                    void handlePushCloudSync();
+                  }}
+                  onResolveConflict={handleResolveConflict}
+                  onRestoreDeletedParcel={handleRestoreDeletedParcel}
+                  onImportRevisions={handleImportRevisions}
+                  onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
+                  onApiActivity={() => setApiCallCount((c) => c + 1)}
+                  onAudit={appendAudit}
+                  onOperationsChange={() => setDataRevisionKey((k) => k + 1)}
                 />
               )}
             </>
@@ -2281,26 +2511,24 @@ export function App() {
         </main>
       </div>
 
-      {/* Modals & Overlays */}
+      {/* Overlays & Modals */}
       <QuickCommandModal
         open={commandOpen}
+        workspace={activeWorkspace}
+        accessCtx={accessCtx}
         parcels={workspaceParcels}
         properties={wsProperties}
+        surveys={wsSurveys}
         projects={wsProjects}
         clients={wsClients}
-        jobs={wsJobsForSearch}
-        modules={commandModules}
+        surveyPoints={wsSurveyPoints}
+        deliverables={wsDeliverables}
+        assignedSurveyIds={assignedSurveyIds}
+        activeSurveyId={location.destination === 'surveys' ? location.surveyId : undefined}
         areaUnit={areaUnit}
         onClose={() => setCommandOpen(false)}
-        onSelectParcel={(id) => {
-          handleSelectParcel(id);
-          navigateRoute('plots');
-        }}
-        onSelectProperty={(id) => {
-          setSelectedPropertyId(id);
-          navigateRoute('properties');
-        }}
-        onNavigateRoute={navigateRoute}
+        onNavigateCanonical={navigateCanonical}
+        onStartNewSurvey={() => handleStartNewSurvey()}
       />
 
       <WorkspaceContextModal
@@ -2308,11 +2536,11 @@ export function App() {
         workspaces={platformState.workspaces}
         activeWorkspaceId={activeWorkspace.id}
         currentRole={currentRole}
-        surface={surface}
+        surface={location.surface}
         areaUnit={areaUnit}
         lengthUnit={lengthUnit}
-        onSelectWorkspace={setActiveWorkspaceId}
-        onSelectRole={setCurrentRole}
+        onSelectWorkspace={handleSwitchWorkspace}
+        onSelectRole={(r) => setPlatformState((prev) => ({ ...prev, activeRole: r }))}
         onSelectSurface={switchSurface}
         onChangeAreaUnit={setAreaUnit}
         onChangeLengthUnit={setLengthUnit}
@@ -2323,7 +2551,7 @@ export function App() {
         open={notificationsOpen}
         notifications={workspaceNotifications}
         onClose={() => setNotificationsOpen(false)}
-        onNavigateRoute={navigateRoute}
+        onNavigateRoute={navigateLegacyRoute}
       />
 
       <KeyboardShortcutsModal open={helpOpen} onClose={() => setHelpOpen(false)} />
@@ -2346,7 +2574,7 @@ export function App() {
 
       <UnsavedChangesModal
         open={Boolean(pendingNavAction)}
-        contextLabel={pendingNavAction?.label ?? 'Active Form'}
+        contextLabel={pendingNavAction?.label ?? 'Active Editor'}
         onStay={() => setPendingNavAction(null)}
         onDiscard={() => {
           const run = pendingNavAction?.run;
@@ -2373,23 +2601,19 @@ export function App() {
           onClick={() => setConfirmDeleteId(null)}
         >
           <div
-            className="bg-ms-surface max-w-sm w-full p-4 space-y-3 shadow-[0_12px_32px_rgba(20,28,39,0.16)]"
+            className="bg-ms-surface border border-ms-border max-w-sm w-full p-4 space-y-3 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="text-[14px] font-bold text-ms-ink">Move parcel to tombstones?</h2>
             <p className="text-[12px] text-ms-secondary">
               This removes the parcel from active views while preserving a recoverable tombstone
-              under Sync, Conflicts &amp; Audit.
+              under Settings → Offline &amp; Sync.
             </p>
             <div className="flex justify-end gap-1.5">
               <Button size="sm" variant="outline" onClick={() => setConfirmDeleteId(null)}>
                 Cancel
               </Button>
-              <Button
-                size="sm"
-                variant="destructive"
-                onClick={() => handleDeleteConfirmed(confirmDeleteId)}
-              >
+              <Button size="sm" variant="destructive" onClick={() => handleDeleteConfirmed(confirmDeleteId)}>
                 Move to Tombstone
               </Button>
             </div>

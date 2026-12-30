@@ -4,8 +4,8 @@ import {
   Bell,
   Briefcase,
   Building,
-  ClipboardList,
   Compass,
+  FileOutput,
   Globe,
   HelpCircle,
   Keyboard,
@@ -15,18 +15,28 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { AppSurface, NavRoute } from '../engine/navigationRouter';
-import { isPlatformOperator, ROLE_LABELS } from '../engine/platformStore';
+import {
+  canAccessDestination,
+  canAccessSettingsSection,
+  NAV_REGISTRY,
+  type AccessContext,
+  type AppSurface,
+  type CanonicalLocation,
+  type NavRoute,
+} from '../engine/navigationRouter';
+import { hasPermission, isPlatformOperator, ROLE_LABELS } from '../engine/platformStore';
 import { formatArea } from '../engine/surveyEngine';
 import type {
   AppNotificationItem,
   AreaUnit,
   ClientDirectoryRecord,
+  DeliverableRecord,
   LengthUnit,
   LocalParcelRecord,
   PropertyRecord,
-  SurveyJobCard,
+  SurveyPointRecord,
   SurveyProjectRecord,
+  SurveyRecord,
   WorkspaceRole,
   WorkspaceTenant,
 } from '../types/parcel';
@@ -34,7 +44,16 @@ import { Badge, Button } from './ui/DesignSystem';
 
 export interface CommandItem {
   id: string;
-  group: 'Parcels' | 'Properties & Titles' | 'Projects & Clients' | 'Job Cards' | 'Modules';
+  group:
+    | 'Actions'
+    | 'Surveys'
+    | 'Parcels & Land'
+    | 'Properties & Titles'
+    | 'Projects'
+    | 'Clients'
+    | 'Beacons & Points'
+    | 'Deliverables'
+    | 'Destinations';
   label: string;
   subtitle?: string;
   meta?: string;
@@ -44,33 +63,141 @@ export interface CommandItem {
 interface QuickCommandModalProps {
   open: boolean;
   initialQuery?: string;
+  workspace: WorkspaceTenant;
+  accessCtx: AccessContext;
   parcels: LocalParcelRecord[];
   properties: PropertyRecord[];
+  surveys: SurveyRecord[];
   projects: SurveyProjectRecord[];
   clients: ClientDirectoryRecord[];
-  jobs: SurveyJobCard[];
-  modules: { id: NavRoute; label: string; section: string }[];
+  surveyPoints: SurveyPointRecord[];
+  deliverables: DeliverableRecord[];
+  assignedSurveyIds?: Set<string>;
+  activeSurveyId?: string;
   areaUnit: AreaUnit;
   onClose: () => void;
-  onSelectParcel: (parcelId: string) => void;
-  onSelectProperty: (propertyId: string) => void;
-  onNavigateRoute: (route: NavRoute) => void;
+  onNavigateCanonical: (loc: CanonicalLocation) => void;
+  onStartNewSurvey: () => void;
 }
+
+interface SynonymShortcut {
+  id: string;
+  label: string;
+  subtitle: string;
+  keywords: string[];
+  check: (ctx: AccessContext) => boolean;
+  target: (wsId: string, experience: WorkspaceTenant['experience']) => CanonicalLocation;
+}
+
+const SYNONYM_SHORTCUTS: SynonymShortcut[] = [
+  {
+    id: 'syn-plots',
+    label: 'Map Explorer (Plots & Satellite GIS)',
+    subtitle: 'Interactive satellite & vector parcel map',
+    keywords: ['plots', 'satellite', 'gis', 'map', 'layers', 'offline', 'remote plot'],
+    check: (ctx) => canAccessDestination('map', ctx).allowed,
+    target: (wsId) => ({ surface: 'workspace', workspaceId: wsId, destination: 'map' }),
+  },
+  {
+    id: 'syn-print-plans',
+    label: 'Survey Drawings & Print Plans',
+    subtitle: 'Reports → Print Plans (scaled survey/deed plan PDF)',
+    keywords: ['plans', 'print plans', 'deed plan', 'drawings', 'review', 'pdf', 'report'],
+    check: (ctx) => canAccessDestination('reports', ctx).allowed,
+    target: (wsId) => ({ surface: 'workspace', workspaceId: wsId, destination: 'reports', tab: 'print' }),
+  },
+  {
+    id: 'syn-project-plans',
+    label: 'Project Planning & Schedules',
+    subtitle: 'Projects workspace (Professional)',
+    keywords: ['plans', 'project planning', 'projects', 'jobs', 'job cards', 'dispatch'],
+    check: (ctx) => ctx.experience === 'professional' && canAccessDestination('projects', ctx).allowed,
+    target: (wsId) => ({ surface: 'workspace', workspaceId: wsId, destination: 'projects' }),
+  },
+  {
+    id: 'syn-subscription-plans',
+    label: 'Subscription Plans & Billing',
+    subtitle: 'Settings → Subscription',
+    keywords: ['plans', 'subscription', 'billing', 'upgrade', 'tier'],
+    check: (ctx) => canAccessSettingsSection('subscription', ctx).allowed,
+    target: (wsId) => ({ surface: 'workspace', workspaceId: wsId, destination: 'settings', settingsSection: 'subscription' }),
+  },
+  {
+    id: 'syn-cogo',
+    label: 'COGO & Coordinate Calculations',
+    subtitle: 'Survey Tools → Independent COGO, Inverse/Direct & CRS',
+    keywords: ['cogo', 'geodesy', 'inverse', 'direct', 'crs', 'utm', 'traverse', 'tools'],
+    check: (ctx) => canAccessDestination('tools', ctx).allowed,
+    target: (wsId) => ({ surface: 'workspace', workspaceId: wsId, destination: 'tools', tab: 'cogo' }),
+  },
+  {
+    id: 'syn-beacons',
+    label: 'Control Points & Beacons',
+    subtitle: 'Survey Tools → Shared control network & beacons',
+    keywords: ['beacons', 'points', 'control', 'benchmarks', 'markstone'],
+    check: (ctx) => canAccessDestination('tools', ctx).allowed,
+    target: (wsId) => ({ surface: 'workspace', workspaceId: wsId, destination: 'tools', tab: 'control-points' }),
+  },
+  {
+    id: 'syn-exports',
+    label: 'Shapefile & AutoCAD DXF Exports',
+    subtitle: 'Reports → Export Centre',
+    keywords: ['dxf', 'shapefile', 'shp', 'cad', 'geojson', 'export'],
+    check: (ctx) => canAccessDestination('reports', ctx).allowed,
+    target: (wsId) => ({ surface: 'workspace', workspaceId: wsId, destination: 'reports', tab: 'export' }),
+  },
+  {
+    id: 'syn-invoices',
+    label: 'Financials & Invoicing',
+    subtitle: 'Projects → Cross-Project Financials (Professional)',
+    keywords: ['invoices', 'invoicing', 'quotes', 'financials', 'payments'],
+    check: (ctx) => ctx.experience === 'professional' && hasPermission(ctx.role, 'financials.read'),
+    target: (wsId) => ({ surface: 'workspace', workspaceId: wsId, destination: 'projects', view: 'financials' }),
+  },
+  {
+    id: 'syn-webhooks',
+    label: 'API Keys & Webhooks',
+    subtitle: 'Settings → Developer',
+    keywords: ['webhooks', 'api', 'api keys', 'developer', 'rest'],
+    check: (ctx) => canAccessSettingsSection('developer', ctx).allowed,
+    target: (wsId) => ({ surface: 'workspace', workspaceId: wsId, destination: 'settings', settingsSection: 'developer', tab: 'webhooks' }),
+  },
+  {
+    id: 'syn-offline-sync',
+    label: 'Offline Storage & Sync Queue',
+    subtitle: 'Settings → Offline & Sync',
+    keywords: ['offline', 'sync', 'conflicts', 'queue', 'tombstone'],
+    check: (ctx) => canAccessSettingsSection('offline-sync', ctx).allowed,
+    target: (wsId) => ({ surface: 'workspace', workspaceId: wsId, destination: 'settings', settingsSection: 'offline-sync' }),
+  },
+  {
+    id: 'syn-audit',
+    label: 'Workspace Audit Log',
+    subtitle: 'Settings → Audit Log',
+    keywords: ['audit', 'compliance', 'ledger', 'logs'],
+    check: (ctx) => canAccessSettingsSection('audit', ctx).allowed,
+    target: (wsId) => ({ surface: 'workspace', workspaceId: wsId, destination: 'settings', settingsSection: 'audit' }),
+  },
+];
 
 export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
   open,
   initialQuery = '',
+  workspace,
+  accessCtx,
   parcels,
   properties,
+  surveys,
   projects,
   clients,
-  jobs,
-  modules,
+  surveyPoints,
+  deliverables,
+  assignedSurveyIds,
+  activeSurveyId,
   areaUnit,
   onClose,
-  onSelectParcel,
-  onSelectProperty,
-  onNavigateRoute,
+  onNavigateCanonical,
+  onStartNewSurvey,
 }) => {
   const [query, setQuery] = useState(initialQuery);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -87,151 +214,310 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
   const items = useMemo<CommandItem[]>(() => {
     const q = query.trim().toLowerCase();
     const out: CommandItem[] = [];
+    const isPersonal = workspace.experience === 'personal';
+    const canEdit = hasPermission(accessCtx.role, 'survey.edit');
+    const canReadClients = !isPersonal && hasPermission(accessCtx.role, 'clients.read');
+    const canReadProjects = !isPersonal && hasPermission(accessCtx.role, 'projects.read');
 
-    const matchedParcels = parcels
+    // Smart "Capture" / "GNSS" / "Field" intent (N24)
+    if (
+      canEdit &&
+      (!q || ['capture', 'gnss', 'field', 'measure', 'new survey', 'rtk'].some((k) => k.includes(q) || q.includes(k)))
+    ) {
+      const editableActive = activeSurveyId
+        ? surveys.find(
+            (s) => s.id === activeSurveyId && (s.status === 'draft' || s.status === 'changes_requested')
+          )
+        : null;
+      out.push({
+        id: 'act-capture',
+        group: 'Actions',
+        label: editableActive
+          ? `Open Capture in "${editableActive.title}"`
+          : isPersonal
+            ? 'Start New Survey Capture'
+            : 'Start Field Capture (Select Project / Survey)',
+        subtitle: editableActive
+          ? 'Jump straight into the active survey Capture tab'
+          : isPersonal
+            ? 'Creates a local draft survey immediately'
+            : 'Choose an assigned survey or project to capture into',
+        onSelect: () => {
+          if (editableActive) {
+            onNavigateCanonical({
+              surface: 'workspace',
+              workspaceId: workspace.id,
+              destination: 'surveys',
+              surveyId: editableActive.id,
+              tab: 'capture',
+              revisionId: editableActive.currentRevisionId,
+            });
+          } else {
+            onStartNewSurvey();
+          }
+          onClose();
+        },
+      });
+    }
+
+    // Permitted Surveys
+    const visibleSurveys =
+      !isPersonal && !canReadProjects
+        ? surveys.filter((s) => assignedSurveyIds?.has(s.id))
+        : surveys;
+
+    for (const s of visibleSurveys
+      .filter((x) => !q || x.title.toLowerCase().includes(q) || x.id.toLowerCase().includes(q))
+      .slice(0, q ? 5 : 2)) {
+      const curRev = s.revisions.find((r) => r.revisionId === s.currentRevisionId) ?? s.revisions[0];
+      out.push({
+        id: `surv-${s.id}`,
+        group: 'Surveys',
+        label: s.title,
+        subtitle: `${s.type} · ${s.status}`,
+        meta: `R${curRev?.versionNumber ?? 1}`,
+        onSelect: () => {
+          onNavigateCanonical({
+            surface: 'workspace',
+            workspaceId: workspace.id,
+            destination: 'surveys',
+            surveyId: s.id,
+            tab: 'overview',
+            revisionId: s.currentRevisionId,
+          });
+          onClose();
+        },
+      });
+    }
+
+    // Parcels
+    for (const p of parcels
       .filter(
-        (p) =>
-          !p.metadata?.archived &&
+        (x) =>
+          !x.metadata?.archived &&
           (!q ||
-            p.revision.alias.toLowerCase().includes(q) ||
-            (p.metadata?.reference ?? '').toLowerCase().includes(q) ||
-            (p.metadata?.location ?? '').toLowerCase().includes(q))
+            x.revision.alias.toLowerCase().includes(q) ||
+            (x.metadata?.reference ?? '').toLowerCase().includes(q) ||
+            (x.metadata?.location ?? '').toLowerCase().includes(q))
       )
-      .slice(0, q ? 5 : 3);
-
-    for (const p of matchedParcels) {
+      .slice(0, q ? 5 : 2)) {
       out.push({
         id: `parcel-${p.id}`,
-        group: 'Parcels',
+        group: 'Parcels & Land',
         label: p.revision.alias,
         subtitle: p.metadata?.location || p.metadata?.reference || 'Measured parcel',
         meta: formatArea(p.revision.metrics.netM2, areaUnit),
         onSelect: () => {
-          onSelectParcel(p.id);
+          onNavigateCanonical({
+            surface: 'workspace',
+            workspaceId: workspace.id,
+            destination: 'land',
+            parcelId: p.id,
+            tab: 'overview',
+          });
           onClose();
         },
       });
     }
 
-    const matchedProps = properties
+    // Properties
+    for (const prop of properties
       .filter(
-        (prop) =>
+        (x) =>
           !q ||
-          prop.title.toLowerCase().includes(q) ||
-          prop.district.toLowerCase().includes(q) ||
-          prop.blockNumber.toLowerCase().includes(q) ||
-          prop.plotNumber.toLowerCase().includes(q) ||
-          prop.ownerClaimant.toLowerCase().includes(q) ||
-          (prop.volumeNumber ?? '').toLowerCase().includes(q) ||
-          (prop.folioNumber ?? '').toLowerCase().includes(q) ||
-          (prop.instrumentNumber ?? '').toLowerCase().includes(q) ||
-          (prop.salesAgreementReference ?? '').toLowerCase().includes(q)
+          x.title.toLowerCase().includes(q) ||
+          x.district.toLowerCase().includes(q) ||
+          x.plotNumber.toLowerCase().includes(q) ||
+          x.ownerClaimant.toLowerCase().includes(q)
       )
-      .slice(0, q ? 5 : 2);
-
-    for (const prop of matchedProps) {
+      .slice(0, q ? 4 : 1)) {
       out.push({
         id: `prop-${prop.id}`,
         group: 'Properties & Titles',
         label: prop.title,
-        subtitle: `${prop.ownerClaimant} · ${prop.district} ${prop.blockNumber} ${prop.plotNumber}`,
+        subtitle: `${prop.ownerClaimant} · ${prop.district} ${prop.plotNumber}`,
         meta: prop.volumeNumber || prop.tenureType,
         onSelect: () => {
-          onSelectProperty(prop.id);
+          onNavigateCanonical({
+            surface: 'workspace',
+            workspaceId: workspace.id,
+            destination: 'land',
+            view: 'properties',
+            propertyId: prop.id,
+          });
           onClose();
         },
       });
     }
 
-    const matchedProjects = projects
-      .filter(
-        (proj) =>
-          !q ||
-          proj.title.toLowerCase().includes(q) ||
-          proj.code.toLowerCase().includes(q) ||
-          proj.leadSurveyor.toLowerCase().includes(q)
-      )
-      .slice(0, q ? 3 : 0);
+    // Projects (strictly permitted)
+    if (canReadProjects) {
+      for (const proj of projects
+        .filter(
+          (x) =>
+            !q ||
+            x.title.toLowerCase().includes(q) ||
+            x.code.toLowerCase().includes(q)
+        )
+        .slice(0, q ? 4 : 0)) {
+        const projClientName = clients.find((c) => c.id === proj.clientId)?.name ?? 'Client';
+        out.push({
+          id: `proj-${proj.id}`,
+          group: 'Projects',
+          label: `${proj.code} — ${proj.title}`,
+          subtitle: canReadClients ? projClientName : `Lead: ${proj.leadSurveyor}`,
+          meta: proj.status,
+          onSelect: () => {
+            onNavigateCanonical({
+              surface: 'workspace',
+              workspaceId: workspace.id,
+              destination: 'projects',
+              projectId: proj.id,
+              tab: 'overview',
+            });
+            onClose();
+          },
+        });
+      }
+    }
 
-    for (const proj of matchedProjects) {
+    // Clients (strictly permitted — hidden in Personal & hidden from unauthorized roles N17!)
+    if (canReadClients) {
+      for (const cli of clients
+        .filter(
+          (x) =>
+            !q ||
+            x.name.toLowerCase().includes(q) ||
+            x.contactEmail.toLowerCase().includes(q)
+        )
+        .slice(0, q ? 4 : 0)) {
+        out.push({
+          id: `cli-${cli.id}`,
+          group: 'Clients',
+          label: cli.name,
+          subtitle: cli.contactEmail,
+          meta: cli.organisationType,
+          onSelect: () => {
+            onNavigateCanonical({
+              surface: 'workspace',
+              workspaceId: workspace.id,
+              destination: 'clients',
+              clientId: cli.id,
+              tab: 'overview',
+            });
+            onClose();
+          },
+        });
+      }
+    }
+
+    // Beacons / Points
+    if (q) {
+      for (const pt of surveyPoints
+        .filter(
+          (x) =>
+            x.code.toLowerCase().includes(q) ||
+            x.name.toLowerCase().includes(q)
+        )
+        .slice(0, 4)) {
+        out.push({
+          id: `pt-${pt.id}`,
+          group: 'Beacons & Points',
+          label: `${pt.code} — ${pt.name}`,
+          subtitle: `${pt.lat.toFixed(6)}, ${pt.lon.toFixed(6)}`,
+          meta: pt.pointType,
+          onSelect: () => {
+            if (pt.surveyId) {
+              onNavigateCanonical({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: 'surveys',
+                surveyId: pt.surveyId,
+                tab: 'points',
+              });
+            } else {
+              onNavigateCanonical({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: 'tools',
+                tab: 'control-points',
+              });
+            }
+            onClose();
+          },
+        });
+      }
+
+      // Deliverables
+      for (const d of deliverables
+        .filter((x) => x.title.toLowerCase().includes(q) || x.format.toLowerCase().includes(q))
+        .slice(0, 3)) {
+        out.push({
+          id: `deliv-${d.id}`,
+          group: 'Deliverables',
+          label: d.title,
+          subtitle: `${d.format.toUpperCase()} · ${d.status}`,
+          onSelect: () => {
+            onNavigateCanonical({
+              surface: 'workspace',
+              workspaceId: workspace.id,
+              destination: 'reports',
+              tab: 'outputs',
+            });
+            onClose();
+          },
+        });
+      }
+    }
+
+    // Synonyms & Canonical Destinations (strictly permission- & experience-filtered)
+    for (const s of SYNONYM_SHORTCUTS) {
+      if (!s.check(accessCtx)) continue;
+      if (
+        q &&
+        !s.label.toLowerCase().includes(q) &&
+        !s.subtitle.toLowerCase().includes(q) &&
+        !s.keywords.some((k) => k.includes(q) || q.includes(k))
+      ) {
+        continue;
+      }
+      if (!q && out.length > 10) continue;
       out.push({
-        id: `proj-${proj.id}`,
-        group: 'Projects & Clients',
-        label: `${proj.code} — ${proj.title}`,
-        subtitle: `Lead: ${proj.leadSurveyor}`,
-        meta: proj.status,
+        id: s.id,
+        group: 'Destinations',
+        label: s.label,
+        subtitle: s.subtitle,
         onSelect: () => {
-          onNavigateRoute('projects');
+          onNavigateCanonical(s.target(workspace.id, workspace.experience));
           onClose();
         },
       });
     }
 
-    const matchedClients = clients
-      .filter(
-        (cli) =>
-          !q ||
-          cli.name.toLowerCase().includes(q) ||
-          cli.contactEmail.toLowerCase().includes(q)
-      )
-      .slice(0, q ? 3 : 0);
-
-    for (const cli of matchedClients) {
+    // Direct Sidebar Destinations
+    for (const def of NAV_REGISTRY) {
+      if (!canAccessDestination(def.id, accessCtx).allowed) continue;
+      const label = def.labels[workspace.experience];
+      if (!label) continue;
+      if (
+        q &&
+        !label.toLowerCase().includes(q) &&
+        !def.searchAliases.some((s) => s.toLowerCase().includes(q))
+      ) {
+        continue;
+      }
+      if (out.some((x) => x.label === label)) continue;
       out.push({
-        id: `cli-${cli.id}`,
-        group: 'Projects & Clients',
-        label: cli.name,
-        subtitle: cli.contactEmail,
-        meta: cli.organisationType,
+        id: `dest-${def.id}`,
+        group: 'Destinations',
+        label,
+        subtitle: workspace.experience === 'personal' ? 'Personal workspace' : 'Professional workspace',
         onSelect: () => {
-          onNavigateRoute('projects');
-          onClose();
-        },
-      });
-    }
-
-    const matchedJobs = jobs
-      .filter(
-        (j) =>
-          !q ||
-          j.jobCode.toLowerCase().includes(q) ||
-          j.title.toLowerCase().includes(q) ||
-          j.clientName.toLowerCase().includes(q) ||
-          j.parcelAlias.toLowerCase().includes(q)
-      )
-      .slice(0, q ? 4 : 0);
-
-    for (const j of matchedJobs) {
-      out.push({
-        id: `job-${j.id}`,
-        group: 'Job Cards',
-        label: `${j.jobCode} · ${j.title}`,
-        subtitle: `${j.clientName} · ${j.parcelAlias}`,
-        meta: j.status,
-        onSelect: () => {
-          onNavigateRoute('ops-jobs');
-          onClose();
-        },
-      });
-    }
-
-    const matchedModules = modules
-      .filter(
-        (m) =>
-          !q ||
-          m.label.toLowerCase().includes(q) ||
-          m.section.toLowerCase().includes(q)
-      )
-      .slice(0, q ? 8 : 6);
-
-    for (const m of matchedModules) {
-      out.push({
-        id: `mod-${m.id}`,
-        group: 'Modules',
-        label: m.label,
-        subtitle: m.section,
-        onSelect: () => {
-          onNavigateRoute(m.id);
+          onNavigateCanonical({
+            surface: 'workspace',
+            workspaceId: workspace.id,
+            destination: def.id,
+          });
           onClose();
         },
       });
@@ -240,16 +526,20 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
     return out;
   }, [
     query,
+    workspace,
+    accessCtx,
     parcels,
     properties,
+    surveys,
     projects,
     clients,
-    jobs,
-    modules,
+    surveyPoints,
+    deliverables,
+    assignedSurveyIds,
+    activeSurveyId,
     areaUnit,
-    onSelectParcel,
-    onSelectProperty,
-    onNavigateRoute,
+    onNavigateCanonical,
+    onStartNewSurvey,
     onClose,
   ]);
 
@@ -268,9 +558,7 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
       setActiveIndex((prev) => (items.length > 0 ? (prev + 1) % items.length : 0));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setActiveIndex((prev) =>
-        items.length > 0 ? (prev - 1 + items.length) % items.length : 0
-      );
+      setActiveIndex((prev) => (items.length > 0 ? (prev - 1 + items.length) % items.length : 0));
     } else if (e.key === 'Enter' && items[activeIndex]) {
       e.preventDefault();
       items[activeIndex].onSelect();
@@ -279,28 +567,26 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
 
   const groupIcon = (group: CommandItem['group']) => {
     switch (group) {
-      case 'Parcels':
+      case 'Parcels & Land':
+      case 'Beacons & Points':
         return <MapPin className="w-3.5 h-3.5 text-ms-brand shrink-0" />;
       case 'Properties & Titles':
         return <Building className="w-3.5 h-3.5 text-ms-brand shrink-0" />;
-      case 'Projects & Clients':
+      case 'Projects':
+      case 'Clients':
         return <Briefcase className="w-3.5 h-3.5 text-ms-secondary shrink-0" />;
-      case 'Job Cards':
-        return <ClipboardList className="w-3.5 h-3.5 text-ms-secondary shrink-0" />;
+      case 'Deliverables':
+        return <FileOutput className="w-3.5 h-3.5 text-ms-secondary shrink-0" />;
       default:
         return <Compass className="w-3.5 h-3.5 text-ms-secondary shrink-0" />;
     }
   };
 
-  const grouped: { group: CommandItem['group']; rows: { item: CommandItem; flatIdx: number }[] }[] =
-    [];
+  const grouped: { group: CommandItem['group']; rows: { item: CommandItem; flatIdx: number }[] }[] = [];
   items.forEach((item, flatIdx) => {
     const existing = grouped.find((g) => g.group === item.group);
-    if (existing) {
-      existing.rows.push({ item, flatIdx });
-    } else {
-      grouped.push({ group: item.group, rows: [{ item, flatIdx }] });
-    }
+    if (existing) existing.rows.push({ item, flatIdx });
+    else grouped.push({ group: item.group, rows: [{ item, flatIdx }] });
   });
 
   return (
@@ -312,18 +598,22 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
       aria-label="Global workspace search"
     >
       <div
-        className="w-full max-w-xl bg-ms-surface shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
+        className="w-full max-w-xl bg-ms-surface border border-ms-border shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        <div className="flex items-center gap-2 px-3 py-2 bg-ms-surface-secondary">
+        <div className="flex items-center gap-2 px-3 py-2 bg-ms-surface-secondary border-b border-ms-border">
           <Search className="w-3.5 h-3.5 text-ms-muted shrink-0" />
           <input
             ref={inputRef}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search parcels, properties, COGO, points, layers, docs, team, jobs…"
+            placeholder={
+              workspace.experience === 'personal'
+                ? 'Search surveys, parcels, beacons, COGO, DXF, print plans…'
+                : 'Search surveys, projects, clients, parcels, beacons, COGO, invoices, webhooks…'
+            }
             className="flex-1 bg-transparent! text-[13px] text-ms-ink placeholder:text-ms-muted outline-none shadow-none!"
           />
           <button
@@ -339,12 +629,9 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
         <div className="max-h-[58vh] overflow-y-auto p-1.5 space-y-1.5">
           {items.length === 0 ? (
             <div className="py-7 px-3 text-center space-y-1">
-              <div className="text-[13px] font-semibold text-ms-ink">
-                No matching records or modules
-              </div>
+              <div className="text-[13px] font-semibold text-ms-ink">No matching records or tools</div>
               <p className="text-[12px] text-ms-secondary">
-                Try searching by parcel alias, property volume/folio, COGO, beacons, or workspace
-                module.
+                Try searching by survey name, parcel alias, beacon code, COGO, DXF, or print plans.
               </p>
             </div>
           ) : (
@@ -362,9 +649,7 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
                       onMouseEnter={() => setActiveIndex(flatIdx)}
                       onClick={item.onSelect}
                       className={`w-full text-left px-2.5 py-1.5 flex items-center justify-between gap-2.5 transition-colors ${
-                        active
-                          ? 'bg-ms-brand-subtle text-ms-ink'
-                          : 'text-ms-ink hover:bg-ms-surface-secondary'
+                        active ? 'bg-ms-brand-subtle text-ms-ink' : 'text-ms-ink hover:bg-ms-surface-secondary'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -372,16 +657,12 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
                         <div className="min-w-0">
                           <div className="text-[12.5px] font-medium truncate">{item.label}</div>
                           {item.subtitle && (
-                            <div className="text-[11.5px] text-ms-secondary truncate">
-                              {item.subtitle}
-                            </div>
+                            <div className="text-[11.5px] text-ms-secondary truncate">{item.subtitle}</div>
                           )}
                         </div>
                       </div>
                       {item.meta && (
-                        <span className="font-mono text-[11px] text-ms-secondary shrink-0">
-                          {item.meta}
-                        </span>
+                        <span className="font-mono text-[11px] text-ms-secondary shrink-0">{item.meta}</span>
                       )}
                     </button>
                   );
@@ -391,7 +672,7 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
           )}
         </div>
 
-        <div className="px-3 py-1.5 bg-ms-surface-secondary text-[11px] text-ms-muted flex items-center justify-between">
+        <div className="px-3 py-1.5 bg-ms-surface-secondary border-t border-ms-border text-[11px] text-ms-muted flex items-center justify-between">
           <span>↑ / ↓ navigate · Enter open · Esc close</span>
           <span className="font-mono">Ctrl / ⌘ K</span>
         </div>
@@ -424,21 +705,18 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
       onClick={onStay}
     >
       <div
-        className="w-full max-w-md bg-ms-surface shadow-[0_12px_32px_rgba(20,28,39,0.16)] p-4 space-y-3"
+        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-[0_12px_32px_rgba(20,28,39,0.16)] p-4 space-y-3"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 text-ms-warning shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h2
-              id="unsaved-modal-title"
-              className="font-display text-[15px] font-semibold text-ms-ink"
-            >
+            <h2 id="unsaved-modal-title" className="text-[15px] font-semibold text-ms-ink">
               Leave with unsaved changes?
             </h2>
             <p className="text-[12.5px] text-ms-secondary leading-snug">
-              You have unsaved edits in <strong className="text-ms-ink">{contextLabel}</strong>.
-              Leaving now will discard the active form state unless you save first.
+              You have unsaved edits in <strong className="text-ms-ink">{contextLabel}</strong>. Leaving
+              now will discard unsaved form edits unless you save first.
             </p>
           </div>
         </div>
@@ -493,16 +771,16 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
       className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#181f2a]/35 backdrop-blur-[2px] px-3"
       role="dialog"
       aria-modal="true"
-      aria-label="Workspace, role, and measurement unit settings"
+      aria-label="Workspace, role, and surface controls"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-ms-surface shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
+        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-3.5 py-2.5 bg-ms-surface-secondary flex items-center justify-between">
-          <h2 className="font-display text-[13.5px] font-semibold text-ms-ink">
-            Workspace, Role &amp; Surface Controls
+        <div className="px-3.5 py-2.5 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between">
+          <h2 className="text-[13.5px] font-semibold text-ms-ink">
+            Switch Workspace &amp; View Context
           </h2>
           <button
             type="button"
@@ -515,20 +793,39 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
         </div>
 
         <div className="p-3.5 space-y-3 text-[12.5px]">
-          <label className="block space-y-1">
-            <span className="text-[11.5px] font-medium text-ms-secondary">Active Workspace</span>
-            <select
-              value={activeWorkspaceId}
-              onChange={(e) => onSelectWorkspace(e.target.value)}
-              className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
-            >
-              {workspaces.map((ws) => (
-                <option key={ws.id} value={ws.id}>
-                  {ws.name} ({ws.tier})
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="space-y-1.5">
+            <span className="text-[11.5px] font-medium text-ms-secondary block">Workspaces</span>
+            <div className="space-y-1">
+              {workspaces.map((ws) => {
+                const active = ws.id === activeWorkspaceId;
+                return (
+                  <button
+                    key={ws.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectWorkspace(ws.id);
+                      onClose();
+                    }}
+                    className={`w-full text-left px-2.5 py-2 border flex items-center justify-between gap-2 ${
+                      active
+                        ? 'border-ms-brand bg-ms-brand-subtle text-ms-ink'
+                        : 'border-ms-border bg-ms-surface hover:bg-ms-surface-hover text-ms-ink'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{ws.name}</div>
+                      <div className="text-[11px] text-ms-secondary">
+                        {ws.country} · {ws.tier}
+                      </div>
+                    </div>
+                    <Badge tone={ws.experience === 'personal' ? 'neutral' : 'brand'}>
+                      {ws.experience === 'personal' ? 'Personal' : 'Professional'}
+                    </Badge>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <label className="block space-y-1">
             <span className="text-[11.5px] font-medium text-ms-secondary">Active RBAC Role</span>
@@ -546,9 +843,7 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
           </label>
 
           <div className="space-y-1">
-            <span className="text-[11.5px] font-medium text-ms-secondary block">
-              Active Surface
-            </span>
+            <span className="text-[11.5px] font-medium text-ms-secondary block">Active Surface</span>
             <div className="grid grid-cols-2 gap-1.5">
               <Button
                 variant={surface === 'workspace' ? 'primary' : 'outline'}
@@ -558,7 +853,7 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
                   onClose();
                 }}
               >
-                Subscriber Workspace
+                Workspace
               </Button>
               <Button
                 variant={surface === 'client-portal' ? 'primary' : 'outline'}
@@ -598,7 +893,7 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 pt-2 bg-ms-surface-secondary/50 -mx-3.5 -mb-3.5 px-3.5 py-2.5">
+          <div className="grid grid-cols-2 gap-2 pt-2 bg-ms-surface-secondary/50 -mx-3.5 -mb-3.5 px-3.5 py-2.5 border-t border-ms-border">
             <label className="space-y-1">
               <span className="block text-[11px] font-medium text-ms-secondary">Area Unit</span>
               <select
@@ -660,8 +955,8 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         className="w-full max-w-sm bg-ms-surface h-full flex flex-col shadow-[-8px_0_24px_rgba(20,28,39,0.14)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-3.5 py-2.5 bg-ms-surface-secondary flex items-center justify-between">
-          <div className="font-display text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
+        <div className="px-3.5 py-2.5 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between">
+          <div className="text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
             <Bell className="w-3.5 h-3.5 text-ms-brand" />
             Workspace Alerts ({notifications.length})
           </div>
@@ -675,10 +970,10 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-ms-surface-secondary">
+        <div className="flex-1 overflow-y-auto divide-y divide-ms-border">
           {notifications.length === 0 ? (
             <div className="p-8 text-center text-xs text-ms-muted">
-              All clear — no pending QA reviews, overlap warnings, or sync conflicts.
+              All clear — no pending reviews, overlap warnings, or sync conflicts.
             </div>
           ) : (
             notifications.map((n) => (
@@ -709,7 +1004,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                     }}
                     className="text-ms-brand font-medium hover:underline pt-0.5"
                   >
-                    Open module →
+                    Open →
                   </button>
                 )}
               </div>
@@ -726,14 +1021,11 @@ interface KeyboardShortcutsModalProps {
   onClose: () => void;
 }
 
-export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
-  open,
-  onClose,
-}) => {
+export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ open, onClose }) => {
   if (!open) return null;
 
   const shortcuts = [
-    { keys: 'Ctrl / ⌘ + K', desc: 'Open global workspace search & quick module jump' },
+    { keys: 'Ctrl / ⌘ + K', desc: 'Open global workspace search & quick jump' },
     { keys: '?', desc: 'Toggle keyboard shortcuts & field guide modal' },
     { keys: 'Esc', desc: 'Close active modal, command palette, or drawer' },
     { keys: '↑ / ↓ + Enter', desc: 'Navigate and select results inside quick search' },
@@ -748,11 +1040,11 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
       aria-label="Keyboard shortcuts and field help"
     >
       <div
-        className="w-full max-w-md bg-ms-surface shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
+        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-[0_12px_32px_rgba(20,28,39,0.16)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-3.5 py-2.5 bg-ms-surface-secondary flex items-center justify-between">
-          <h2 className="font-display text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
+        <div className="px-3.5 py-2.5 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between">
+          <h2 className="text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
             <Keyboard className="w-4 h-4 text-ms-brand" />
             Keyboard Shortcuts &amp; Quick Guide
           </h2>
@@ -766,7 +1058,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
           </button>
         </div>
         <div className="p-3.5 space-y-3 text-xs">
-          <div className="divide-y divide-ms-surface-secondary">
+          <div className="divide-y divide-ms-border">
             {shortcuts.map((s) => (
               <div key={s.keys} className="py-2 flex items-center justify-between gap-3">
                 <span className="text-ms-secondary">{s.desc}</span>
@@ -782,9 +1074,8 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
               Offline-First &amp; Cloud Sync Posture
             </div>
             <p>
-              All parcels, survey beacons, and up to 20 MB ownership attachments are saved locally
-              on this device first with zero login required. Sign in via Account to push/pull across
-              devices.
+              All surveys, parcels, beacons, and evidence are saved locally on this device first with
+              zero login required. Sign in via Account to push/pull across devices.
             </p>
           </div>
         </div>

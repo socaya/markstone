@@ -24,6 +24,7 @@ export const workspaces = pgTable('workspaces', {
   id: text('id').primaryKey(),
   slug: text('slug').notNull().unique(),
   name: text('name').notNull(),
+  experience: text('experience').notNull().default('professional'),
   tier: text('tier').notNull().default('business'),
   country: text('country').notNull().default('Uganda'),
   defaultUnit: text('default_unit').notNull().default('acres'),
@@ -80,6 +81,8 @@ export const surveyPoints = pgTable('survey_points', {
     .references(() => workspaces.id, { onDelete: 'cascade' })
     .notNull(),
   parcelId: text('parcel_id').notNull().default(''),
+  surveyId: text('survey_id'),
+  surveyRevisionId: text('survey_revision_id'),
   code: text('code').notNull(),
   name: text('name').notNull(),
   pointType: text('point_type').notNull().default('boundary_beacon'),
@@ -177,6 +180,8 @@ export const projects = pgTable('projects', {
   leadSurveyor: text('lead_surveyor').notNull().default(''),
   dueDate: text('due_date').notNull().default(''),
   budgetUsd: doublePrecision('budget_usd').notNull().default(0),
+  linkedParcelIdsJson: jsonb('linked_parcel_ids_json').notNull().default([]),
+  archivedAt: text('archived_at'),
   tasksJson: jsonb('tasks_json').notNull().default([]),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
@@ -190,6 +195,9 @@ export const shareGrants = pgTable('share_grants', {
   clientName: text('client_name').notNull(),
   parcelId: text('parcel_id').notNull(),
   revisionId: text('revision_id').notNull(),
+  surveyId: text('survey_id'),
+  deliverableId: text('deliverable_id'),
+  projectId: text('project_id'),
   parcelAlias: text('parcel_alias').notNull(),
   scope: text('scope').notNull().default('view_only'),
   status: text('status').notNull().default('active'),
@@ -207,6 +215,8 @@ export const qualityReviews = pgTable('quality_reviews', {
     .notNull(),
   parcelId: text('parcel_id').notNull(),
   revisionId: text('revision_id').notNull(),
+  surveyId: text('survey_id'),
+  projectId: text('project_id'),
   parcelAlias: text('parcel_alias').notNull(),
   status: text('status').notNull(),
   automatedChecksPassed: boolean('automated_checks_passed').notNull().default(true),
@@ -330,3 +340,50 @@ export const auditLogs = pgTable('audit_logs', {
   summary: text('summary').notNull(),
   timestamp: text('timestamp').notNull(),
 });
+
+export const surveys = pgTable('surveys', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .references(() => workspaces.id, { onDelete: 'cascade' })
+    .notNull(),
+  experience: text('experience').notNull().default('professional'),
+  projectId: text('project_id'),
+  clientId: text('client_id'),
+  parcelId: text('parcel_id'),
+  parcelRevisionId: text('parcel_revision_id'),
+  jobId: text('job_id'),
+  title: text('title').notNull(),
+  type: text('type').notNull().default('boundary'),
+  status: text('status').notNull().default('draft'),
+  assigneeName: text('assignee_name').notNull().default(''),
+  assigneeEmail: text('assignee_email').notNull().default(''),
+  crs: text('crs').notNull().default('EPSG:4326'),
+  method: text('method').notNull().default('gps'),
+  currentRevisionId: text('current_revision_id').notNull(),
+  revisionsJson: jsonb('revisions_json').notNull().default([]),
+  syncState: text('sync_state').notNull().default('local'),
+  notes: text('notes').notNull().default(''),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const deliverables = pgTable('deliverables', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .references(() => workspaces.id, { onDelete: 'cascade' })
+    .notNull(),
+  surveyId: text('survey_id').notNull(),
+  surveyRevisionId: text('survey_revision_id').notNull(),
+  projectId: text('project_id'),
+  clientId: text('client_id'),
+  parcelId: text('parcel_id'),
+  title: text('title').notNull(),
+  format: text('format').notNull().default('deed_plan_pdf'),
+  fileVersion: integer('file_version').notNull().default(1),
+  status: text('status').notNull().default('ready'),
+  watermarked: boolean('watermarked').notNull().default(false),
+  generatedBy: text('generated_by').notNull().default(''),
+  generatedAt: text('generated_at').notNull(),
+  checksumSha256: text('checksum_sha256').notNull().default(''),
+});
+
