@@ -34,11 +34,11 @@ import type {
 import {
   Badge,
   Button,
-  EmptyState,
   NoticeBanner,
   PageHeader,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 export type HubTab = 'api' | 'webhooks' | 'shapefiles';
 
@@ -1186,41 +1186,59 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                 <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 text-[12.5px] font-semibold text-ms-ink">
                   Webhook &amp; API Delivery Log ({deliveries.length})
                 </div>
-                {deliveries.length === 0 ? (
-                  <EmptyState
-                    title="No webhook deliveries yet"
-                    description="Click Publish & Dispatch to stage or send a signed markstone-boundary-v1 payload."
-                  />
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-ms-surface-secondary text-ms-secondary">
-                          <th className="py-2 px-3 font-medium">Parcel</th>
-                          <th className="py-2 px-3 font-medium">Target</th>
-                          <th className="py-2 px-3 font-medium">Status</th>
-                          <th className="py-2 px-3 font-medium">Timestamp</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-ms-surface-secondary">
-                        {deliveries.map((ev) => (
-                          <tr key={ev.id} className="hover:bg-ms-surface-hover">
-                            <td className="py-2 px-3 font-medium text-ms-ink">{ev.alias}</td>
-                            <td className="py-2 px-3 font-mono text-ms-secondary">
-                              {ev.endpointHost}
-                            </td>
-                            <td className="py-2 px-3">
-                              <StatusIndicator status="active" label={ev.status} />
-                            </td>
-                            <td className="py-2 px-3 font-mono tabular-nums text-ms-muted">
-                              {ev.deliveredAt}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                <Table<WebhookDeliveryItem>
+                  dense
+                  paginate
+                  defaultPageSize={25}
+                  tableId="apigishub.webhooks"
+                  columnVisibilityToggle
+                  rows={deliveries}
+                  rowKey={(ev) => ev.id}
+                  empty={
+                    <>
+                      No webhook deliveries yet. Click Publish &amp; Dispatch to stage or send a
+                      signed markstone-boundary-v1 payload.
+                    </>
+                  }
+                  columns={[
+                    {
+                      id: 'parcel',
+                      header: 'Parcel',
+                      sortable: true,
+                      sortKey: (ev) => ev.alias,
+                      cell: (ev) => (
+                        <span className="font-medium text-ms-ink">{ev.alias}</span>
+                      ),
+                    },
+                    {
+                      id: 'target',
+                      header: 'Target',
+                      sortable: true,
+                      sortKey: (ev) => ev.endpointHost,
+                      cell: (ev) => (
+                        <span className="font-mono text-ms-secondary">{ev.endpointHost}</span>
+                      ),
+                    },
+                    {
+                      id: 'status',
+                      header: 'Status',
+                      sortable: true,
+                      sortKey: (ev) => ev.status,
+                      cell: (ev) => <StatusIndicator status="active" label={ev.status} />,
+                    },
+                    {
+                      id: 'timestamp',
+                      header: 'Timestamp',
+                      sortable: true,
+                      sortKey: (ev) => ev.deliveredAt,
+                      cell: (ev) => (
+                        <span className="font-mono tabular-nums text-ms-muted">
+                          {ev.deliveredAt}
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
               </div>
             </div>
           </div>

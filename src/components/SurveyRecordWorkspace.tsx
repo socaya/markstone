@@ -1976,44 +1976,61 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                 <Table2 className="w-4 h-4 text-ms-brand" />
                 Accessible Vertex &amp; Edge Schedule ({revLabel})
               </div>
-              {surveyAnalysis && surveyAnalysis.edges.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-[12px]">
-                    <thead>
-                      <tr className="bg-ms-surface-secondary text-ms-secondary border-b border-ms-border">
-                        <th className="py-1.5 px-2.5">Corner</th>
-                        <th className="py-1.5 px-2.5">From (Lat, Lon)</th>
-                        <th className="py-1.5 px-2.5">To (Lat, Lon)</th>
-                        <th className="py-1.5 px-2.5 text-right">Distance</th>
-                        <th className="py-1.5 px-2.5 text-right">Bearing</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-ms-border font-mono text-[11.5px]">
-                      {surveyAnalysis.edges.map((edge) => (
-                        <tr key={edge.id}>
-                          <td className="py-1.5 px-2.5">
-                            P{edge.partIndex} · V{edge.sequence}
-                          </td>
-                          <td className="py-1.5 px-2.5">
-                            {edge.latitude.toFixed(6)}, {edge.longitude.toFixed(6)}
-                          </td>
-                          <td className="py-1.5 px-2.5">
-                            {edge.nextLatitude.toFixed(6)}, {edge.nextLongitude.toFixed(6)}
-                          </td>
-                          <td className="py-1.5 px-2.5 text-right">
-                            {formatLength(edge.outgoingLengthM, lengthUnit)}
-                          </td>
-                          <td className="py-1.5 px-2.5 text-right">{edge.trueBearingDeg.toFixed(1)}°</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-[12px] text-ms-secondary">
-                  No boundary edges captured in {revLabel} yet.
-                </p>
-              )}
+              <Table<NonNullable<typeof surveyAnalysis>['edges'][number]>
+                dense
+                paginate
+                defaultPageSize={50}
+                rows={surveyAnalysis?.edges ?? []}
+                rowKey={(edge) => edge.id}
+                empty={<>No boundary edges captured in {revLabel} yet.</>}
+                columns={[
+                  {
+                    id: 'corner',
+                    header: 'Corner',
+                    sortable: true,
+                    sortKey: (e) => e.partIndex * 1000 + e.sequence,
+                    cell: (e) => (
+                      <span className="font-mono">
+                        P{e.partIndex} · V{e.sequence}
+                      </span>
+                    ),
+                  },
+                  {
+                    id: 'from',
+                    header: 'From (Lat, Lon)',
+                    cell: (e) => (
+                      <span className="font-mono">
+                        {e.latitude.toFixed(6)}, {e.longitude.toFixed(6)}
+                      </span>
+                    ),
+                  },
+                  {
+                    id: 'to',
+                    header: 'To (Lat, Lon)',
+                    cell: (e) => (
+                      <span className="font-mono">
+                        {e.nextLatitude.toFixed(6)}, {e.nextLongitude.toFixed(6)}
+                      </span>
+                    ),
+                  },
+                  {
+                    id: 'distance',
+                    header: 'Distance',
+                    numeric: true,
+                    sortable: true,
+                    sortKey: (e) => e.outgoingLengthM,
+                    cell: (e) => formatLength(e.outgoingLengthM, lengthUnit),
+                  },
+                  {
+                    id: 'bearing',
+                    header: 'Bearing',
+                    numeric: true,
+                    sortable: true,
+                    sortKey: (e) => e.trueBearingDeg,
+                    cell: (e) => <>{e.trueBearingDeg.toFixed(1)}°</>,
+                  },
+                ]}
+              />
             </section>
           ) : mapMode === 'satellite' && !mapsQuotaExceeded ? (
             <SatelliteGisMap

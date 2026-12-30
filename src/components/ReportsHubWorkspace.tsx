@@ -37,6 +37,7 @@ import {
   PageHeader,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 type ReportsTab = 'outputs' | 'print' | 'export' | 'documents' | 'shares';
 
@@ -262,107 +263,157 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
             </div>
           )}
 
-          {filteredDeliverables.length === 0 ? (
-            <EmptyState
-              icon={<FileOutput className="w-5 h-5" />}
-              title="No outputs recorded yet"
-              description="Generate outputs inside any Survey's Outputs tab or print a deed plan in Print Plans."
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[12.5px]">
-                <thead>
-                  <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary border-b border-ms-border">
-                    <th className="py-2 px-3 font-medium">Deliverable</th>
-                    <th className="py-2 px-3 font-medium">Source Survey &amp; Revision</th>
-                    {!isPersonal && canReadProjects && <th className="py-2 px-3 font-medium">Project</th>}
-                    {!isPersonal && canReadClients && <th className="py-2 px-3 font-medium">Client</th>}
-                    <th className="py-2 px-3 font-medium">Format &amp; Integrity</th>
-                    <th className="py-2 px-3 font-medium">Status</th>
-                    <th className="py-2 px-3 font-medium text-right">Download</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ms-border">
-                  {filteredDeliverables.map((d) => {
-                    const surv = surveys.find((s) => s.id === d.surveyId);
-                    const proj = d.projectId ? projects.find((p) => p.id === d.projectId) : null;
-                    const cli = proj ? clients.find((c) => c.id === proj.clientId) : null;
-                    return (
-                      <tr key={d.id} className="hover:bg-ms-surface-hover">
-                        <td className="py-2 px-3">
-                          <div className="font-medium text-ms-ink">
-                            {d.title}{' '}
-                            {d.watermarked && (
-                              <span className="text-[11px] font-normal text-ms-warning">
-                                (DRAFT — UNAPPROVED)
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] font-mono text-ms-muted">
-                            {d.id} · v{d.fileVersion} · {d.generatedAtUtc.slice(0, 10)}
-                          </div>
-                        </td>
-                        <td className="py-2 px-3">
-                          {surv ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onNavigate({
-                                  surface: 'workspace',
-                                  workspaceId: workspace.id,
-                                  destination: 'surveys',
-                                  surveyId: surv.id,
-                                  tab: 'outputs',
-                                  revisionId: d.surveyRevisionId,
-                                })
-                              }
-                              className="text-ms-brand hover:underline text-left"
-                            >
-                              {surv.title} ({d.surveyRevisionId})
-                            </button>
-                          ) : (
-                            <span className="font-mono text-[11.5px] text-ms-secondary">
-                              {d.surveyId} ({d.surveyRevisionId})
-                            </span>
-                          )}
-                        </td>
-                        {!isPersonal && canReadProjects && (
-                          <td className="py-2 px-3 text-[12px] text-ms-secondary">
-                            {proj ? proj.code : '—'}
-                          </td>
-                        )}
-                        {!isPersonal && canReadClients && (
-                          <td className="py-2 px-3 text-[12px] text-ms-secondary">
-                            {cli?.name ?? '—'}
-                          </td>
-                        )}
-                        <td className="py-2 px-3">
-                          <div className="uppercase font-mono text-[11px] text-ms-ink">{d.format}</div>
-                          <div className="text-[10.5px] font-mono text-ms-muted">
-                            {d.byteLength ? `${d.byteLength.toLocaleString()} B` : 'On-demand'}
-                            {d.checksumSha256 ? ` · ${d.checksumSha256.slice(0, 10)}…` : ''}
-                          </div>
-                        </td>
-                        <td className="py-2 px-3">
-                          <Badge tone={d.status === 'shared' ? 'brand' : 'neutral'}>{d.status}</Badge>
-                        </td>
-                        <td className="py-2 px-3 text-right">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => void handleDownloadDeliverable(d)}
-                          >
-                            <Download className="w-3 h-3" />
-                            Download
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <Table<DeliverableRecord>
+            paginate
+            defaultPageSize={25}
+            tableId="reports.deliverables"
+            columnVisibilityToggle
+            rows={filteredDeliverables}
+            rowKey={(d) => d.id}
+            empty={
+              <>Generate outputs inside any Survey&rsquo;s Outputs tab or print a deed plan in Print Plans.</>
+            }
+            columns={[
+              {
+                id: 'deliverable',
+                header: 'Deliverable',
+                sortable: true,
+                sortKey: (d) => d.title,
+                cell: (d) => (
+                  <>
+                    <div className="font-medium text-ms-ink">
+                      {d.title}{' '}
+                      {d.watermarked && (
+                        <span className="text-[11px] font-normal text-ms-warning">
+                          (DRAFT — UNAPPROVED)
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] font-mono text-ms-muted">
+                      {d.id} · v{d.fileVersion} · {d.generatedAtUtc.slice(0, 10)}
+                    </div>
+                  </>
+                ),
+              },
+              {
+                id: 'source',
+                header: 'Source Survey & Revision',
+                sortable: true,
+                sortKey: (d) => {
+                  const surv = surveys.find((s) => s.id === d.surveyId);
+                  return surv?.title ?? d.surveyId;
+                },
+                cell: (d) => {
+                  const surv = surveys.find((s) => s.id === d.surveyId);
+                  return surv ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate({
+                          surface: 'workspace',
+                          workspaceId: workspace.id,
+                          destination: 'surveys',
+                          surveyId: surv.id,
+                          tab: 'outputs',
+                          revisionId: d.surveyRevisionId,
+                        })
+                      }
+                      className="text-ms-brand hover:underline text-left"
+                    >
+                      {surv.title} ({d.surveyRevisionId})
+                    </button>
+                  ) : (
+                    <span className="font-mono text-[11.5px] text-ms-secondary">
+                      {d.surveyId} ({d.surveyRevisionId})
+                    </span>
+                  );
+                },
+              },
+              ...(!isPersonal && canReadProjects
+                ? [
+                    {
+                      id: 'project',
+                      header: 'Project',
+                      sortable: true,
+                      sortKey: (d: DeliverableRecord) => {
+                        const proj = d.projectId
+                          ? projects.find((p) => p.id === d.projectId)
+                          : null;
+                        return proj?.code ?? '';
+                      },
+                      cell: (d: DeliverableRecord) => {
+                        const proj = d.projectId
+                          ? projects.find((p) => p.id === d.projectId)
+                          : null;
+                        return <span className="text-ms-secondary">{proj ? proj.code : '—'}</span>;
+                      },
+                    },
+                  ]
+                : []),
+              ...(!isPersonal && canReadClients
+                ? [
+                    {
+                      id: 'client',
+                      header: 'Client',
+                      sortable: true,
+                      sortKey: (d: DeliverableRecord) => {
+                        const proj = d.projectId
+                          ? projects.find((p) => p.id === d.projectId)
+                          : null;
+                        const cli = proj ? clients.find((c) => c.id === proj.clientId) : null;
+                        return cli?.name ?? '';
+                      },
+                      cell: (d: DeliverableRecord) => {
+                        const proj = d.projectId
+                          ? projects.find((p) => p.id === d.projectId)
+                          : null;
+                        const cli = proj ? clients.find((c) => c.id === proj.clientId) : null;
+                        return <span className="text-ms-secondary">{cli?.name ?? '—'}</span>;
+                      },
+                    },
+                  ]
+                : []),
+              {
+                id: 'format',
+                header: 'Format & Integrity',
+                sortable: true,
+                sortKey: (d) => d.format,
+                cell: (d) => (
+                  <>
+                    <div className="uppercase font-mono text-[11px] text-ms-ink">{d.format}</div>
+                    <div className="text-[10.5px] font-mono text-ms-muted">
+                      {d.byteLength ? `${d.byteLength.toLocaleString()} B` : 'On-demand'}
+                      {d.checksumSha256 ? ` · ${d.checksumSha256.slice(0, 10)}…` : ''}
+                    </div>
+                  </>
+                ),
+              },
+              {
+                id: 'status',
+                header: 'Status',
+                sortable: true,
+                sortKey: (d) => d.status,
+                cell: (d) => (
+                  <Badge tone={d.status === 'shared' ? 'brand' : 'neutral'}>{d.status}</Badge>
+                ),
+              },
+              {
+                id: 'download',
+                header: '',
+                align: 'right',
+                cell: (d) => (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleDownloadDeliverable(d)}
+                  >
+                    <Download className="w-3 h-3" />
+                    Download
+                  </Button>
+                ),
+              },
+            ]}
+          />
         </section>
       )}
 

@@ -68,6 +68,7 @@ import {
   PageHeader,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface ClientPortalSurfaceProps {
   workspaceId?: string;
@@ -858,65 +859,97 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
           </form>
         )}
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-ms-surface-secondary text-ms-secondary">
-                <th className="py-2 px-3 font-medium">Organisation</th>
-                <th className="py-2 px-3 font-medium">Country</th>
-                <th className="py-2 px-3 font-medium">Seats</th>
-                <th className="py-2 px-3 font-medium">Status</th>
-                <th className="py-2 px-3 font-medium">Plan Entitlement Tier</th>
-                <th className="py-2 px-3 font-medium text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ms-surface-secondary">
-              {workspaces.map((ws) => (
-                <tr key={ws.id} className="hover:bg-ms-surface-hover">
-                  <td className="py-2 px-3">
-                    <div className="font-medium text-ms-ink">{ws.name}</div>
-                    <div className="font-mono text-[11px] text-ms-muted">{ws.slug}</div>
-                  </td>
-                  <td className="py-2 px-3 text-ms-secondary">{ws.country}</td>
-                  <td className="py-2 px-3 font-mono tabular-nums text-ms-ink">
-                    {ws.seatCount} / {ws.seatLimit ?? '∞'}
-                  </td>
-                  <td className="py-2 px-3">
-                    <Badge tone={ws.status === 'active' ? 'success' : 'error'}>
-                      {ws.status}
-                    </Badge>
-                  </td>
-                  <td className="py-2 px-3">
-                    <select
-                      aria-label={`Plan tier for ${ws.name}`}
-                      value={ws.tier}
-                      onChange={(e) =>
-                        onUpdateWorkspaceTier(ws.id, e.target.value as SaasTierId)
-                      }
-                      className="h-7 px-2 text-xs text-ms-ink capitalize"
-                    >
-                      <option value="personal">Personal (${getTierMonthlyUsd('personal')})</option>
-                      <option value="professional">Solo / Professional (${getTierMonthlyUsd('professional')})</option>
-                      <option value="business">Practice / Business (${getTierMonthlyUsd('business')})</option>
-                      <option value="enterprise">Enterprise (${getTierMonthlyUsd('enterprise')})</option>
-                    </select>
-                  </td>
-                  <td className="py-2 px-3 text-right">
-                    {onToggleWorkspaceStatus && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onToggleWorkspaceStatus(ws.id)}
-                      >
-                        {ws.status === 'active' ? 'Suspend' : 'Activate'}
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table<WorkspaceTenant>
+          dense
+          paginate
+          defaultPageSize={25}
+          tableId="surfaces.workspaces"
+          columnVisibilityToggle
+          rows={workspaces}
+          rowKey={(ws) => ws.id}
+          columns={[
+            {
+              id: 'organisation',
+              header: 'Organisation',
+              sortable: true,
+              sortKey: (ws) => ws.name,
+              cell: (ws) => (
+                <>
+                  <div className="font-medium text-ms-ink">{ws.name}</div>
+                  <div className="font-mono text-[11px] text-ms-muted">{ws.slug}</div>
+                </>
+              ),
+            },
+            {
+              id: 'country',
+              header: 'Country',
+              sortable: true,
+              sortKey: (ws) => ws.country,
+              cell: (ws) => <span className="text-ms-secondary">{ws.country}</span>,
+            },
+            {
+              id: 'seats',
+              header: 'Seats',
+              numeric: true,
+              sortable: true,
+              sortKey: (ws) => ws.seatCount,
+              cell: (ws) => (
+                <>
+                  {ws.seatCount} / {ws.seatLimit ?? '∞'}
+                </>
+              ),
+            },
+            {
+              id: 'status',
+              header: 'Status',
+              sortable: true,
+              sortKey: (ws) => ws.status,
+              cell: (ws) => (
+                <Badge tone={ws.status === 'active' ? 'success' : 'error'}>{ws.status}</Badge>
+              ),
+            },
+            {
+              id: 'tier',
+              header: 'Plan Entitlement Tier',
+              sortable: true,
+              sortKey: (ws) => ws.tier,
+              cell: (ws) => (
+                <select
+                  aria-label={`Plan tier for ${ws.name}`}
+                  value={ws.tier}
+                  onChange={(e) => onUpdateWorkspaceTier(ws.id, e.target.value as SaasTierId)}
+                  className="h-7 px-2 text-xs text-ms-ink capitalize"
+                >
+                  <option value="personal">Personal (${getTierMonthlyUsd('personal')})</option>
+                  <option value="professional">
+                    Solo / Professional (${getTierMonthlyUsd('professional')})
+                  </option>
+                  <option value="business">
+                    Practice / Business (${getTierMonthlyUsd('business')})
+                  </option>
+                  <option value="enterprise">
+                    Enterprise (${getTierMonthlyUsd('enterprise')})
+                  </option>
+                </select>
+              ),
+            },
+            {
+              id: 'actions',
+              header: '',
+              align: 'right',
+              cell: (ws) =>
+                onToggleWorkspaceStatus && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onToggleWorkspaceStatus(ws.id)}
+                  >
+                    {ws.status === 'active' ? 'Suspend' : 'Activate'}
+                  </Button>
+                ),
+            },
+          ]}
+        />
       </section>
 
       {/* Product Catalogue -> Price Settings (Authoritative Versioned Tariffs) */}
@@ -1015,99 +1048,141 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
             </Button>
           </form>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-ms-surface-secondary text-ms-secondary">
-                  <th className="py-2 px-3 font-medium">Version</th>
-                  <th className="py-2 px-3 font-medium">Package</th>
-                  <th className="py-2 px-3 font-medium">Monthly</th>
-                  <th className="py-2 px-3 font-medium">Annual Total</th>
-                  <th className="py-2 px-3 font-medium">Equiv / Savings</th>
-                  <th className="py-2 px-3 font-medium">Status</th>
-                  <th className="py-2 px-3 font-medium text-right">Lifecycle</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ms-surface-secondary">
-                {priceVersions.map((v) => {
+          <Table<PriceVersionRecord>
+            dense
+            paginate
+            defaultPageSize={25}
+            tableId="surfaces.priceVersions"
+            columnVisibilityToggle
+            rows={priceVersions}
+            rowKey={(v) => v.id}
+            columns={[
+              {
+                id: 'version',
+                header: 'Version',
+                sortable: true,
+                sortKey: (v) => v.versionNumber,
+                cell: (v) => (
+                  <span className="font-mono text-[11px] text-ms-muted">
+                    v{v.versionNumber} · {v.currency}
+                  </span>
+                ),
+              },
+              {
+                id: 'package',
+                header: 'Package',
+                sortable: true,
+                sortKey: (v) => v.packageCode,
+                cell: (v) => (
+                  <span className="font-medium text-ms-ink capitalize">{v.packageCode}</span>
+                ),
+              },
+              {
+                id: 'monthly',
+                header: 'Monthly',
+                numeric: true,
+                cell: (v) => (
+                  <span className="font-mono">{computePriceSummary(v).monthlyFormatted}</span>
+                ),
+              },
+              {
+                id: 'annualTotal',
+                header: 'Annual Total',
+                numeric: true,
+                cell: (v) => (
+                  <span className="font-mono">
+                    {computePriceSummary(v).annualTotalFormatted}/yr
+                  </span>
+                ),
+              },
+              {
+                id: 'savings',
+                header: 'Equiv / Savings',
+                cell: (v) => {
                   const summary = computePriceSummary(v);
                   return (
-                    <tr key={v.id} className="hover:bg-ms-surface-hover">
-                      <td className="py-2 px-3 font-mono text-[11px] text-ms-muted">
-                        v{v.versionNumber} · {v.currency}
-                      </td>
-                      <td className="py-2 px-3 font-medium text-ms-ink capitalize">{v.packageCode}</td>
-                      <td className="py-2 px-3 font-mono">{summary.monthlyFormatted}</td>
-                      <td className="py-2 px-3 font-mono">{summary.annualTotalFormatted}/yr</td>
-                      <td className="py-2 px-3 text-[11px] text-ms-secondary">
-                        {summary.annualMonthlyEquivalentFormatted}/mo · saves {summary.annualSavingsFormatted} ({summary.annualDiscountPct}%)
-                      </td>
-                      <td className="py-2 px-3">
-                        <Badge
-                          tone={
-                            v.status === 'active'
-                              ? 'success'
-                              : v.status === 'retired'
-                                ? 'neutral'
-                                : 'brand'
-                          }
-                        >
-                          {v.status}
-                        </Badge>
-                      </td>
-                      <td className="py-2 px-3 text-right space-x-1 whitespace-nowrap">
-                        {v.status === 'draft' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleTransitionPrice(v.id, 'approved')}
-                          >
-                            Approve
-                          </Button>
-                        )}
-                        {v.status === 'approved' && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleTransitionPrice(v.id, 'scheduled')}
-                            >
-                              Schedule
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              onClick={() => handleTransitionPrice(v.id, 'active')}
-                            >
-                              Activate
-                            </Button>
-                          </>
-                        )}
-                        {v.status === 'scheduled' && (
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={() => handleTransitionPrice(v.id, 'active')}
-                          >
-                            Activate
-                          </Button>
-                        )}
-                        {v.status === 'active' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleTransitionPrice(v.id, 'retired')}
-                          >
-                            Retire
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
+                    <span className="text-[11px] text-ms-secondary">
+                      {summary.annualMonthlyEquivalentFormatted}/mo · saves{' '}
+                      {summary.annualSavingsFormatted} ({summary.annualDiscountPct}%)
+                    </span>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
+                },
+              },
+              {
+                id: 'status',
+                header: 'Status',
+                sortable: true,
+                sortKey: (v) => v.status,
+                cell: (v) => (
+                  <Badge
+                    tone={
+                      v.status === 'active'
+                        ? 'success'
+                        : v.status === 'retired'
+                          ? 'neutral'
+                          : 'brand'
+                    }
+                  >
+                    {v.status}
+                  </Badge>
+                ),
+              },
+              {
+                id: 'lifecycle',
+                header: '',
+                align: 'right',
+                cell: (v) => (
+                  <span className="space-x-1 whitespace-nowrap">
+                    {v.status === 'draft' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleTransitionPrice(v.id, 'approved')}
+                      >
+                        Approve
+                      </Button>
+                    )}
+                    {v.status === 'approved' && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleTransitionPrice(v.id, 'scheduled')}
+                        >
+                          Schedule
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => handleTransitionPrice(v.id, 'active')}
+                        >
+                          Activate
+                        </Button>
+                      </>
+                    )}
+                    {v.status === 'scheduled' && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => handleTransitionPrice(v.id, 'active')}
+                      >
+                        Activate
+                      </Button>
+                    )}
+                    {v.status === 'active' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleTransitionPrice(v.id, 'retired')}
+                      >
+                        Retire
+                      </Button>
+                    )}
+                  </span>
+                ),
+              },
+            ]}
+          />
 
           {/* Sandbox Billing Webhook Idempotency Tester */}
           <div className="bg-ms-surface-secondary p-3 flex flex-wrap items-center justify-between gap-2">
@@ -1146,74 +1221,98 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
             enabled)
           </span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-ms-surface-secondary text-ms-secondary">
-                <th className="py-2 px-3 font-medium">Module</th>
-                <th className="py-2 px-3 font-medium">Group</th>
-                <th className="py-2 px-3 font-medium">Min Tier</th>
-                <th className="py-2 px-3 font-medium">RBAC</th>
-                <th className="py-2 px-3 font-medium text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ms-surface-secondary">
-              {modules.map((mod) => (
-                <tr key={mod.key} className="hover:bg-ms-surface-hover">
-                  <td className="py-2 px-3">
-                    <div className="font-medium text-ms-ink">
-                      {mod.name}{' '}
-                      <span className="font-mono text-[11px] text-ms-muted">v{mod.version}</span>
-                    </div>
-                    <div className="text-[11px] text-ms-secondary">{mod.description}</div>
-                  </td>
-                  <td className="py-2 px-3 text-ms-secondary whitespace-nowrap">{mod.group}</td>
-                  <td className="py-2 px-3">
-                    <select
-                      aria-label={`Minimum plan tier for ${mod.name}`}
-                      value={mod.minTier}
-                      onChange={(e) =>
-                        onUpdateModuleTier(mod.key, e.target.value as SaasTierId)
-                      }
-                      className="h-7 px-2 text-xs text-ms-ink capitalize"
-                    >
-                      <option value="personal">Personal</option>
-                      <option value="professional">Professional</option>
-                      <option value="business">Business</option>
-                      <option value="enterprise">Enterprise</option>
-                    </select>
-                  </td>
-                  <td className="py-2 px-3 font-mono text-[11px] text-ms-secondary">
-                    {mod.requiredPermissions.length > 0
-                      ? mod.requiredPermissions.join(', ')
-                      : 'member'}
-                  </td>
-                  <td className="py-2 px-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => onToggleModule(mod.key)}
-                      className={`inline-flex items-center gap-1 text-xs font-medium ${
-                        mod.enabled ? 'text-ms-brand' : 'text-ms-muted'
-                      }`}
-                    >
-                      {mod.enabled ? (
-                        <>
-                          <ToggleRight className="w-5 h-5" />
-                          Enabled
-                        </>
-                      ) : (
-                        <>
-                          <ToggleLeft className="w-5 h-5" />
-                          Disabled
-                        </>
-                      )}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table<ModuleRegistryItem>
+          dense
+          paginate
+          defaultPageSize={50}
+          tableId="surfaces.modules"
+          columnVisibilityToggle
+          rows={modules}
+          rowKey={(mod) => mod.key}
+          columns={[
+            {
+              id: 'module',
+              header: 'Module',
+              sortable: true,
+              sortKey: (m) => m.name,
+              cell: (mod) => (
+                <>
+                  <div className="font-medium text-ms-ink">
+                    {mod.name}{' '}
+                    <span className="font-mono text-[11px] text-ms-muted">v{mod.version}</span>
+                  </div>
+                  <div className="text-[11px] text-ms-secondary">{mod.description}</div>
+                </>
+              ),
+            },
+            {
+              id: 'group',
+              header: 'Group',
+              sortable: true,
+              sortKey: (m) => m.group,
+              cell: (mod) => <span className="text-ms-secondary whitespace-nowrap">{mod.group}</span>,
+            },
+            {
+              id: 'minTier',
+              header: 'Min Tier',
+              sortable: true,
+              sortKey: (m) => m.minTier,
+              cell: (mod) => (
+                <select
+                  aria-label={`Minimum plan tier for ${mod.name}`}
+                  value={mod.minTier}
+                  onChange={(e) => onUpdateModuleTier(mod.key, e.target.value as SaasTierId)}
+                  className="h-7 px-2 text-xs text-ms-ink capitalize"
+                >
+                  <option value="personal">Personal</option>
+                  <option value="professional">Professional</option>
+                  <option value="business">Business</option>
+                  <option value="enterprise">Enterprise</option>
+                </select>
+              ),
+            },
+            {
+              id: 'rbac',
+              header: 'RBAC',
+              cell: (mod) => (
+                <span className="font-mono text-[11px] text-ms-secondary">
+                  {mod.requiredPermissions.length > 0
+                    ? mod.requiredPermissions.join(', ')
+                    : 'member'}
+                </span>
+              ),
+            },
+            {
+              id: 'status',
+              header: 'Status',
+              align: 'right',
+              sortable: true,
+              sortKey: (m) => (m.enabled ? 1 : 0),
+              cell: (mod) => (
+                <button
+                  type="button"
+                  onClick={() => onToggleModule(mod.key)}
+                  aria-label={mod.enabled ? `Disable ${mod.name}` : `Enable ${mod.name}`}
+                  className={`inline-flex items-center gap-1 text-xs font-medium ${
+                    mod.enabled ? 'text-ms-brand' : 'text-ms-muted'
+                  }`}
+                >
+                  {mod.enabled ? (
+                    <>
+                      <ToggleRight className="w-5 h-5" />
+                      Enabled
+                    </>
+                  ) : (
+                    <>
+                      <ToggleLeft className="w-5 h-5" />
+                      Disabled
+                    </>
+                  )}
+                </button>
+              ),
+            },
+          ]}
+        />
       </section>
 
       {/* Cross-Tenant Staff Directory + Audit Snapshot */}

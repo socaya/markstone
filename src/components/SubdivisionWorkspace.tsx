@@ -34,6 +34,7 @@ import type {
   PropertyRecord,
 } from '../types/parcel';
 import { SatelliteGisMap } from './SatelliteGisMap';
+import { Table } from './ui/Table';
 
 interface SubdivisionWorkspaceProps {
   parcels: LocalParcelRecord[];
@@ -957,78 +958,106 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               {result.lots.length} total polygons (click Toggle Reserve to set park/utility lots)
             </span>
           </div>
-          <div className="max-h-60 overflow-y-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-ms-surface-secondary/70 text-ms-secondary text-[11px]">
-                  <th className="py-1.5 px-3 font-medium">Allocation</th>
-                  <th className="py-1.5 px-3 font-medium">Type</th>
-                  <th className="py-1.5 px-3 font-medium">Road Access</th>
-                  <th className="py-1.5 px-3 font-medium text-right">Frontage</th>
-                  <th className="py-1.5 px-3 font-medium text-right">Dimensions</th>
-                  <th className="py-1.5 px-3 font-medium text-right">Area</th>
-                  <th className="py-1.5 px-3 font-medium text-right">Use</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ms-border">
-                {result.lots.map((lot) => {
+          <Table<(typeof result.lots)[number]>
+            dense
+            maxHeightClass="max-h-60"
+            rows={result.lots}
+            rowKey={(lot) => lot.id}
+            onRowClick={(lot) => setSelectedLotId(lot.id)}
+            isRowSelected={(lot) => selectedLotId === lot.id}
+            columns={[
+              {
+                id: 'allocation',
+                header: 'Allocation',
+                sortable: true,
+                sortKey: (lot) => lot.label,
+                cell: (lot) => <span className="font-medium text-ms-ink">{lot.label}</span>,
+              },
+              {
+                id: 'type',
+                header: 'Type',
+                sortable: true,
+                sortKey: (lot) => lot.kind,
+                cell: (lot) => {
                   const isGreen = excludedLotIds.has(lot.id);
                   return (
-                    <tr
-                      key={lot.id}
-                      onClick={() => setSelectedLotId(lot.id)}
-                      className={`cursor-pointer ${
-                        selectedLotId === lot.id ? 'bg-ms-brand-subtle' : 'hover:bg-ms-surface-hover'
-                      }`}
-                    >
-                      <td className="py-1.5 px-3 font-medium text-ms-ink">{lot.label}</td>
-                      <td className="py-1.5 px-3 text-ms-secondary capitalize">
-                        {lot.kind === 'road'
-                          ? `${lot.roadRole ?? 'access'} road`
-                          : isGreen
-                            ? 'green / utility reserve'
-                            : lot.kind}
-                      </td>
-                      <td className="py-1.5 px-3">
-                        {lot.kind === 'road' ? (
-                          <span className="text-ms-muted">Public corridor</span>
-                        ) : lot.hasRoadAccess ? (
-                          <span className="text-ms-brand font-medium">
-                            {lot.accessRoadLabel}
-                          </span>
-                        ) : (
-                          <span className="text-ms-error font-medium">Landlocked</span>
-                        )}
-                      </td>
-                      <td className="py-1.5 px-3 text-right font-mono tabular-nums text-ms-secondary">
-                        {lot.kind === 'road' ? '—' : formatLength(lot.roadFrontageM, lengthUnit)}
-                      </td>
-                      <td className="py-1.5 px-3 text-right font-mono tabular-nums text-ms-secondary">
-                        {formatLength(lot.widthM, lengthUnit)} × {formatLength(lot.depthM, lengthUnit)}
-                      </td>
-                      <td className="py-1.5 px-3 text-right font-mono tabular-nums font-medium text-ms-ink">
-                        {formatArea(lot.areaM2, areaUnit)}
-                      </td>
-                      <td className="py-1.5 px-3 text-right">
-                        {lot.kind === 'lot' && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleExcludeLot(lot.id);
-                            }}
-                            className="text-[11px] font-medium text-ms-brand hover:underline"
-                          >
-                            {isGreen ? 'Restore Lot' : 'Set Park'}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
+                    <span className="text-ms-secondary capitalize">
+                      {lot.kind === 'road'
+                        ? `${lot.roadRole ?? 'access'} road`
+                        : isGreen
+                          ? 'green / utility reserve'
+                          : lot.kind}
+                    </span>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
+                },
+              },
+              {
+                id: 'roadAccess',
+                header: 'Road Access',
+                cell: (lot) =>
+                  lot.kind === 'road' ? (
+                    <span className="text-ms-muted">Public corridor</span>
+                  ) : lot.hasRoadAccess ? (
+                    <span className="text-ms-brand font-medium">{lot.accessRoadLabel}</span>
+                  ) : (
+                    <span className="text-ms-error font-medium">Landlocked</span>
+                  ),
+              },
+              {
+                id: 'frontage',
+                header: 'Frontage',
+                numeric: true,
+                sortable: true,
+                sortKey: (lot) => lot.roadFrontageM,
+                cell: (lot) =>
+                  lot.kind === 'road' ? '—' : formatLength(lot.roadFrontageM, lengthUnit),
+              },
+              {
+                id: 'dims',
+                header: 'Dimensions',
+                numeric: true,
+                cell: (lot) => (
+                  <>
+                    {formatLength(lot.widthM, lengthUnit)} × {formatLength(lot.depthM, lengthUnit)}
+                  </>
+                ),
+              },
+              {
+                id: 'area',
+                header: 'Area',
+                numeric: true,
+                sortable: true,
+                sortKey: (lot) => lot.areaM2,
+                cell: (lot) => (
+                  <span className="font-medium text-ms-ink">
+                    {formatArea(lot.areaM2, areaUnit)}
+                  </span>
+                ),
+              },
+              {
+                id: 'use',
+                header: 'Use',
+                align: 'right',
+                cell: (lot) => {
+                  const isGreen = excludedLotIds.has(lot.id);
+                  return (
+                    lot.kind === 'lot' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleExcludeLot(lot.id);
+                        }}
+                        className="text-[11px] font-medium text-ms-brand hover:underline"
+                      >
+                        {isGreen ? 'Restore Lot' : 'Set Park'}
+                      </button>
+                    )
+                  );
+                },
+              },
+            ]}
+          />
         </div>
       </div>
     </div>

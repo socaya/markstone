@@ -20,6 +20,7 @@ import {
   SectionCard,
   TabsBar,
 } from './ui/DesignSystem';
+import { Table } from './ui/Table';
 
 interface Props {
   parcels: LocalParcelRecord[];
@@ -505,34 +506,46 @@ export const CogoToolsWorkspace: React.FC<Props> = ({
             className="w-full p-2.5 font-mono text-[12px] text-ms-ink mb-2.5"
           />
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-[12px] font-mono">
-              <thead>
-                <tr className="bg-ms-surface-secondary text-[11px] text-ms-secondary font-sans">
-                  <th className="py-1.5 px-2.5">Label</th>
-                  <th className="py-1.5 px-2.5">WGS84 (Lon, Lat)</th>
-                  <th className="py-1.5 px-2.5">UTM WGS84 (E, N)</th>
-                  <th className="py-1.5 px-2.5">Arc 1960 UTM (E, N)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {batchRows.map((r, i) => (
-                  <tr key={i}>
-                    <td className="py-1.5 px-2.5 font-bold text-ms-brand">{r.label}</td>
-                    <td className="py-1.5 px-2.5">
-                      {r.lon.toFixed(7)}, {r.lat.toFixed(7)}
-                    </td>
-                    <td className="py-1.5 px-2.5">
-                      {r.utmE.toFixed(3)}, {r.utmN.toFixed(3)} ({r.utmZone})
-                    </td>
-                    <td className="py-1.5 px-2.5 text-ms-secondary">
-                      {r.arcE.toFixed(3)}, {r.arcN.toFixed(3)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table<(typeof batchRows)[number]>
+            dense
+            rows={batchRows}
+            rowKey={(_r, i) => `batch-${i}`}
+            empty={<>Enter rows above to batch-convert coordinates.</>}
+            columns={[
+              {
+                id: 'label',
+                header: 'Label',
+                cell: (r) => <span className="font-bold text-ms-brand">{r.label}</span>,
+              },
+              {
+                id: 'wgs84',
+                header: 'WGS84 (Lon, Lat)',
+                cell: (r) => (
+                  <span className="font-mono">
+                    {r.lon.toFixed(7)}, {r.lat.toFixed(7)}
+                  </span>
+                ),
+              },
+              {
+                id: 'utmWgs',
+                header: 'UTM WGS84 (E, N)',
+                cell: (r) => (
+                  <span className="font-mono">
+                    {r.utmE.toFixed(3)}, {r.utmN.toFixed(3)} ({r.utmZone})
+                  </span>
+                ),
+              },
+              {
+                id: 'arcUtm',
+                header: 'Arc 1960 UTM (E, N)',
+                cell: (r) => (
+                  <span className="font-mono text-ms-secondary">
+                    {r.arcE.toFixed(3)}, {r.arcN.toFixed(3)}
+                  </span>
+                ),
+              },
+            ]}
+          />
         </SectionCard>
       )}
 
