@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
+  Copy,
   Crosshair,
   Edit3,
+  ExternalLink,
   FileText,
   Layers,
   MapPin,
@@ -16,10 +18,21 @@ import {
   Share2,
   Sliders,
   Square,
+  Triangle,
   Upload,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import {
+  GLOBAL_GEODETIC_CONTROL_POINTS,
+  GLOBAL_GEODETIC_PORTAL_INFO,
+  findNearbyGlobalControlPoints,
+  formatControlDistance,
+  globalControlPointToSurveyPoint,
+  type GlobalContinent,
+  type GlobalControlCoordinateTier,
+  type NearbyGlobalControlResult,
+} from '../data/globalGeodeticControl';
 import {
   formatArea,
   formatBearing,
@@ -52,7 +65,7 @@ import { MapLayersWorkspace } from './MapLayersWorkspace';
 import { SubdivisionWorkspace } from './SubdivisionWorkspace';
 import { SurveyPointsWorkspace } from './SurveyPointsWorkspace';
 import { WorkspaceTopNav } from './WorkspaceTopNav';
-import type { PlatformState } from '../engine/platformStore';
+import { appendAuditEvent, ROLE_LABELS, type PlatformState } from '../engine/platformStore';
 import { ContextMenuButton, type ContextMenuItem } from './ui/ContextMenu';
 import { NoticeBanner, StatusIndicator } from './ui/DesignSystem';
 
@@ -92,6 +105,7 @@ export interface MapExplorerWorkspaceProps {
   areaUnit: AreaUnit;
   lengthUnit: LengthUnit;
   coordFormat: 'dd' | 'dms' | 'utm';
+  defaultNearbyControlRadiusKm?: 25 | 150 | 500 | 2000 | 0;
   selectedEdgeId: string | null;
   focusPartIndex: number | null;
   mapsQuotaExceeded: boolean;
@@ -279,6 +293,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
   areaUnit,
   lengthUnit,
   coordFormat,
+  defaultNearbyControlRadiusKm = 150,
   selectedEdgeId,
   focusPartIndex,
   mapsQuotaExceeded,
@@ -339,6 +354,16 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
   const [legendVisible, setLegendVisible] = useState<boolean>(false);
   const [rtkOpen, setRtkOpen] = useState<boolean>(false);
   const [primaryTieVisible, setPrimaryTieVisible] = useState<boolean>(true);
+  const [nearbyControlVisible, setNearbyControlVisible] = useState<boolean>(true);
+  const [nearbyRadiusKm, setNearbyRadiusKm] = useState<number>(defaultNearbyControlRadiusKm);
+  useEffect(() => {
+    setNearbyRadiusKm(defaultNearbyControlRadiusKm);
+  }, [defaultNearbyControlRadiusKm]);
+  const [nearbyContinent, setNearbyContinent] = useState<GlobalContinent | 'all' | 'Uganda'>('all');
+  const [nearbyTier, setNearbyTier] = useState<GlobalControlCoordinateTier | 'all'>('all');
+  const [beaconSubView, setBeaconSubView] = useState<'global' | 'workspace'>('global');
+  const [selectedControlStation, setSelectedControlStation] =
+    useState<NearbyGlobalControlResult | null>(null);
   const [fillOpacityPct, setFillOpacityPct] = useState<number>(28);
   const [customLayerVis, setCustomLayerVis] = useState<Record<string, boolean>>({});
   const [liveCoord, setLiveCoord] = useState<[number, number] | null>(null);
@@ -477,15 +502,45 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
         setActiveMode((m) => (m === 'draw' || m === 'edit' || m === 'measure' ? 'select' : m));
       }
     };
+    const onSelectedControl = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{ id: string; code: string; lat: number; lon: number }>
+      ).detail;
+      if (!detail) return;
+      const refPos: [number, number] =
+        selectedAnalysis?.centroid ?? liveCoord ?? [32.5835, 0.3465];
+      const allRanked = findNearbyGlobalControlPoints(refPos, {
+        limit: 200,
+      });
+      const rawId = detail.id.replace(/^(geo-net-|ug-net-)/, '');
+      const matched =
+        allRanked.find(
+          (r) =>
+            r.station.id === rawId ||
+            r.station.id === detail.id ||
+            r.station.code.toUpperCase() === detail.code.toUpperCase(),
+        ) ?? null;
+      if (matched) {
+        setSelectedControlStation(matched);
+        setRightTab('summary');
+        setPanelPrefs((prev) => ({
+          ...prev,
+          detailsOpen: true,
+          layersOpen: window.innerWidth < 1280 ? false : prev.layersOpen,
+        }));
+      }
+    };
     document.addEventListener('keydown', onKeyDown);
     window.addEventListener('markstone:map-selected-feature', onSelectedFeature);
     window.addEventListener('markstone:explorer-tool-panel', onToolPanel);
+    window.addEventListener('markstone:map-selected-control', onSelectedControl);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('markstone:map-selected-feature', onSelectedFeature);
       window.removeEventListener('markstone:explorer-tool-panel', onToolPanel);
+      window.removeEventListener('markstone:map-selected-control', onSelectedControl);
     };
-  }, [focusMode, preFocusPanels, activeOverlay, onSelectEdge]);
+  }, [focusMode, preFocusPanels, activeOverlay, onSelectEdge, selectedAnalysis?.centroid, liveCoord, wsSurveyPoints]);
 
   const toggleFocusMode = () => {
     if (!focusMode) {
@@ -765,8 +820,41 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
       setDetailsOpen(true);
       window.dispatchEvent(new CustomEvent('markstone:map-fit-plot'));
       onNotice('success', `Selected and centered parcel "${match.revision.alias}".`);
+      return;
+    }
+    const controlHit = GLOBAL_GEODETIC_CONTROL_POINTS.find(
+      (st) =>
+        st.code.toLowerCase().includes(q.toLowerCase()) ||
+        st.name.toLowerCase().includes(q.toLowerCase()) ||
+        st.cityOrDistrict.toLowerCase().includes(q.toLowerCase()) ||
+        st.country.toLowerCase().includes(q.toLowerCase()) ||
+        (st.domesNumber ?? '').toLowerCase() === q.toLowerCase() ||
+        (st.ntripMountpoint ?? '').toLowerCase() === q.toLowerCase(),
+    );
+    if (controlHit) {
+      setNearbyControlVisible(true);
+      const refPos: [number, number] = selectedAnalysis?.centroid ?? [32.5835, 0.3465];
+      const ranked = findNearbyGlobalControlPoints(refPos, { limit: 150 }).find(
+        (r) => r.station.id === controlHit.id,
+      );
+      if (ranked) setSelectedControlStation(ranked);
+      setDetailsOpen(true);
+      setRightTab('summary');
+      setLiveCoord([controlHit.lon, controlHit.lat]);
+      window.dispatchEvent(
+        new CustomEvent('markstone:map-pan-to', {
+          detail: { lat: controlHit.lat, lng: controlHit.lon, zoom: 14 },
+        }),
+      );
+      onNotice(
+        'success',
+        `Centered geodetic control station ${controlHit.code} (${controlHit.cityOrDistrict}, ${controlHit.country}).`,
+      );
     } else {
-      onNotice('info', `No matching parcel for "${q}". Try parcel name, block, or decimal lat, lon.`);
+      onNotice(
+        'info',
+        `No matching parcel or control station for "${q}". Try parcel name, city, country, IGS code (e.g. ENTB00UGA, WTZR00DEU, GODS00USA), or decimal lat, lon.`,
+      );
     }
   };
 
@@ -777,6 +865,78 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
   const standardPlotEquiv = displayMetrics
     ? (displayMetrics.netM2 / STANDARD_UGANDA_PLOT_M2).toFixed(2)
     : null;
+
+  const nearbyReferenceCoord: [number, number] = selectedAnalysis?.centroid ?? [32.5835, 0.3465];
+
+  const nearbyGlobalStations = useMemo(
+    () =>
+      findNearbyGlobalControlPoints(nearbyReferenceCoord, {
+        maxRadiusKm: nearbyRadiusKm > 0 ? nearbyRadiusKm : undefined,
+        continent: nearbyContinent,
+        tier: nearbyTier,
+        query: leftTab === 'beacons' ? layerFilter : '',
+        limit: 100,
+      }),
+    [nearbyReferenceCoord, nearbyRadiusKm, nearbyContinent, nearbyTier, leftTab, layerFilter],
+  );
+
+  const handleAdoptNationalControlPoint = (
+    item: NearbyGlobalControlResult,
+    linkToSelectedParcel = false,
+  ) => {
+    const existing = wsSurveyPoints.find(
+      (p) => p.code.toUpperCase() === item.station.code.toUpperCase(),
+    );
+    let targetPoint = existing;
+    if (!targetPoint) {
+      targetPoint = globalControlPointToSurveyPoint(item.station, activeWorkspace.id);
+      const nextPlatform = appendAuditEvent(
+        {
+          ...platformState,
+          surveyPoints: [targetPoint, ...platformState.surveyPoints],
+        },
+        {
+          actorName: ROLE_LABELS[platformState.activeRole],
+          actorRole: platformState.activeRole,
+          action: 'primary_markstone.registered',
+          targetType: 'survey_point',
+          targetId: targetPoint.id,
+          summary: `Adopted geodetic control station ${targetPoint.code} (${item.station.cityOrDistrict}, ${item.station.country}) into workspace.`,
+        },
+      );
+      setPlatformState(nextPlatform);
+    }
+
+    if (linkToSelectedParcel && selectedParcel && onUpdateParcelMetadata && targetPoint) {
+      onUpdateParcelMetadata(selectedParcel.id, {
+        ...selectedParcel.metadata,
+        primaryMarkstoneId: targetPoint.id,
+        primaryMarkstoneCode: targetPoint.code,
+      });
+      onNotice(
+        'success',
+        `Linked ${targetPoint.code} (${formatControlDistance(item.distanceM)} away) as primary control tie for "${selectedParcel.revision.alias}".`,
+      );
+    } else if (targetPoint) {
+      onNotice(
+        'success',
+        existing
+          ? `${targetPoint.code} is already in your workspace beacons.`
+          : `Added ${targetPoint.code} (${item.station.cityOrDistrict}, ${item.station.country}) to workspace control beacons.`,
+      );
+    }
+  };
+
+  const handleToggleNearbyControl = () => {
+    const next = !nearbyControlVisible;
+    setNearbyControlVisible(next);
+    onNotice(
+      'info',
+      next
+        ? `Showing ${nearbyGlobalStations.length} nearby geodetic control points (${nearbyRadiusKm > 0 ? `within ${nearbyRadiusKm} km` : 'global 2026 network'}).`
+        : 'Hidden nearby geodetic control points overlay.',
+    );
+  };
 
   const effectiveMapLayers = useMemo(
     () =>
@@ -792,7 +952,18 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
     [wsMapLayers, surveyLayers.roadReserves, customLayerVis],
   );
 
-  const effectiveSurveyPoints = surveyLayers.controlPoints ? wsSurveyPoints : [];
+  const effectiveSurveyPoints = useMemo(() => {
+    const base = surveyLayers.controlPoints ? [...wsSurveyPoints] : [];
+    if (!nearbyControlVisible) return base;
+    const existingCodes = new Set(base.map((p) => p.code.toUpperCase()));
+    const networkOverlayPoints: SurveyPointRecord[] = nearbyGlobalStations
+      .filter((r) => !existingCodes.has(r.station.code.toUpperCase()))
+      .map((r) => ({
+        ...globalControlPointToSurveyPoint(r.station, activeWorkspace.id),
+        id: `geo-net-${r.station.id}`,
+      }));
+    return [...base, ...networkOverlayPoints];
+  }, [surveyLayers.controlPoints, wsSurveyPoints, nearbyControlVisible, nearbyGlobalStations, activeWorkspace.id]);
 
   return (
     <div
@@ -835,6 +1006,8 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
           roadsVisible={surveyLayers.roadReserves}
           allBlocksVisible={allBlocksVisible}
           pinsVisible={pinsVisible}
+          nearbyControlVisible={nearbyControlVisible}
+          nearbyControlCount={nearbyGlobalStations.length}
           legendVisible={legendVisible}
           rtkOpen={rtkOpen}
           primaryTieVisible={primaryTieVisible}
@@ -898,6 +1071,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
           }
           onToggleAllBlocks={handleToggleAllBlocks}
           onTogglePins={handleTogglePins}
+          onToggleNearbyControl={handleToggleNearbyControl}
           onToggleLegend={handleToggleLegend}
           onToggleRtk={handleToggleRtk}
           onTogglePrimaryTie={handleTogglePrimaryTie}
@@ -1196,13 +1370,18 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                         onChange: handleToggleAllBlocks,
                       },
                       {
-                        label: 'Control points & beacons',
+                        label: 'Workspace beacons',
                         checked: surveyLayers.controlPoints,
                         onChange: () =>
                           setSurveyLayers((s) => ({ ...s, controlPoints: !s.controlPoints })),
                       },
                       {
-                        label: 'Primary markstone tie',
+                        label: `Nearby geodetic control (${nearbyGlobalStations.length})`,
+                        checked: nearbyControlVisible,
+                        onChange: handleToggleNearbyControl,
+                      },
+                      {
+                        label: 'Control tie line (dotted)',
                         checked: primaryTieVisible,
                         onChange: handleTogglePrimaryTie,
                       },
@@ -1244,6 +1423,49 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                       </span>
                     </label>
                   ))}
+
+                  {/* Nearby Global 2026 Geodetic Control Radius & Quick Filter (Map View Options) */}
+                  {nearbyControlVisible && (
+                    <div
+                      data-testid="nearby-control-layer-options"
+                      className="bg-[var(--msb-subtle)] p-2.5 space-y-2 text-[12px]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="ms-nearby-radius" className="text-[var(--msb-secondary)]">
+                          Nearby radius
+                        </label>
+                        <select
+                          id="ms-nearby-radius"
+                          value={nearbyRadiusKm}
+                          onChange={(e) => setNearbyRadiusKm(Number(e.target.value))}
+                          className="h-7 px-2 text-[12px] font-mono bg-[var(--msb-surface)] text-[var(--msb-text)] cursor-pointer"
+                        >
+                          <option value={25}>Within 25 km</option>
+                          <option value={150}>Within 150 km</option>
+                          <option value={500}>Within 500 km</option>
+                          <option value={2000}>Within 2,000 km</option>
+                          <option value={0}>
+                            Global ({GLOBAL_GEODETIC_CONTROL_POINTS.length})
+                          </option>
+                        </select>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-[var(--msb-secondary)]">
+                          ▲ Navy: IGS20 2026 · △ Ochre: Regional Hub
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLeftTab('beacons');
+                            setBeaconSubView('global');
+                          }}
+                          className="text-[11px] font-bold text-[var(--msb-link)] hover:underline cursor-pointer shrink-0"
+                        >
+                          Browse
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Inline Layer Display Properties */}
@@ -1334,12 +1556,207 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
               </div>
             )}
 
-            {/* TAB 3: BEACONS & PRIMARY MARKSTONES */}
+            {/* TAB 3: BEACONS & GLOBAL 2026 GEODETIC CONTROL NETWORK */}
             {leftTab === 'beacons' && (
-              <div className="space-y-3">
-                {filteredBeacons.length === 0 ? (
+              <div className="space-y-3" data-testid="explorer-beacons-panel">
+                <div className="grid grid-cols-2 gap-1 bg-[var(--msb-subtle)] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setBeaconSubView('global')}
+                    className={`h-7 px-2 text-[11px] font-bold cursor-pointer ${
+                      beaconSubView === 'global'
+                        ? 'bg-[var(--msb-surface)] text-[var(--msb-text)]'
+                        : 'text-[var(--msb-secondary)] hover:text-[var(--msb-text)]'
+                    }`}
+                  >
+                    Global 2026 ({nearbyGlobalStations.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBeaconSubView('workspace')}
+                    className={`h-7 px-2 text-[11px] font-bold cursor-pointer ${
+                      beaconSubView === 'workspace'
+                        ? 'bg-[var(--msb-surface)] text-[var(--msb-text)]'
+                        : 'text-[var(--msb-secondary)] hover:text-[var(--msb-text)]'
+                    }`}
+                  >
+                    Workspace ({filteredBeacons.length})
+                  </button>
+                </div>
+
+                {beaconSubView === 'global' ? (
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                      <select
+                        aria-label="Filter continent or country"
+                        value={nearbyContinent}
+                        onChange={(e) =>
+                          setNearbyContinent(e.target.value as GlobalContinent | 'all' | 'Uganda')
+                        }
+                        className="h-7 px-1.5 bg-[var(--msb-subtle)] text-[var(--msb-text)] cursor-pointer"
+                      >
+                        <option value="all">All Global ({GLOBAL_GEODETIC_CONTROL_POINTS.length})</option>
+                        <option value="Uganda">Uganda (UGRF + IGS)</option>
+                        <option value="Africa">Africa (AFREF)</option>
+                        <option value="Europe">Europe (EUREF)</option>
+                        <option value="North America">North America</option>
+                        <option value="South America">South America (SIRGAS)</option>
+                        <option value="Asia">Asia (APREF)</option>
+                        <option value="Oceania">Oceania</option>
+                      </select>
+                      <select
+                        aria-label="Filter nearby radius"
+                        value={nearbyRadiusKm}
+                        onChange={(e) => setNearbyRadiusKm(Number(e.target.value))}
+                        className="h-7 px-1.5 bg-[var(--msb-subtle)] text-[var(--msb-text)] cursor-pointer"
+                      >
+                        <option value={25}>Within 25 km</option>
+                        <option value={150}>Within 150 km</option>
+                        <option value={500}>Within 500 km</option>
+                        <option value={2000}>Within 2,000 km</option>
+                        <option value={0}>Any distance</option>
+                      </select>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <select
+                        aria-label="Filter control station source tier"
+                        value={nearbyTier}
+                        onChange={(e) =>
+                          setNearbyTier(e.target.value as GlobalControlCoordinateTier | 'all')
+                        }
+                        className="h-7 px-1.5 bg-[var(--msb-subtle)] text-[var(--msb-text)] cursor-pointer flex-1 min-w-0"
+                      >
+                        <option value="all">
+                          All sources ({GLOBAL_GEODETIC_CONTROL_POINTS.length})
+                        </option>
+                        <option value="published_igs_2026">
+                          Published IGS20 / ITRF2020 (
+                          {
+                            GLOBAL_GEODETIC_CONTROL_POINTS.filter(
+                              (s) => s.coordinateTier === 'published_igs_2026',
+                            ).length
+                          }
+                          )
+                        </option>
+                        <option value="regional_hub_indicative">
+                          Uganda UGRF Hubs (
+                          {
+                            GLOBAL_GEODETIC_CONTROL_POINTS.filter(
+                              (s) => s.coordinateTier === 'regional_hub_indicative',
+                            ).length
+                          }
+                          )
+                        </option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={handleToggleNearbyControl}
+                        className={`h-7 px-2 font-bold cursor-pointer shrink-0 ${
+                          nearbyControlVisible
+                            ? 'bg-[#2354AC] text-white'
+                            : 'bg-[var(--msb-subtle)] text-[var(--msb-secondary)]'
+                        }`}
+                      >
+                        {nearbyControlVisible ? 'On map' : 'Show map'}
+                      </button>
+                    </div>
+
+                    {nearbyGlobalStations.length === 0 ? (
+                      <p className="text-[12px] text-[var(--msb-secondary)]">
+                        No geodetic control stations within this radius/filter. Widen radius or choose &ldquo;Any distance&rdquo;.
+                      </p>
+                    ) : (
+                      <div className="space-y-1 -mx-3.5">
+                        {nearbyGlobalStations.map((item) => {
+                          const isPublished = item.station.coordinateTier === 'published_igs_2026';
+                          const isActive = selectedControlStation?.station.id === item.station.id;
+                          return (
+                            <button
+                              key={item.station.id}
+                              type="button"
+                              data-testid={`nearby-control-item-${item.station.code}`}
+                              onClick={() => {
+                                setNearbyControlVisible(true);
+                                setSelectedControlStation(item);
+                                setRightTab('summary');
+                                setDetailsOpen(true);
+                                setLiveCoord([item.station.lon, item.station.lat]);
+                                window.dispatchEvent(
+                                  new CustomEvent('markstone:map-pan-to', {
+                                    detail: {
+                                      lat: item.station.lat,
+                                      lng: item.station.lon,
+                                      zoom: 14,
+                                    },
+                                  }),
+                                );
+                                if (isMobileViewport) setLayersOpen(false);
+                              }}
+                              className={`w-full px-3.5 py-2.5 text-left transition-colors cursor-pointer space-y-0.5 ${
+                                isActive
+                                  ? 'bg-[var(--msb-selected)]'
+                                  : 'hover:bg-[var(--msb-subtle)]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--msb-text)] truncate">
+                                  <Triangle
+                                    className={`w-3 h-3 shrink-0 ${
+                                      isPublished ? 'text-[#2354AC]' : 'text-[#B44200]'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="font-mono truncate">{item.station.code}</span>
+                                </span>
+                                <span className="font-mono text-[11px] font-bold text-[var(--msb-text)] tabular-nums shrink-0">
+                                  {formatControlDistance(item.distanceM)}
+                                </span>
+                              </div>
+                              <div className="text-[12px] text-[var(--msb-secondary)] truncate">
+                                {item.station.cityOrDistrict}, {item.station.country}
+                              </div>
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--msb-secondary)]">
+                                <span className="truncate">{item.station.network}</span>
+                                <span className="font-mono tabular-nums shrink-0">
+                                  {formatBearing(item.forwardBearingDeg)}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="bg-[var(--msb-subtle)] p-2.5 text-[11px] text-[var(--msb-secondary)] space-y-1">
+                      <div className="font-bold text-[var(--msb-text)]">
+                        Global 2026 Reference Catalog
+                      </div>
+                      <p className="leading-snug">
+                        Preloaded with {GLOBAL_GEODETIC_PORTAL_INFO.catalogEdition} core stations plus Uganda UGRF hubs. Verify full monument sheets on{' '}
+                        <a
+                          href={GLOBAL_GEODETIC_PORTAL_INFO.igsPortalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[var(--msb-link)] font-semibold hover:underline"
+                        >
+                          IGS
+                        </a>{' '}
+                        or{' '}
+                        <a
+                          href={GLOBAL_GEODETIC_PORTAL_INFO.ugandaUgrfUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[var(--msb-link)] font-semibold hover:underline"
+                        >
+                          ugrf.mlhud.go.ug/sbc
+                        </a>
+                        .
+                      </p>
+                    </div>
+                  </div>
+                ) : filteredBeacons.length === 0 ? (
                   <p className="text-[13px] text-[var(--msb-secondary)]">
-                    No control points or primary markstones match this filter.
+                    No workspace beacons or primary markstones match this filter.
                   </p>
                 ) : (
                   <div className="space-y-1 -mx-3.5">
@@ -1380,12 +1797,13 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                     ))}
                   </div>
                 )}
+
                 <button
                   type="button"
                   onClick={() => setActiveOverlay('beacons')}
                   className="w-full h-9 px-3 text-[13px] font-bold bg-[var(--msb-subtle)] text-[var(--msb-text)] hover:bg-[var(--msb-selected)] cursor-pointer"
                 >
-                  Open Control Register overlay
+                  Open Control Register &amp; CSV Import
                 </button>
               </div>
             )}
@@ -1733,6 +2151,185 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                     <Scissors className="w-3.5 h-3.5" />
                     <span>Divide land &amp; plan roads</span>
                   </button>
+                </div>
+              </div>
+            )}
+
+            {/* Selected Global 2026 Control Station Inspector Card */}
+            {rightTab !== 'tool' && selectedControlStation && (
+              <div
+                data-testid="selected-control-station-card"
+                className="bg-[var(--msb-subtle)] p-3.5 space-y-2.5 text-[12px]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-mono text-[13px] font-bold text-[var(--msb-text)]">
+                      <Triangle
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          selectedControlStation.station.coordinateTier === 'published_igs_2026'
+                            ? 'text-[#2354AC]'
+                            : 'text-[#B44200]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>{selectedControlStation.station.code}</span>
+                    </div>
+                    <div className="text-[12px] font-semibold text-[var(--msb-text)] leading-snug mt-0.5">
+                      {selectedControlStation.station.name}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedControlStation(null)}
+                    className="text-[var(--msb-secondary)] hover:text-[var(--msb-text)] cursor-pointer shrink-0"
+                    aria-label="Close control station details"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="text-[11px] text-[var(--msb-secondary)]">
+                  <span
+                    className={`font-bold ${
+                      selectedControlStation.station.coordinateTier === 'published_igs_2026'
+                        ? 'text-[#35662C]'
+                        : 'text-[#B44200]'
+                    }`}
+                  >
+                    {selectedControlStation.station.coordinateTier === 'published_igs_2026'
+                      ? `${selectedControlStation.station.referenceFrame} (${selectedControlStation.station.epoch})`
+                      : 'Regional Hub · Verify pillar at ugrf.mlhud.go.ug'}
+                  </span>
+                  {' · '}
+                  <span>
+                    {selectedControlStation.station.cityOrDistrict}, {selectedControlStation.station.country}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 bg-[var(--msb-surface)] p-2.5 font-mono text-[11px] tabular-nums">
+                  <div>
+                    <div className="font-sans text-[10px] text-[var(--msb-secondary)]">Distance from site</div>
+                    <div className="font-bold text-[var(--msb-text)]">
+                      {formatControlDistance(selectedControlStation.distanceM)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-sans text-[10px] text-[var(--msb-secondary)]">True bearing</div>
+                    <div className="font-bold text-[var(--msb-text)]">
+                      {formatBearing(selectedControlStation.forwardBearingDeg)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-sans text-[10px] text-[var(--msb-secondary)]">WGS84 / ITRF2020</div>
+                    <div className="text-[var(--msb-text)]">
+                      {selectedControlStation.station.lat.toFixed(6)}°, {selectedControlStation.station.lon.toFixed(6)}°
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-sans text-[10px] text-[var(--msb-secondary)]">Ellipsoidal height</div>
+                    <div className="text-[var(--msb-text)]">
+                      {selectedControlStation.station.elevationM.toFixed(1)} meters
+                    </div>
+                  </div>
+                  <div className="col-span-2">
+                    <div className="font-sans text-[10px] text-[var(--msb-secondary)]">
+                      WGS84 UTM Zone {selectedControlStation.wgs84Utm.zone}
+                      {selectedControlStation.wgs84Utm.hemisphere}
+                    </div>
+                    <div className="text-[var(--msb-text)]">
+                      E {selectedControlStation.wgs84Utm.easting.toFixed(2)} meters · N{' '}
+                      {selectedControlStation.wgs84Utm.northing.toFixed(2)} meters
+                    </div>
+                  </div>
+                  {selectedControlStation.arc1960 && (
+                    <div className="col-span-2">
+                      <div className="font-sans text-[10px] text-[var(--msb-secondary)]">
+                        Arc 1960 UTM Zone {selectedControlStation.arc1960.zone}
+                        {selectedControlStation.arc1960.hemisphere} (East Africa)
+                      </div>
+                      <div className="text-[var(--msb-text)]">
+                        E {selectedControlStation.arc1960.easting.toFixed(2)} meters · N{' '}
+                        {selectedControlStation.arc1960.northing.toFixed(2)} meters
+                      </div>
+                    </div>
+                  )}
+                  {(selectedControlStation.station.domesNumber ||
+                    selectedControlStation.station.ntripMountpoint) && (
+                    <div className="col-span-2 text-[var(--msb-secondary)]">
+                      {selectedControlStation.station.domesNumber
+                        ? `DOMES ${selectedControlStation.station.domesNumber}`
+                        : ''}
+                      {selectedControlStation.station.domesNumber &&
+                      selectedControlStation.station.ntripMountpoint
+                        ? ' · '
+                        : ''}
+                      {selectedControlStation.station.ntripMountpoint
+                        ? `Mountpoint ${selectedControlStation.station.ntripMountpoint}`
+                        : ''}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.dispatchEvent(
+                        new CustomEvent('markstone:map-pan-to', {
+                          detail: {
+                            lat: selectedControlStation.station.lat,
+                            lng: selectedControlStation.station.lon,
+                            zoom: 15,
+                          },
+                        }),
+                      );
+                    }}
+                    className="h-7 px-2 text-[11px] font-bold bg-[var(--msb-surface)] text-[var(--msb-text)] hover:bg-[var(--msb-selected)] cursor-pointer"
+                  >
+                    Zoom
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAdoptNationalControlPoint(selectedControlStation, false)}
+                    className="h-7 px-2 text-[11px] font-bold bg-[var(--msb-surface)] text-[var(--msb-text)] hover:bg-[var(--msb-selected)] cursor-pointer"
+                  >
+                    Add to workspace
+                  </button>
+                  {selectedParcel && onUpdateParcelMetadata && (
+                    <button
+                      type="button"
+                      onClick={() => handleAdoptNationalControlPoint(selectedControlStation, true)}
+                      className="h-7 px-2 text-[11px] font-bold bg-[#FF6500] text-[#191F24] hover:opacity-90 cursor-pointer"
+                    >
+                      Tie to parcel
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const st = selectedControlStation.station;
+                      const utm = selectedControlStation.wgs84Utm;
+                      const arcPart = selectedControlStation.arc1960
+                        ? ` | Arc1960 UTM ${selectedControlStation.arc1960.zone}${selectedControlStation.arc1960.hemisphere} E ${selectedControlStation.arc1960.easting.toFixed(2)} N ${selectedControlStation.arc1960.northing.toFixed(2)}`
+                        : '';
+                      const txt = `${st.code} (${st.name}, ${st.country}) | ${st.referenceFrame} | Lat ${st.lat.toFixed(6)}, Lon ${st.lon.toFixed(6)}, H ${st.elevationM.toFixed(1)} meters | WGS84 UTM ${utm.zone}${utm.hemisphere} E ${utm.easting.toFixed(2)} N ${utm.northing.toFixed(2)}${arcPart}`;
+                      navigator.clipboard?.writeText(txt).catch(() => {});
+                      onNotice('info', `Copied coordinates for ${st.code}.`);
+                    }}
+                    className="h-7 px-2 text-[11px] font-semibold bg-[var(--msb-surface)] text-[var(--msb-secondary)] hover:text-[var(--msb-text)] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" aria-hidden="true" />
+                    <span>Copy</span>
+                  </button>
+                  <a
+                    href={selectedControlStation.station.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-7 px-2 text-[11px] font-semibold text-[var(--msb-link)] hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Source</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
                 </div>
               </div>
             )}

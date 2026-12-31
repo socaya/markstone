@@ -655,7 +655,7 @@ const MapGeometryOverlays: React.FC<OverlayRendererProps> = ({
               icon: {
                 path: 'M 0,-1 0,1',
                 strokeOpacity: 1,
-                strokeColor: '#4f46e5',
+                strokeColor: '#2354AC',
                 scale: 2.5,
               },
               offset: '0',
@@ -1060,27 +1060,53 @@ const MapReadyMarkers: React.FC<{
           );
         })}
 
-      {/* Nearby / Linked Survey Control Points, Primary Markstones & Beacons */}
+      {/* Nearby / Linked Survey Control Points, Primary Markstones & Global 2026 IGS20 / UGRF Stations */}
       {showControlPoints &&
-        nearbyPoints.slice(0, 60).map((pt) => {
+        nearbyPoints.slice(0, 100).map((pt) => {
+          const isNationalNet = pt.id.startsWith('geo-net-') || pt.id.startsWith('ug-net-');
+          const isPublishedNational = isNationalNet && Boolean(pt.isOfficialPrimary && pt.status === 'verified');
           const isPrimary = isPrimaryMarkstonePoint(pt);
+          const handleInspectControl = () => {
+            window.dispatchEvent(
+              new CustomEvent('markstone:map-selected-control', {
+                detail: {
+                  id: pt.id,
+                  code: pt.code,
+                  lat: pt.lat,
+                  lon: pt.lon,
+                },
+              }),
+            );
+          };
           return (
             <AdvancedMarker
               key={pt.id}
               position={{ lat: pt.lat, lng: pt.lon }}
+              onClick={handleInspectControl}
               title={
-                isPrimary
-                  ? `Primary Markstone ${pt.code} (${pt.controlOrder ?? 'Control'}) — ${pt.name}${pt.authority ? ` · ${pt.authority}` : ''}`
-                  : `${pt.code} (${pt.pointType}) — ${pt.monumentType}`
+                isNationalNet
+                  ? `${pt.code} — ${pt.name} (${isPublishedNational ? 'Published IGS / UGRF Site Log' : 'UGRF Regional Hub · Verify at ugrf.mlhud.go.ug'})`
+                  : isPrimary
+                    ? `Primary Markstone ${pt.code} (${pt.controlOrder ?? 'Control'}) — ${pt.name}${pt.authority ? ` · ${pt.authority}` : ''}`
+                    : `${pt.code} (${pt.pointType}) — ${pt.monumentType}`
               }
             >
-              {isPrimary ? (
-                <div className="px-2 py-0.5 bg-ms-info text-white ring-2 ring-white text-[11px] font-mono font-bold shadow-md whitespace-nowrap flex items-center gap-1">
+              {isNationalNet ? (
+                <div
+                  className={`px-2 py-0.5 text-white ring-2 ring-white text-[11px] font-mono font-bold shadow-md whitespace-nowrap flex items-center gap-1 cursor-pointer ${
+                    isPublishedNational ? 'bg-[#2354AC]' : 'bg-[#B44200]'
+                  }`}
+                >
+                  <span>{isPublishedNational ? '▲' : '△'}</span>
+                  <span>{pt.code}</span>
+                </div>
+              ) : isPrimary ? (
+                <div className="px-2 py-0.5 bg-[#2354AC] text-white ring-2 ring-white text-[11px] font-mono font-bold shadow-md whitespace-nowrap flex items-center gap-1 cursor-pointer">
                   <span>▲</span>
                   <span>{pt.code}</span>
                 </div>
               ) : (
-                <div className="px-1.5 py-0.5 bg-ms-brand text-ms-brand-fg font-semibold text-[11px] font-mono font-semibold shadow-sm whitespace-nowrap">
+                <div className="px-1.5 py-0.5 bg-[#FF6500] text-[#191F24] font-semibold text-[11px] font-mono shadow-sm whitespace-nowrap cursor-pointer">
                   ◆ {pt.code}
                 </div>
               )}
@@ -1849,6 +1875,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     if (!surveyPoints.length) return [];
     const linkedPrimaryId = selectedParcel?.metadata?.primaryMarkstoneId;
     return surveyPoints.filter((pt) => {
+      if (pt.id.startsWith('geo-net-') || pt.id.startsWith('ug-net-')) return true;
       if (pt.parcelId === selectedParcel?.id) return true;
       if (linkedPrimaryId && pt.id === linkedPrimaryId) return true;
       if (activePrimaryTie && pt.id === activePrimaryTie.station.id) return true;
@@ -3795,10 +3822,14 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                     <span>Portfolio Parcels</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 bg-ms-info text-white text-[8px] flex items-center justify-center shrink-0">
+                    <span className="w-3 h-3 bg-[#2354AC] text-white text-[8px] flex items-center justify-center shrink-0">
                       ▲
                     </span>
-                    <span>Primary Markstone &amp; Geodesic Tie</span>
+                    <span>Published IGS20 / ITRF2020 (2026) Station</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-0 border-t-2 border-dotted border-[#2354AC] inline-block shrink-0" />
+                    <span>Control tie line (P1 to linked station)</span>
                   </div>
                   {overlaps.length > 0 && (
                     <div className="space-y-0.5">

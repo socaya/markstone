@@ -1,9 +1,0 @@
-<resources>
-    <style name="Theme.Markstone" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/msb_canvas</item>
-        <item name="android:statusBarColor">@color/msb_navigation</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:colorAccent">@color/msb_action</item>
-        <item name="android:windowLightStatusBar">false</item>
-    </style>
-</resources>

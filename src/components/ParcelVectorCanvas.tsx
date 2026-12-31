@@ -633,14 +633,16 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  // Nearby / linked control beacons
+  // Nearby / linked control beacons & Uganda National Control Network stations
   const nearbyBeacons = useMemo(() => {
     if (!surveyPoints.length) return [];
     const c = selectedAnalysis?.centroid ?? [32.5825, 0.3456];
     return surveyPoints.filter(
       (pt) =>
+        pt.id.startsWith('geo-net-') ||
+        pt.id.startsWith('ug-net-') ||
         pt.parcelId === selectedParcel?.id ||
-        approxKmBetween(c[1], c[0], pt.lat, pt.lon) <= 15
+        approxKmBetween(c[1], c[0], pt.lat, pt.lon) <= 60
     );
   }, [surveyPoints, selectedParcel?.id, selectedAnalysis?.centroid]);
 
@@ -1910,16 +1912,32 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             </g>
           )}
 
-          {/* Survey Control Beacons & Markstones */}
+          {/* Survey Control Beacons, Primary Markstones & Uganda National UGRF/IGS Stations */}
           {showBeacons &&
             nearbyBeacons.map((pt) => {
               const [bx, by] = toScreen([pt.lon, pt.lat]);
               if (bx < -40 || bx > CANVAS_W + 40 || by < -40 || by > CANVAS_H + 40) return null;
               const isSelected = selectedBeacon?.id === pt.id;
+              const isNationalNet = pt.id.startsWith('geo-net-') || pt.id.startsWith('ug-net-');
+              const isPublishedNational = isNationalNet && Boolean(pt.isOfficialPrimary && pt.status === 'verified');
               const prov = classifySurveyPointProvenance(pt);
-              const isSample = prov.kind === 'synthetic_sample';
-              const tagText = isSample ? `${pt.code} · Sample` : pt.code;
-              const badgeFill = isSelected ? '#FF6500' : isSample ? '#44484E' : '#2354AC';
+              const isSample = !isNationalNet && prov.kind === 'synthetic_sample';
+              const tagText = isNationalNet
+                ? isPublishedNational
+                  ? `${pt.code} · IGS20`
+                  : `${pt.code} · UGRF`
+                : isSample
+                  ? `${pt.code} · Sample`
+                  : pt.code;
+              const badgeFill = isSelected
+                ? '#FF6500'
+                : isNationalNet
+                  ? isPublishedNational
+                    ? '#2354AC'
+                    : '#B44200'
+                  : isSample
+                    ? '#44484E'
+                    : '#2354AC';
               const badgeTextFill = isSelected ? '#191F24' : '#ffffff';
               return (
                 <g
@@ -1929,20 +1947,38 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                     if (rulerMode || drawMode) return;
                     e.stopPropagation();
                     setSelectedBeacon(isSelected ? null : pt);
+                    window.dispatchEvent(
+                      new CustomEvent('markstone:map-selected-control', {
+                        detail: {
+                          id: pt.id,
+                          code: pt.code,
+                          lat: pt.lat,
+                          lon: pt.lon,
+                        },
+                      }),
+                    );
                   }}
                 >
-                  <polygon
-                    points={`${bx},${by - 7} ${bx + 7},${by} ${bx},${by + 7} ${bx - 7},${by}`}
-                    fill={badgeFill}
-                    stroke="#ffffff"
-                    strokeWidth={1.5}
-                  />
+                  {isNationalNet ? (
+                    <polygon
+                      points={`${bx},${by - 8} ${bx + 8},${by + 6} ${bx - 8},${by + 6}`}
+                      fill={badgeFill}
+                      stroke="#ffffff"
+                      strokeWidth={1.5}
+                    />
+                  ) : (
+                    <polygon
+                      points={`${bx},${by - 7} ${bx + 7},${by} ${bx},${by + 7} ${bx - 7},${by}`}
+                      fill={badgeFill}
+                      stroke="#ffffff"
+                      strokeWidth={1.5}
+                    />
+                  )}
                   <rect
                     x={bx + 9}
                     y={by - 8}
                     width={Math.max(54, tagText.length * 6.2 + 12)}
                     height={16}
-                    rx={3}
                     fill={badgeFill}
                   />
                   <text

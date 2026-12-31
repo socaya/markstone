@@ -20,6 +20,10 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  GLOBAL_GEODETIC_CONTROL_POINTS,
+  GLOBAL_GEODETIC_PORTAL_INFO,
+} from '../data/globalGeodeticControl';
+import {
   ALL_ACCESS_MODES,
   applyPlanningImport,
   canManagePlanningProfile,
@@ -324,7 +328,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
   return (
     <div className="space-y-4" data-testid="surveying-planning-settings">
       {/* Header banner showing active jurisdiction, version, and review status */}
-      <div className="bg-ms-surface border border-ms-border p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-ms-surface p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-bold font-display text-ms-ink">
@@ -368,7 +372,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
 
       <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-4">
         {/* Left searchable 11-module rail */}
-        <div className="bg-ms-surface border border-ms-border p-3 space-y-2 h-fit">
+        <div className="bg-ms-surface p-3 space-y-2 h-fit">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-ms-muted absolute left-2.5 top-2.5" />
             <input
@@ -377,7 +381,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
               onChange={(e) => setModuleSearch(e.target.value)}
               placeholder="Search 11 modules..."
               aria-label="Search surveying and land planning modules"
-              className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-ms-surface-secondary border border-ms-border text-ms-ink"
+              className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-ms-surface-secondary text-ms-ink"
             />
           </div>
           <nav aria-label="Surveying and land planning modules" className="space-y-1">
@@ -543,6 +547,14 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                   >
                     <Download className="w-3.5 h-3.5 mr-1" /> Export CSV
                   </Button>
+                </div>
+              </div>
+
+              <div className="bg-ms-surface-secondary p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="text-ms-ink">
+                  <strong>{GLOBAL_GEODETIC_CONTROL_POINTS.length} preloaded {GLOBAL_GEODETIC_PORTAL_INFO.catalogEdition} reference stations</strong>{' '}
+                  are available in Map Explorer &amp; Survey Control Register (including{' '}
+                  {GLOBAL_GEODETIC_CONTROL_POINTS.filter((s) => s.country === 'Uganda').length} Uganda MLHUD UGRF hubs and published IGS20/ITRF2020 global stations). Import official CSV datasets from ugrf.mlhud.go.ug/sbc below or in the full Control Register.
                 </div>
               </div>
 

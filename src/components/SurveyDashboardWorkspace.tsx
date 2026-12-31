@@ -37,10 +37,7 @@ import type {
   WorkspaceRole,
   WorkspaceTenant,
 } from '../types/parcel';
-import {
-  StatusIndicator,
-  type OperationalStatus,
-} from './ui/DesignSystem';
+import type { OperationalStatus } from './ui/DesignSystem';
 import { Table } from './ui/Table';
 
 export type DashboardRouteTarget =
@@ -104,13 +101,14 @@ function mapSurveyStatus(status: SurveyRecord['status']): { key: OperationalStat
   }
 }
 
+// Strict Markstone Brand tonal ramp (Charcoal, Brand Orange, Burnt Orange, Neutral Slates)
 const TENURE_COLORS: Record<string, string> = {
-  Freehold: '#2354AC',
+  Freehold: '#191F24',
   Mailo: '#FF6500',
-  Leasehold: '#35662C',
+  Leasehold: '#4A545E',
   Customary: '#B44200',
-  Other: '#44484E',
-  Unspecified: '#767D84',
+  Other: '#76808A',
+  Unspecified: '#BCC3CA',
 };
 
 export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> = ({
@@ -489,12 +487,12 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
           }
           className="group text-left bg-[var(--msb-surface)] hover:bg-[var(--msb-selected)] p-4 transition-colors cursor-pointer relative overflow-hidden"
         >
-          <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#2354AC]" aria-hidden="true" />
+          <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#FF6500]" aria-hidden="true" />
           <div className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[var(--msb-secondary)]">
             <span>{isPersonal ? 'Measured Land Portfolio' : 'Total Measured Land'}</span>
             <ArrowUpRight className="w-4 h-4 text-[var(--msb-secondary)] opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
-          <div className="mt-2 font-mono text-[22px] leading-tight font-bold tabular-nums text-[#2354AC]">
+          <div className="mt-2 font-mono text-[22px] leading-tight font-bold tabular-nums text-[var(--msb-text)]">
             {formatArea(totalNetAreaM2, areaUnit)}
           </div>
           <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] text-[var(--msb-secondary)]">
@@ -518,7 +516,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
           }
           className="group text-left bg-[var(--msb-surface)] hover:bg-[var(--msb-selected)] p-4 transition-colors cursor-pointer relative overflow-hidden"
         >
-          <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#FF6500]" aria-hidden="true" />
+          <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#191F24]" aria-hidden="true" />
           <div className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[var(--msb-secondary)]">
             <span>{isPersonal ? 'Field & Remote Surveys' : canReadProjects ? 'Active Projects' : 'My Assignments'}</span>
             <ArrowUpRight className="w-4 h-4 text-[var(--msb-secondary)] opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -548,7 +546,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             }
             className="group text-left bg-[var(--msb-surface)] hover:bg-[var(--msb-selected)] p-4 transition-colors cursor-pointer relative overflow-hidden"
           >
-            <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#35662C]" aria-hidden="true" />
+            <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#191F24]" aria-hidden="true" />
             <div className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[var(--msb-secondary)]">
               <span>Saved Plans &amp; Exports</span>
               <ArrowUpRight className="w-4 h-4 text-[var(--msb-secondary)] opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -573,7 +571,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             }
             className="group text-left bg-[var(--msb-surface)] hover:bg-[var(--msb-selected)] p-4 transition-colors cursor-pointer relative overflow-hidden"
           >
-            <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#35662C]" aria-hidden="true" />
+            <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#191F24]" aria-hidden="true" />
             <div className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[var(--msb-secondary)]">
               <span>QA Review Queue</span>
               <ArrowUpRight className="w-4 h-4 text-[var(--msb-secondary)] opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -601,7 +599,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             }
             className="group text-left bg-[var(--msb-surface)] hover:bg-[var(--msb-selected)] p-4 transition-colors cursor-pointer relative overflow-hidden"
           >
-            <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#35662C]" aria-hidden="true" />
+            <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#191F24]" aria-hidden="true" />
             <div className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[var(--msb-secondary)]">
               <span>Outstanding Receivables</span>
               <ArrowUpRight className="w-4 h-4 text-[var(--msb-secondary)] opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -625,7 +623,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             }
             className="group text-left bg-[var(--msb-surface)] hover:bg-[var(--msb-selected)] p-4 transition-colors cursor-pointer relative overflow-hidden"
           >
-            <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#35662C]" aria-hidden="true" />
+            <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#191F24]" aria-hidden="true" />
             <div className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[var(--msb-secondary)]">
               <span>Deliverables</span>
               <ArrowUpRight className="w-4 h-4 text-[var(--msb-secondary)] opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -654,7 +652,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             className="absolute top-0 left-0 right-0 h-[3px]"
             style={{
               backgroundColor:
-                overlapFindings.length > 0 || openConflicts.length > 0 ? '#B44200' : '#35662C',
+                overlapFindings.length > 0 || openConflicts.length > 0 ? '#FF6500' : '#191F24',
             }}
             aria-hidden="true"
           />
@@ -665,17 +663,17 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
           <div className="mt-2 flex items-center gap-2 text-[19px] leading-tight font-bold text-[var(--msb-text)]">
             {overlapFindings.length > 0 ? (
               <>
-                <AlertTriangle className="w-5 h-5 text-[#B44200] shrink-0" />
+                <AlertTriangle className="w-5 h-5 text-[#FF6500] shrink-0" />
                 <span>{overlapFindings.length} Overlap Alert{overlapFindings.length === 1 ? '' : 's'}</span>
               </>
             ) : openConflicts.length > 0 ? (
               <>
-                <AlertTriangle className="w-5 h-5 text-[#B44200] shrink-0" />
+                <AlertTriangle className="w-5 h-5 text-[#FF6500] shrink-0" />
                 <span>{openConflicts.length} Sync Conflict{openConflicts.length === 1 ? '' : 's'}</span>
               </>
             ) : (
               <>
-                <CheckCircle2 className="w-5 h-5 text-[#35662C] shrink-0" />
+                <CheckCircle2 className="w-5 h-5 text-[var(--msb-text)] shrink-0" />
                 <span>0 Boundary Overlaps</span>
               </>
             )}
@@ -702,7 +700,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
               onClick={onStartNewSurvey}
               className="h-8 px-3 bg-[var(--msb-subtle)] hover:bg-[var(--msb-selected)] text-[var(--msb-text)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Compass className="w-3.5 h-3.5 text-[#2354AC]" aria-hidden="true" />
+              <Compass className="w-3.5 h-3.5 text-[#FF6500]" aria-hidden="true" />
               <span>New Field Survey</span>
             </button>
           )}
@@ -731,7 +729,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             }
             className="h-8 px-3 bg-[var(--msb-subtle)] hover:bg-[var(--msb-selected)] text-[var(--msb-text)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Scissors className="w-3.5 h-3.5 text-[#2354AC]" aria-hidden="true" />
+            <Scissors className="w-3.5 h-3.5 text-[var(--msb-secondary)]" aria-hidden="true" />
             <span>Divide Land &amp; Parcels</span>
           </button>
           {!isPersonal && (
@@ -747,7 +745,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
               }
               className="h-8 px-3 bg-[var(--msb-subtle)] hover:bg-[var(--msb-selected)] text-[var(--msb-text)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Briefcase className="w-3.5 h-3.5 text-[#2354AC]" aria-hidden="true" />
+              <Briefcase className="w-3.5 h-3.5 text-[var(--msb-secondary)]" aria-hidden="true" />
               <span>Assignments ({visibleSurveys.filter((s) => assignedSurveyIds.has(s.id)).length})</span>
             </button>
           )}
@@ -764,7 +762,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
               }
               className="h-8 px-3 bg-[var(--msb-subtle)] hover:bg-[var(--msb-selected)] text-[var(--msb-text)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <ClipboardCheck className="w-3.5 h-3.5 text-[#35662C]" aria-hidden="true" />
+              <ClipboardCheck className="w-3.5 h-3.5 text-[var(--msb-secondary)]" aria-hidden="true" />
               <span>Review Queue ({reviewQueueSurveys.length})</span>
             </button>
           )}
@@ -779,7 +777,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             }
             className="h-8 px-3 bg-[var(--msb-subtle)] hover:bg-[var(--msb-selected)] text-[var(--msb-text)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Calculator className="w-3.5 h-3.5 text-[#2354AC]" aria-hidden="true" />
+            <Calculator className="w-3.5 h-3.5 text-[var(--msb-secondary)]" aria-hidden="true" />
             <span>COGO &amp; CRS Tools</span>
           </button>
           <button
@@ -793,7 +791,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             }
             className="h-8 px-3 bg-[var(--msb-subtle)] hover:bg-[var(--msb-selected)] text-[var(--msb-text)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <FileOutput className="w-3.5 h-3.5 text-[#2354AC]" aria-hidden="true" />
+            <FileOutput className="w-3.5 h-3.5 text-[var(--msb-secondary)]" aria-hidden="true" />
             <span>Reports &amp; Exports</span>
           </button>
         </div>
@@ -849,9 +847,9 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                           <path
                             key={`${item.id}-p-${pIdx}`}
                             d={part.d}
-                            fill={isHovered ? 'rgba(255, 101, 0, 0.28)' : 'rgba(35, 84, 172, 0.14)'}
+                            fill={isHovered ? 'rgba(255, 101, 0, 0.24)' : 'rgba(25, 31, 36, 0.10)'}
                             fillRule="evenodd"
-                            stroke={isHovered ? '#FF6500' : '#2354AC'}
+                            stroke={isHovered ? '#FF6500' : '#191F24'}
                             strokeWidth={isHovered ? 2.4 : 1.5}
                           />
                         ))}
@@ -973,24 +971,24 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
               </div>
               <div className="bg-[var(--msb-surface)] p-2.5">
                 <div className="text-[11px] text-[var(--msb-secondary)]">In Review</div>
-                <div className="mt-1 font-mono text-[18px] font-bold text-[#2354AC]">
+                <div className="mt-1 font-mono text-[18px] font-bold text-[var(--msb-text)]">
                   {reviewQueueSurveys.length}
                 </div>
                 <div className="mt-1 h-1 bg-[var(--msb-subtle)]">
                   <div
-                    className="h-full bg-[#2354AC]"
+                    className="h-full bg-[#545E67]"
                     style={{ width: `${Math.round((reviewQueueSurveys.length / totalSurveyCount) * 100)}%` }}
                   />
                 </div>
               </div>
               <div className="bg-[var(--msb-surface)] p-2.5">
                 <div className="text-[11px] text-[var(--msb-secondary)]">Completed</div>
-                <div className="mt-1 font-mono text-[18px] font-bold text-[#35662C]">
+                <div className="mt-1 font-mono text-[18px] font-bold text-[var(--msb-text)]">
                   {completedSurveys.length}
                 </div>
                 <div className="mt-1 h-1 bg-[var(--msb-subtle)]">
                   <div
-                    className="h-full bg-[#35662C]"
+                    className="h-full bg-[#191F24]"
                     style={{ width: `${Math.round((completedSurveys.length / totalSurveyCount) * 100)}%` }}
                   />
                 </div>
@@ -1197,8 +1195,18 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                           {`R${curRev?.versionNumber ?? 1}`} · {s.type} · {s.updatedAtUtc.slice(0, 10)}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <StatusIndicator status={st.key} label={st.label} />
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            st.key === 'rejected' || st.key === 'review'
+                              ? 'text-[#B44200]'
+                              : st.key === 'approved'
+                                ? 'text-[var(--msb-text)]'
+                                : 'text-[var(--msb-secondary)]'
+                          }`}
+                        >
+                          {st.label}
+                        </span>
                         <span className="text-[12px] font-semibold text-[var(--msb-link)]">
                           {s.status === 'draft' || s.status === 'changes_requested' ? 'Resume' : 'Open'}
                         </span>

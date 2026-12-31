@@ -11,18 +11,62 @@ export const PARCELS_STORAGE_KEY = 'markstone_local_parcels_v1';
 export const DRAFT_STORAGE_KEY = 'markstone_field_draft_v1';
 export const PREFS_STORAGE_KEY = 'markstone_user_prefs_v1';
 
+export type DefaultCaptureMode = 'gnss_corners' | 'satellite_plot' | 'walk_track' | 'traverse';
+export type DefaultMonumentKind = 'concrete_markstone' | 'iron_pin' | 'brass_plaque' | 'stone_cairn' | 'wooden_peg';
+export type OverlapGuardMode = 'warn_trim' | 'block_commit';
+export type PreferredCrsId = 'wgs84_utm_auto' | 'arc1960_utm36n' | 'arc1960_utm36s' | 'itrf2020_global';
+export type BearingDisplayFormat = 'azimuth_deg' | 'azimuth_dms' | 'quadrant';
+
+export interface NtripCasterProfile {
+  enabled: boolean;
+  label: string;
+  host: string;
+  port: number;
+  mountpoint: string;
+  streamFormat: 'RTCM3.3' | 'RTCM3.2';
+}
+
 export interface UserPreferences {
   areaUnit: AreaUnit;
   lengthUnit: LengthUnit;
   coordFormat: 'dd' | 'dms' | 'utm';
   gnssGateM: 3 | 5 | 10;
+  defaultCaptureMode: DefaultCaptureMode;
+  gnssMinSamples: 5 | 15 | 30;
+  defaultMonumentType: DefaultMonumentKind;
+  overlapGuardMode: OverlapGuardMode;
+  autoTieControl: boolean;
+  preferredCrs: PreferredCrsId;
+  bearingFormat: BearingDisplayFormat;
+  coordPrecision: 5 | 6 | 7;
+  defaultNearbyControlRadiusKm: 25 | 150 | 500 | 2000 | 0;
+  ntripProfile: NtripCasterProfile;
 }
+
+export const DEFAULT_NTRIP_PROFILE: NtripCasterProfile = {
+  enabled: false,
+  label: 'Uganda MLHUD UGRF CORS',
+  host: 'ugrf.mlhud.go.ug',
+  port: 2101,
+  mountpoint: 'ENTB',
+  streamFormat: 'RTCM3.3',
+};
 
 export const DEFAULT_PREFS: UserPreferences = {
   areaUnit: 'acres',
   lengthUnit: 'm',
   coordFormat: 'dd',
   gnssGateM: 5,
+  defaultCaptureMode: 'gnss_corners',
+  gnssMinSamples: 15,
+  defaultMonumentType: 'concrete_markstone',
+  overlapGuardMode: 'warn_trim',
+  autoTieControl: true,
+  preferredCrs: 'wgs84_utm_auto',
+  bearingFormat: 'azimuth_deg',
+  coordPrecision: 6,
+  defaultNearbyControlRadiusKm: 150,
+  ntripProfile: DEFAULT_NTRIP_PROFILE,
 };
 
 export interface PersistedDraft {
@@ -52,13 +96,76 @@ export function loadPreferences(): UserPreferences {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw) as Partial<UserPreferences>;
+    const validCaptureModes: DefaultCaptureMode[] = ['gnss_corners', 'satellite_plot', 'walk_track', 'traverse'];
+    const validMonuments: DefaultMonumentKind[] = ['concrete_markstone', 'iron_pin', 'brass_plaque', 'stone_cairn', 'wooden_peg'];
+    const validOverlapModes: OverlapGuardMode[] = ['warn_trim', 'block_commit'];
+    const validCrs: PreferredCrsId[] = ['wgs84_utm_auto', 'arc1960_utm36n', 'arc1960_utm36s', 'itrf2020_global'];
+    const validBearings: BearingDisplayFormat[] = ['azimuth_deg', 'azimuth_dms', 'quadrant'];
+    const validRadii = [25, 150, 500, 2000, 0] as const;
+
+    const rawNtrip = parsed.ntripProfile;
+    const ntripProfile: NtripCasterProfile =
+      rawNtrip && typeof rawNtrip === 'object'
+        ? {
+            enabled: Boolean(rawNtrip.enabled),
+            label: typeof rawNtrip.label === 'string' && rawNtrip.label.trim() ? rawNtrip.label : DEFAULT_NTRIP_PROFILE.label,
+            host: typeof rawNtrip.host === 'string' && rawNtrip.host.trim() ? rawNtrip.host : DEFAULT_NTRIP_PROFILE.host,
+            port:
+              typeof rawNtrip.port === 'number' && Number.isFinite(rawNtrip.port) && rawNtrip.port > 0 && rawNtrip.port <= 65535
+                ? Math.round(rawNtrip.port)
+                : DEFAULT_NTRIP_PROFILE.port,
+            mountpoint:
+              typeof rawNtrip.mountpoint === 'string' && rawNtrip.mountpoint.trim()
+                ? rawNtrip.mountpoint
+                : DEFAULT_NTRIP_PROFILE.mountpoint,
+            streamFormat: rawNtrip.streamFormat === 'RTCM3.2' ? 'RTCM3.2' : 'RTCM3.3',
+          }
+        : DEFAULT_NTRIP_PROFILE;
+
     return {
       areaUnit: parsed.areaUnit ?? DEFAULT_PREFS.areaUnit,
       lengthUnit: parsed.lengthUnit ?? DEFAULT_PREFS.lengthUnit,
       coordFormat: parsed.coordFormat ?? DEFAULT_PREFS.coordFormat,
-      gnssGateM: parsed.gnssGateM === 3 || parsed.gnssGateM === 5 || parsed.gnssGateM === 10
-        ? parsed.gnssGateM
-        : DEFAULT_PREFS.gnssGateM,
+      gnssGateM:
+        parsed.gnssGateM === 3 || parsed.gnssGateM === 5 || parsed.gnssGateM === 10
+          ? parsed.gnssGateM
+          : DEFAULT_PREFS.gnssGateM,
+      defaultCaptureMode:
+        parsed.defaultCaptureMode && validCaptureModes.includes(parsed.defaultCaptureMode)
+          ? parsed.defaultCaptureMode
+          : DEFAULT_PREFS.defaultCaptureMode,
+      gnssMinSamples:
+        parsed.gnssMinSamples === 5 || parsed.gnssMinSamples === 15 || parsed.gnssMinSamples === 30
+          ? parsed.gnssMinSamples
+          : DEFAULT_PREFS.gnssMinSamples,
+      defaultMonumentType:
+        parsed.defaultMonumentType && validMonuments.includes(parsed.defaultMonumentType)
+          ? parsed.defaultMonumentType
+          : DEFAULT_PREFS.defaultMonumentType,
+      overlapGuardMode:
+        parsed.overlapGuardMode && validOverlapModes.includes(parsed.overlapGuardMode)
+          ? parsed.overlapGuardMode
+          : DEFAULT_PREFS.overlapGuardMode,
+      autoTieControl:
+        typeof parsed.autoTieControl === 'boolean' ? parsed.autoTieControl : DEFAULT_PREFS.autoTieControl,
+      preferredCrs:
+        parsed.preferredCrs && validCrs.includes(parsed.preferredCrs)
+          ? parsed.preferredCrs
+          : DEFAULT_PREFS.preferredCrs,
+      bearingFormat:
+        parsed.bearingFormat && validBearings.includes(parsed.bearingFormat)
+          ? parsed.bearingFormat
+          : DEFAULT_PREFS.bearingFormat,
+      coordPrecision:
+        parsed.coordPrecision === 5 || parsed.coordPrecision === 6 || parsed.coordPrecision === 7
+          ? parsed.coordPrecision
+          : DEFAULT_PREFS.coordPrecision,
+      defaultNearbyControlRadiusKm:
+        typeof parsed.defaultNearbyControlRadiusKm === 'number' &&
+        (validRadii as readonly number[]).includes(parsed.defaultNearbyControlRadiusKm)
+          ? (parsed.defaultNearbyControlRadiusKm as 25 | 150 | 500 | 2000 | 0)
+          : DEFAULT_PREFS.defaultNearbyControlRadiusKm,
+      ntripProfile,
     };
   } catch {
     return DEFAULT_PREFS;

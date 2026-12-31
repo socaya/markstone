@@ -1654,6 +1654,7 @@ export function App() {
           areaUnit={areaUnit}
           lengthUnit={lengthUnit}
           coordFormat={preferences.coordFormat}
+          defaultNearbyControlRadiusKm={preferences.defaultNearbyControlRadiusKm}
           selectedEdgeId={selectedEdgeId}
           focusPartIndex={focusPartIndex}
           mapsQuotaExceeded={mapsQuotaExceeded}
@@ -2915,6 +2916,17 @@ export function App() {
                     }));
                     void handlePushCloudSync();
                   }}
+                  onRetryAllSyncQueue={() => {
+                    setPlatformState((prev) => ({
+                      ...prev,
+                      syncQueue: (prev.syncQueue ?? []).map((q) =>
+                        q.workspaceId === activeWorkspace.id && (q.status === 'failed' || q.status === 'pending')
+                          ? { ...q, status: 'pending', attempts: q.attempts + 1 }
+                          : q
+                      ),
+                    }));
+                    void handlePushCloudSync();
+                  }}
                   onResolveConflict={handleResolveConflict}
                   onRestoreDeletedParcel={handleRestoreDeletedParcel}
                   onImportRevisions={handleImportRevisions}
@@ -2922,6 +2934,9 @@ export function App() {
                   onApiActivity={() => setApiCallCount((c) => c + 1)}
                   onAudit={appendAudit}
                   onOperationsChange={() => setDataRevisionKey((k) => k + 1)}
+                  darkTheme={darkTheme}
+                  onToggleTheme={() => setDarkTheme((d) => !d)}
+                  onOpenAccountModal={() => setAccountOpen(true)}
                   navV2Enabled={navV2Enabled}
                   onToggleNavV2={(next) => {
                     setNavV2Enabled(next);

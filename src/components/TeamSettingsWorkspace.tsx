@@ -43,6 +43,8 @@ interface Props {
   mode: 'team' | 'settings';
   platform: PlatformState;
   onUpdatePlatform: (next: PlatformState) => void;
+  onChangeAreaUnit?: (unit: AreaUnit) => void;
+  onChangeLengthUnit?: (unit: LengthUnit) => void;
   onSyncPush?: () => Promise<void>;
   onSyncPull?: () => Promise<void>;
   syncBusy?: boolean;
@@ -61,6 +63,8 @@ export const TeamSettingsWorkspace: React.FC<Props> = ({
   mode,
   platform,
   onUpdatePlatform,
+  onChangeAreaUnit,
+  onChangeLengthUnit,
   onSyncPush,
   onSyncPull,
   syncBusy = false,
@@ -211,6 +215,8 @@ export const TeamSettingsWorkspace: React.FC<Props> = ({
       }
     );
     onUpdatePlatform(updated);
+    onChangeAreaUnit?.(settingsDraft.defaultAreaUnit);
+    onChangeLengthUnit?.(settingsDraft.defaultLengthUnit);
     setFeedback('Workspace profile, surveyor seal, and measurement defaults saved.');
   };
 
@@ -516,19 +522,19 @@ export const TeamSettingsWorkspace: React.FC<Props> = ({
     <div className="space-y-2.5">
       <PageHeader
         title="Workspace Settings & Firm Seal"
-        description={`Configure official letterhead, surveyor registration seal, tolerances, and PostgreSQL cloud sync for ${activeWs.name}.`}
+        description={`Configure official letterhead, surveyor registration seal, tolerances, and cloud sync for ${activeWs.name}.`}
         actions={
           <div className="flex items-center gap-1.5">
             {onSyncPull && (
               <Button variant="secondary" size="sm" disabled={syncBusy} onClick={() => void onSyncPull()}>
                 <RefreshCw className={`w-3.5 h-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
-                Pull PostgreSQL
+                Pull Cloud Snapshot
               </Button>
             )}
             {onSyncPush && (
               <Button variant="primary" size="sm" disabled={syncBusy} onClick={() => void onSyncPush()}>
                 <CloudUpload className="w-3.5 h-3.5" />
-                {syncBusy ? 'Syncing…' : 'Sync to PostgreSQL'}
+                {syncBusy ? 'Syncing…' : 'Sync Now'}
               </Button>
             )}
           </div>
@@ -639,11 +645,11 @@ export const TeamSettingsWorkspace: React.FC<Props> = ({
                   }
                   className="w-full h-8 px-2 text-[12px] text-ms-ink"
                 >
-                  <option value="m2">m²</option>
-                  <option value="ha">Hectares (ha)</option>
+                  <option value="m2">Square meters</option>
+                  <option value="ha">Hectares</option>
                   <option value="acres">Acres</option>
                   <option value="decimals">Decimals</option>
-                  <option value="ft2">ft²</option>
+                  <option value="ft2">Square feet</option>
                 </select>
               </label>
               <label className="block space-y-1">
@@ -658,9 +664,10 @@ export const TeamSettingsWorkspace: React.FC<Props> = ({
                   }
                   className="w-full h-8 px-2 text-[12px] text-ms-ink"
                 >
-                  <option value="m">Meters (m)</option>
-                  <option value="ft">Feet (ft)</option>
-                  <option value="km">Kilometers (km)</option>
+                  <option value="m">Meters</option>
+                  <option value="ft">Feet</option>
+                  <option value="yd">Yards</option>
+                  <option value="km">Kilometers</option>
                 </select>
               </label>
               <label className="block space-y-1">

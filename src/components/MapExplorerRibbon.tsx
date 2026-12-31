@@ -27,6 +27,7 @@ import {
   Scissors,
   Search,
   Share2,
+  Triangle,
   Upload,
 } from 'lucide-react';
 
@@ -49,6 +50,8 @@ export interface MapExplorerRibbonProps {
   roadsVisible: boolean;
   allBlocksVisible: boolean;
   pinsVisible: boolean;
+  nearbyControlVisible?: boolean;
+  nearbyControlCount?: number;
   legendVisible: boolean;
   rtkOpen: boolean;
   primaryTieVisible: boolean;
@@ -72,6 +75,7 @@ export interface MapExplorerRibbonProps {
   onToggleRoads: () => void;
   onToggleAllBlocks: () => void;
   onTogglePins: () => void;
+  onToggleNearbyControl?: () => void;
   onToggleLegend: () => void;
   onToggleRtk: () => void;
   onTogglePrimaryTie: () => void;
@@ -135,6 +139,8 @@ export const MapExplorerRibbon: React.FC<MapExplorerRibbonProps> = ({
   roadsVisible,
   allBlocksVisible,
   pinsVisible,
+  nearbyControlVisible = true,
+  nearbyControlCount = 0,
   legendVisible,
   rtkOpen,
   primaryTieVisible,
@@ -157,6 +163,7 @@ export const MapExplorerRibbon: React.FC<MapExplorerRibbonProps> = ({
   onToggleRoads,
   onToggleAllBlocks,
   onTogglePins,
+  onToggleNearbyControl,
   onToggleLegend,
   onToggleRtk,
   onTogglePrimaryTie,
@@ -757,6 +764,20 @@ export const MapExplorerRibbon: React.FC<MapExplorerRibbonProps> = ({
               >
                 <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Corner pins</span>
+              </button>
+
+              <button
+                type="button"
+                data-ribbon-cmd="nearby-control"
+                aria-pressed={nearbyControlVisible}
+                onClick={() => onToggleNearbyControl?.()}
+                title="Show or hide nearby Uganda national geodetic control points (IGS / MLHUD UGRF)"
+                className={toggleBtn(nearbyControlVisible)}
+              >
+                <Triangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Nearby control{nearbyControlCount > 0 ? ` (${nearbyControlCount})` : ''}
+                </span>
               </button>
 
               <button

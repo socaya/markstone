@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   Import,
   Landmark,
@@ -13,15 +14,24 @@ import {
   Plus,
   Trash2,
   Triangle,
+  Upload,
   X,
 } from 'lucide-react';
+import {
+  GLOBAL_GEODETIC_CONTROL_POINTS,
+  GLOBAL_GEODETIC_PORTAL_INFO,
+  globalControlPointToSurveyPoint,
+  parseOfficialControlPointsCsv,
+  type GlobalContinent,
+  type GlobalControlCoordinateTier,
+  type GlobalGeodeticControlPoint,
+} from '../data/globalGeodeticControl';
 import { wgs84ToUtm } from '../engine/advancedSurvey';
 import { solveCogoInverse, wgs84ToArc1960Utm } from '../engine/geodesyTools';
 import { getOfflineBlob, putOfflineBlob } from '../engine/offlineBlobDb';
 import { appendAuditEvent, ROLE_LABELS, type PlatformState } from '../engine/platformStore';
 import { normalizeGeometryToParts } from '../engine/surveyEngine';
 import {
-  UGANDA_PRIMARY_MARKSTONE_CATALOG,
   classifySurveyPointProvenance,
   isPrimaryMarkstonePoint,
 } from '../engine/ugandaSurveyStandards';
@@ -96,6 +106,13 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
   const [filterType, setFilterType] = useState<'all' | SurveyPointType>('all');
   const [search, setSearch] = useState('');
   const [showCreate, setShowCreate] = useState(false);
+  const [showGlobalCatalog, setShowGlobalCatalog] = useState(false);
+  const [catalogContinent, setCatalogContinent] = useState<'all' | 'Uganda' | GlobalContinent>('all');
+  const [catalogTier, setCatalogTier] = useState<'all' | GlobalControlCoordinateTier>('all');
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [showCsvImport, setShowCsvImport] = useState(false);
+  const [csvInput, setCsvInput] = useState('');
+  const [csvErrors, setCsvErrors] = useState<string[]>([]);
   const [editingPointId, setEditingPointId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
@@ -272,35 +289,38 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
     setFeedback(`Saved ${isPrimary ? 'Primary Markstone' : 'survey point'} ${pt.code}.`);
   };
 
-  const handleLoadUgandaPrimaryCatalog = () => {
-    const existingCodes = new Set(points.map((p) => p.code.toUpperCase()));
-    const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const existingPointCodes = useMemo(
+    () => new Set(points.map((p) => p.code.trim().toUpperCase())),
+    [points]
+  );
+
+  const filteredGlobalCatalog = useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase();
+    return GLOBAL_GEODETIC_CONTROL_POINTS.filter((st) => {
+      if (catalogContinent === 'Uganda') {
+        if (st.countryCode !== 'UG') return false;
+      } else if (catalogContinent !== 'all' && st.continent !== catalogContinent) {
+        return false;
+      }
+      if (catalogTier !== 'all' && st.coordinateTier !== catalogTier) return false;
+      if (!q) return true;
+      return `${st.code} ${st.name} ${st.cityOrDistrict} ${st.country} ${st.continent} ${st.subRegion} ${st.network} ${st.domesNumber ?? ''} ${st.ntripMountpoint ?? ''}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [catalogContinent, catalogTier, catalogSearch]);
+
+  const importGlobalStations = (stations: GlobalGeodeticControlPoint[], label: string) => {
+    const seen = new Set(points.map((p) => p.code.trim().toUpperCase()));
     const created: SurveyPointRecord[] = [];
-    for (const st of UGANDA_PRIMARY_MARKSTONE_CATALOG) {
-      if (existingCodes.has(st.code.toUpperCase())) continue;
-      created.push({
-        id: `pt-pm-${st.code.toLowerCase()}-${Date.now()}`,
-        workspaceId: wsId,
-        parcelId: '',
-        code: st.code,
-        name: st.name,
-        pointType: 'primary_markstone',
-        monumentType: 'concrete_markstone',
-        isOfficialPrimary: false,
-        controlOrder: st.controlOrder,
-        authority: st.authority,
-        datum: st.datum,
-        lon: st.lon,
-        lat: st.lat,
-        elevationM: st.elevationM,
-        accuracyM: null,
-        status: 'observed',
-        notes: `${st.district} (${st.notes})`,
-        observedAtUtc: nowIso,
-      });
+    for (const st of stations) {
+      const codeKey = st.code.trim().toUpperCase();
+      if (seen.has(codeKey)) continue;
+      seen.add(codeKey);
+      created.push(globalControlPointToSurveyPoint(st, wsId));
     }
     if (created.length === 0) {
-      setFeedback('All Uganda Primary Markstone reference stations are already in this workspace.');
+      setFeedback(`All selected ${label} are already in this workspace.`);
       return;
     }
     const next = appendAuditEvent(
@@ -311,13 +331,63 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
         action: 'primary_markstone.catalog_imported',
         targetType: 'workspace',
         targetId: wsId,
-        summary: `Imported ${created.length} Uganda Primary Markstone reference stations (synthetic/indicative).`,
+        summary: `Imported ${created.length} Global 2026 Geodetic Control station${created.length === 1 ? '' : 's'} (${label}).`,
+      }
+    );
+    onUpdatePlatform(next);
+    const publishedCount = created.filter((c) => c.isOfficialPrimary).length;
+    const hubCount = created.length - publishedCount;
+    const provenanceNote =
+      hubCount > 0
+        ? ` (${publishedCount} published IGS20/ITRF2020 · ${hubCount} regional hub reference${hubCount === 1 ? '' : 's'} — verify monument cards before legal filing)`
+        : ' (published IGS20 / ITRF2020 2026 coordinates)';
+    setFeedback(`Imported ${created.length} station${created.length === 1 ? '' : 's'}${provenanceNote}.`);
+  };
+
+  const handleImportOfficialCsv = () => {
+    const parsed = parseOfficialControlPointsCsv(csvInput, wsId);
+    setCsvErrors(parsed.errors);
+    if (parsed.points.length === 0) return;
+
+    const seen = new Set(points.map((p) => p.code.trim().toUpperCase()));
+    const created = parsed.points.filter((pt) => {
+      const key = pt.code.trim().toUpperCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (created.length === 0) {
+      setFeedback('All stations in the CSV sheet already exist in this workspace.');
+      return;
+    }
+    const next = appendAuditEvent(
+      { ...platform, surveyPoints: [...created, ...platform.surveyPoints] },
+      {
+        actorName: ROLE_LABELS[platform.activeRole],
+        actorRole: platform.activeRole,
+        action: 'primary_markstone.csv_imported',
+        targetType: 'workspace',
+        targetId: wsId,
+        summary: `Imported ${created.length} official control station${created.length === 1 ? '' : 's'} from CSV/TSV coordinate sheet.`,
       }
     );
     onUpdatePlatform(next);
     setFeedback(
-      `Imported ${created.length} Uganda Primary Markstone reference stations (synthetic/indicative — verify official MLHUD Entebbe coordinates for legal filings).`
+      `Imported ${created.length} official control station${created.length === 1 ? '' : 's'} from coordinate sheet.`
     );
+    if (parsed.errors.length === 0) {
+      setCsvInput('');
+      setShowCsvImport(false);
+    }
+  };
+
+  const handleCsvFileUpload = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      setCsvInput(String(reader.result ?? ''));
+      setCsvErrors([]);
+    };
+    reader.readAsText(file);
   };
 
   const handleImportParcelCorners = () => {
@@ -684,9 +754,27 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
         description="Manage Survey Control Points (geodetic stations, horizontal/vertical benchmarks, CORS, and legacy Primary Markstone aliases), coordinate revisions, field verification, and Tie to Control Point calculations."
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button variant="secondary" size="sm" onClick={handleLoadUgandaPrimaryCatalog}>
+            <Button
+              variant={showGlobalCatalog ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => {
+                setShowGlobalCatalog((v) => !v);
+                setShowCsvImport(false);
+              }}
+            >
               <Landmark className="w-3.5 h-3.5" />
-              Uganda Primary Ref Set
+              Global 2026 Control ({GLOBAL_GEODETIC_CONTROL_POINTS.length})
+            </Button>
+            <Button
+              variant={showCsvImport ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => {
+                setShowCsvImport((v) => !v);
+                setShowGlobalCatalog(false);
+              }}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Import Control CSV
             </Button>
             <Button variant="secondary" size="sm" onClick={handleImportParcelCorners}>
               <Import className="w-3.5 h-3.5" />
@@ -726,13 +814,344 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
             <span>{feedback}</span>
             <button
               type="button"
-              className="text-[11px] font-semibold underline"
+              className="text-[11px] font-semibold underline cursor-pointer"
               onClick={() => setFeedback(null)}
             >
               Dismiss
             </button>
           </div>
         </NoticeBanner>
+      )}
+
+      {showGlobalCatalog && (
+        <SectionCard
+          title="Global Geodetic Control Database — 2026 (ITRF2020 / IGS20 & Regional CORS)"
+          description={`${GLOBAL_GEODETIC_PORTAL_INFO.referenceFrame} · Preloaded with ${GLOBAL_GEODETIC_CONTROL_POINTS.filter((s) => s.coordinateTier === 'published_igs_2026').length} published IGS20 core stations worldwide + ${GLOBAL_GEODETIC_CONTROL_POINTS.filter((s) => s.coordinateTier === 'regional_hub_indicative').length} Uganda MLHUD UGRF hubs`}
+          actions={
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() =>
+                  importGlobalStations(
+                    filteredGlobalCatalog.filter(
+                      (s) => s.coordinateTier === 'published_igs_2026'
+                    ),
+                    'Published IGS20 / ITRF2020 stations'
+                  )
+                }
+                disabled={
+                  filteredGlobalCatalog.filter((s) => s.coordinateTier === 'published_igs_2026')
+                    .length === 0
+                }
+              >
+                Import Published IGS20 (
+                {
+                  filteredGlobalCatalog.filter((s) => s.coordinateTier === 'published_igs_2026')
+                    .length
+                }
+                )
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  importGlobalStations(
+                    filteredGlobalCatalog,
+                    `${filteredGlobalCatalog.length} filtered global stations`
+                  )
+                }
+                disabled={filteredGlobalCatalog.length === 0}
+              >
+                Import Filtered ({filteredGlobalCatalog.length})
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setShowGlobalCatalog(false)}>
+                <X className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          }
+        >
+          <div data-testid="global-control-catalog-panel" className="space-y-2.5">
+            <div className="bg-ms-surface-secondary px-3 py-2 text-[12px] text-ms-secondary flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-semibold text-ms-ink">2026 Provenance:</span>{' '}
+                {
+                  GLOBAL_GEODETIC_CONTROL_POINTS.filter(
+                    (s) => s.coordinateTier === 'published_igs_2026'
+                  ).length
+                }{' '}
+                stations carry published IGS20 / ITRF2020 site-log coordinates &amp; DOMES IDs (
+                <span className="font-semibold text-ms-link">▲ Published IGS20</span>);{' '}
+                {
+                  GLOBAL_GEODETIC_CONTROL_POINTS.filter(
+                    (s) => s.coordinateTier === 'regional_hub_indicative'
+                  ).length
+                }{' '}
+                Uganda UGRF regional hubs carry indicative hub coordinates (
+                <span className="font-semibold text-ms-warning">△ Regional Hub</span>). For official
+                RINEX/SINEX or monument cards, verify on IGS/ITRF or Uganda UGRF SBC.
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <a
+                  href={GLOBAL_GEODETIC_PORTAL_INFO.igsPortalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-ms-link hover:underline"
+                >
+                  IGS20 Network
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <a
+                  href={GLOBAL_GEODETIC_PORTAL_INFO.itrfPortalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-ms-link hover:underline"
+                >
+                  ITRF2020
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <a
+                  href={GLOBAL_GEODETIC_PORTAL_INFO.ugandaUgrfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-ms-link hover:underline"
+                >
+                  UGRF SBC
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={catalogSearch}
+                onChange={(e) => setCatalogSearch(e.target.value)}
+                placeholder="Search code, city, country, continent, DOMES…"
+                aria-label="Search global 2026 control points"
+                className="h-8 px-2.5 text-[12px] text-ms-ink flex-1 min-w-[200px]"
+              />
+              <select
+                value={catalogContinent}
+                onChange={(e) =>
+                  setCatalogContinent(e.target.value as 'all' | 'Uganda' | GlobalContinent)
+                }
+                aria-label="Filter global control points by continent or country"
+                className="h-8 px-2 text-[12px] text-ms-ink"
+              >
+                <option value="all">
+                  All Global ({GLOBAL_GEODETIC_CONTROL_POINTS.length})
+                </option>
+                <option value="Uganda">
+                  Uganda ({GLOBAL_GEODETIC_CONTROL_POINTS.filter((s) => s.countryCode === 'UG').length})
+                </option>
+                {(['Africa', 'Europe', 'North America', 'South America', 'Asia', 'Oceania'] as const).map(
+                  (cont) => {
+                    const cnt = GLOBAL_GEODETIC_CONTROL_POINTS.filter(
+                      (s) => s.continent === cont
+                    ).length;
+                    return (
+                      <option key={cont} value={cont}>
+                        {cont} ({cnt})
+                      </option>
+                    );
+                  }
+                )}
+              </select>
+              <select
+                value={catalogTier}
+                onChange={(e) =>
+                  setCatalogTier(e.target.value as 'all' | GlobalControlCoordinateTier)
+                }
+                aria-label="Filter global control points by source tier"
+                className="h-8 px-2 text-[12px] text-ms-ink"
+              >
+                <option value="all">All Sources ({GLOBAL_GEODETIC_CONTROL_POINTS.length})</option>
+                <option value="published_igs_2026">
+                  Published IGS20 / ITRF2020 (
+                  {
+                    GLOBAL_GEODETIC_CONTROL_POINTS.filter(
+                      (s) => s.coordinateTier === 'published_igs_2026'
+                    ).length
+                  }
+                  )
+                </option>
+                <option value="regional_hub_indicative">
+                  Uganda UGRF Hubs (
+                  {
+                    GLOBAL_GEODETIC_CONTROL_POINTS.filter(
+                      (s) => s.coordinateTier === 'regional_hub_indicative'
+                    ).length
+                  }
+                  )
+                </option>
+              </select>
+            </div>
+
+            <div className="max-h-[340px] overflow-auto">
+              <table className="w-full text-left text-[12px]">
+                <thead className="sticky top-0 bg-ms-surface-secondary text-[11px] uppercase tracking-wide text-ms-secondary">
+                  <tr>
+                    <th className="py-2 px-2.5 font-semibold">Station</th>
+                    <th className="py-2 px-2.5 font-semibold">Location &amp; Continent</th>
+                    <th className="py-2 px-2.5 font-semibold">Network / Frame</th>
+                    <th className="py-2 px-2.5 font-semibold">WGS84 / Height</th>
+                    <th className="py-2 px-2.5 font-semibold">WGS84 UTM</th>
+                    <th className="py-2 px-2.5 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ms-surface-secondary">
+                  {filteredGlobalCatalog.map((st) => {
+                    const isPublished = st.coordinateTier === 'published_igs_2026';
+                    const utm = wgs84ToUtm(st.lon, st.lat);
+                    const alreadyAdded = existingPointCodes.has(st.code.toUpperCase());
+                    return (
+                      <tr key={st.id} className="hover:bg-ms-surface-hover">
+                        <td className="py-2 px-2.5">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`text-[11px] font-bold ${
+                                isPublished ? 'text-ms-link' : 'text-ms-warning'
+                              }`}
+                            >
+                              {isPublished ? '▲' : '△'}
+                            </span>
+                            <span className="font-mono font-bold text-ms-ink">{st.code}</span>
+                            {st.domesNumber && (
+                              <span className="font-mono text-[11px] text-ms-muted">
+                                {st.domesNumber}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-ms-secondary">{st.name}</div>
+                        </td>
+                        <td className="py-2 px-2.5">
+                          <div className="text-ms-ink font-medium">
+                            {st.cityOrDistrict}, {st.country}
+                          </div>
+                          <div className="text-[11px] text-ms-muted">
+                            {st.continent} · {st.subRegion}
+                          </div>
+                        </td>
+                        <td className="py-2 px-2.5">
+                          <span
+                            className={`text-[11px] font-semibold ${
+                              isPublished ? 'text-ms-link' : 'text-ms-warning'
+                            }`}
+                          >
+                            {st.network}
+                          </span>
+                          <div className="text-[11px] text-ms-muted">
+                            {st.referenceFrame}
+                          </div>
+                        </td>
+                        <td className="py-2 px-2.5 font-mono text-[11px] text-ms-ink">
+                          <div>
+                            {st.lat.toFixed(6)}, {st.lon.toFixed(6)}
+                          </div>
+                          <div className="text-ms-muted">{st.elevationM.toFixed(1)} meters</div>
+                        </td>
+                        <td className="py-2 px-2.5 font-mono text-[11px] text-ms-secondary">
+                          <div>
+                            {utm.zone}
+                            {utm.hemisphere}: {utm.easting.toFixed(1)}E
+                          </div>
+                          <div>{utm.northing.toFixed(1)}N</div>
+                        </td>
+                        <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <a
+                              href={st.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] font-semibold text-ms-link hover:underline inline-flex items-center gap-0.5"
+                            >
+                              Source
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                            <Button
+                              variant={alreadyAdded ? 'ghost' : 'secondary'}
+                              size="sm"
+                              disabled={alreadyAdded}
+                              onClick={() => importGlobalStations([st], st.code)}
+                            >
+                              {alreadyAdded ? 'Added' : 'Add'}
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </SectionCard>
+      )}
+
+      {showCsvImport && (
+        <SectionCard
+          title="Import Official MLHUD / UGRF Coordinate Sheet (CSV or TSV)"
+          description="Paste or upload official control monument coordinates downloaded from ugrf.mlhud.go.ug/sbc or your licensed surveyor coordinate schedule."
+          actions={
+            <Button variant="ghost" size="sm" onClick={() => setShowCsvImport(false)}>
+              <X className="w-3.5 h-3.5" />
+            </Button>
+          }
+        >
+          <div data-testid="official-control-csv-panel" className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ms-secondary">
+              <span>
+                Columns (header optional):{' '}
+                <span className="font-mono text-ms-ink">
+                  Code, Name, Latitude, Longitude, Elevation (meters), District, Authority
+                </span>
+              </span>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-ms-surface-secondary hover:bg-ms-surface-hover text-ms-ink font-semibold cursor-pointer text-[12px]">
+                <Upload className="w-3.5 h-3.5" />
+                Load CSV / TSV File
+                <input
+                  type="file"
+                  accept=".csv,.tsv,.txt,text/csv,text/plain"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleCsvFileUpload(file);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+            <textarea
+              rows={5}
+              value={csvInput}
+              onChange={(e) => {
+                setCsvInput(e.target.value);
+                if (csvErrors.length > 0) setCsvErrors([]);
+              }}
+              placeholder={
+                'Code,Name,Latitude,Longitude,ElevationM,District,Authority\nUGRF-KLA-01,Kololo Trig Pillar,0.326410,32.594120,1311.4,Kampala,MLHUD UGRF SBC'
+              }
+              aria-label="Official control point CSV data"
+              className="w-full p-2.5 text-[12px] font-mono text-ms-ink bg-ms-surface-secondary"
+            />
+            {csvErrors.length > 0 && (
+              <div className="bg-ms-warning-subtle px-3 py-2 text-[12px] text-ms-warning space-y-1">
+                {csvErrors.map((err, i) => (
+                  <div key={i}>{err}</div>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setShowCsvImport(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" size="sm" onClick={handleImportOfficialCsv}>
+                <Import className="w-3.5 h-3.5" />
+                Import Official Control Points
+              </Button>
+            </div>
+          </div>
+        </SectionCard>
       )}
 
       {showCreate && (

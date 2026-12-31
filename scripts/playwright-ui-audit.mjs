@@ -263,6 +263,72 @@ async function auditViewport(browser, vp) {
       }
     }
   }
+  // Verify Nearby Control Points in Map View Options (View & Output tab + Layers + Beacons + Inspector)
+  const viewOutputTab = page.locator('[data-testid="gis-ribbon"] [role="tab"]', { hasText: 'View & Output' });
+  const nearbyControlCheck = {
+    ribbonTogglePresent: false,
+    ribbonToggleWorked: false,
+    layersOptionPresent: false,
+    nearbyListCount: 0,
+    inspectorCardOpened: false,
+    mapHeightPreserved: false,
+  };
+  if ((await viewOutputTab.count()) > 0) {
+    await viewOutputTab.first().click();
+    await page.waitForTimeout(180);
+    const nearbyBtn = page.locator('[data-testid="gis-ribbon"] [data-ribbon-cmd="nearby-control"]');
+    if ((await nearbyBtn.count()) > 0) {
+      nearbyControlCheck.ribbonTogglePresent = true;
+      const beforePressed = await nearbyBtn.first().getAttribute('aria-pressed');
+      await nearbyBtn.first().click();
+      await page.waitForTimeout(160);
+      const afterOff = await nearbyBtn.first().getAttribute('aria-pressed');
+      await nearbyBtn.first().click();
+      await page.waitForTimeout(160);
+      const afterOn = await nearbyBtn.first().getAttribute('aria-pressed');
+      nearbyControlCheck.ribbonToggleWorked =
+        beforePressed === 'true' && afterOff === 'false' && afterOn === 'true';
+    }
+  }
+
+  // Open Layers drawer if closed (tablet/mobile) and check Nearby Uganda control option
+  const layersBtn = page.locator('[data-testid="gis-ribbon"] [data-ribbon-cmd="layers"]');
+  if ((await layersBtn.count()) > 0) {
+    const isPressed = await layersBtn.first().getAttribute('aria-pressed');
+    if (isPressed !== 'true') {
+      await layersBtn.first().click();
+      await page.waitForTimeout(220);
+    }
+  }
+  const layersTabBtn = page.locator('button', { hasText: /^Layers$/i });
+  if ((await layersTabBtn.count()) > 0 && (await layersTabBtn.first().isVisible())) {
+    await layersTabBtn.first().click();
+    await page.waitForTimeout(180);
+  }
+  nearbyControlCheck.layersOptionPresent =
+    (await page.locator('[data-testid="nearby-control-layer-options"]').count()) > 0;
+
+  // Switch Left Drawer to Beacons tab and click first nearby Uganda control station
+  const beaconsTabBtn = page.locator('button', { hasText: /^Beacons\b/i });
+  if ((await beaconsTabBtn.count()) > 0 && (await beaconsTabBtn.first().isVisible())) {
+    await beaconsTabBtn.first().click();
+    await page.waitForTimeout(250);
+    const nearbyItems = page.locator('[data-testid^="nearby-control-item-"]');
+    nearbyControlCheck.nearbyListCount = await nearbyItems.count();
+    if (nearbyControlCheck.nearbyListCount > 0) {
+      await nearbyItems.first().click();
+      await page.waitForTimeout(300);
+      const card = page.locator('[data-testid="selected-control-station-card"]');
+      nearbyControlCheck.inspectorCardOpened = (await card.count()) > 0;
+      const mapBoxAfterSelect = await getBox(page.locator('[data-testid="explorer-map-canvas"]'));
+      nearbyControlCheck.mapHeightPreserved =
+        mapCanvasBoxBefore && mapBoxAfterSelect
+          ? Math.abs(mapBoxAfterSelect.height - mapCanvasBoxBefore.height) <= 2
+          : true;
+    }
+  }
+  explorerChecks.nearbyUgandaControl = nearbyControlCheck;
+
   // Return to Home tab
   await page.locator('[data-testid="gis-ribbon"] [role="tab"]', { hasText: 'Home' }).click();
   await page.waitForTimeout(150);
