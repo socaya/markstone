@@ -19,6 +19,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import com.vitalworks.vitalgeo.BuildConfig
 import com.vitalworks.vitalgeo.FieldModel
+import com.vitalworks.vitalgeo.planning.ConnectedSubdivisionPlanner
+import com.vitalworks.vitalgeo.planning.CountryPlanningProfile
+import com.vitalworks.vitalgeo.planning.PlanningCatalogue
 import com.vitalworks.vitalgeo.field.*
 import com.vitalworks.vitalgeo.ui.theme.AppearanceMode
 import com.vitalworks.vitalgeo.ui.theme.DmMonoFontFamily
@@ -314,6 +317,88 @@ fun Preferences(
                 Icon(Icons.Outlined.IosShare, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Export draft")
+            }
+        }
+        HorizontalDivider(color = c.divider)
+        Text("Surveying & Land Planning", style = MaterialTheme.typography.titleSmall, color = c.ink)
+        val ugProfile = remember { CountryPlanningProfile.ugandaDraft() }
+        var selectedUseIdx by rememberSaveable { mutableStateOf(0) }
+        var selectedRoadIdx by rememberSaveable { mutableStateOf(3) }
+        var disconnectRearLane by rememberSaveable { mutableStateOf(false) }
+        val activeUse = PlanningCatalogue.landUseCategories[selectedUseIdx]
+        val activeRoad = PlanningCatalogue.roadClasses[selectedRoadIdx]
+        val livePlan = remember(activeUse.first, disconnectRearLane) {
+            if (activeUse.first == "LU02") {
+                ConnectedSubdivisionPlanner.planCommercialRearServiceLane(
+                    extentW = 80.0,
+                    extentH = 40.0,
+                    lotW = 15.0,
+                    serviceLaneW = 6.0,
+                    minFrontageM = 10.0,
+                    disconnectRearLane = disconnectRearLane,
+                )
+            } else {
+                ConnectedSubdivisionPlanner.planMultiSpine(
+                    extentW = 140.0,
+                    extentH = 150.0,
+                    lotW = 15.0,
+                    lotD = 31.0,
+                    roadW = 8.0,
+                    minFrontageM = 12.0,
+                )
+            }
+        }
+        OutlinedCard(
+            colors = CardDefaults.outlinedCardColors(containerColor = c.surface),
+            border = BorderStroke(1.dp, c.divider),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Jurisdiction: ${ugProfile.label} (${ugProfile.profileId} v${ugProfile.version} · ${ugProfile.status.name.lowercase()})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.ink,
+                )
+                Text(
+                    "32 Land Uses (LU01–LU32) · 12 Road Classes (RC01–RC12) · 9 Survey Control types (SC01–SC09, Primary Markstone alias preserved). Draft profile cannot auto-activate without authoritative verification.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.secondary,
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0, 1, 2, 6, 8, 24).forEach { idx ->
+                        val item = PlanningCatalogue.landUseCategories[idx]
+                        FilterChip(
+                            selected = selectedUseIdx == idx,
+                            onClick = { selectedUseIdx = idx },
+                            label = { Text("${item.first} ${item.second}") },
+                        )
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0, 2, 3, 6, 8).forEach { idx ->
+                        val rc = PlanningCatalogue.roadClasses[idx]
+                        FilterChip(
+                            selected = selectedRoadIdx == idx,
+                            onClick = { selectedRoadIdx = idx },
+                            label = { Text("${rc.first} ${rc.second}") },
+                        )
+                    }
+                }
+                if (activeUse.first == "LU02") {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = disconnectRearLane,
+                            onClick = { disconnectRearLane = !disconnectRearLane },
+                            label = { Text(if (disconnectRearLane) "Rear service lane disconnected" else "Rear service lane connected") },
+                        )
+                    }
+                }
+                Text(
+                    "Divide land (${livePlan.label}): ${livePlan.lots.size} plots · ${livePlan.connectedCount} connected in model · ${livePlan.failedCount} failed · Reconciled: ${if (livePlan.reconciled) "PASS" else "FAIL"} (${activeRoad.first})",
+                    fontFamily = DmMonoFontFamily,
+                    fontSize = 11.sp,
+                    color = if (livePlan.eligibleForBatchCommit) c.ink else c.error,
+                )
             }
         }
         HorizontalDivider(color = c.divider)

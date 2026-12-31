@@ -1,0 +1,27 @@
+{
+  "profileId": "TEST-draft-01",
+  "version": 1,
+  "label": "Fictional QA jurisdiction",
+  "countryCode": null,
+  "fixture": true,
+  "status": "draft",
+  "allowActivation": false,
+  "authority": null,
+  "areaOfApplication": null,
+  "effectiveFrom": null,
+  "effectiveTo": null,
+  "displayUnit": "ft",
+  "controlRegister": [],
+  "rules": [
+    {
+      "id": "TEST-FRONT",
+      "parameter": "minimumContiguousFrontage",
+      "use": "LU02",
+      "operator": ">=",
+      "value": 40,
+      "unit": "ft",
+      "source": "Synthetic test only",
+      "status": "unverified"
+    }
+  ]
+}

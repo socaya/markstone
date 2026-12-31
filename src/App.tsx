@@ -60,6 +60,7 @@ import { PublicLandingSurface } from './components/PublicLandingSurface';
 import { ReportsHubWorkspace } from './components/ReportsHubWorkspace';
 import { SatelliteGisMap, type RemotePlotMetadata } from './components/SatelliteGisMap';
 import { SettingsHubWorkspace } from './components/SettingsHubWorkspace';
+import { SubdivisionWorkspace } from './components/SubdivisionWorkspace';
 import {
   ClientPortalSurface,
   PlatformOperatorSurface,
@@ -306,13 +307,20 @@ export function App() {
   const [stagedImport, setStagedImport] = useState<StagedImportResult | null>(null);
 
   // Independent Survey Tools commit target (explicit selection required — never implicit overwrite N24!)
-  const [toolsTab, setToolsTab] = useState<'cogo' | 'control-points'>(() =>
-    initialBootstrap.initialLocation.destination === 'tools' &&
-    (initialBootstrap.initialLocation.tab === 'control-points' ||
-      initialBootstrap.initialLocation.tab === 'points')
-      ? 'control-points'
-      : 'cogo'
-  );
+  const [toolsTab, setToolsTab] = useState<'cogo' | 'control-points' | 'subdivision'>(() => {
+    if (initialBootstrap.initialLocation.destination === 'tools') {
+      if (
+        initialBootstrap.initialLocation.tab === 'control-points' ||
+        initialBootstrap.initialLocation.tab === 'points'
+      ) {
+        return 'control-points';
+      }
+      if (initialBootstrap.initialLocation.tab === 'subdivision') {
+        return 'subdivision';
+      }
+    }
+    return 'cogo';
+  });
   const [toolsTargetSurveyId, setToolsTargetSurveyId] = useState<string>('');
   const [toolsTargetRevisionId, setToolsTargetRevisionId] = useState<string>('');
 
@@ -434,7 +442,11 @@ export function App() {
       setLocation(parsed);
       if (parsed.destination === 'tools') {
         setToolsTab(
-          parsed.tab === 'control-points' || parsed.tab === 'points' ? 'control-points' : 'cogo'
+          parsed.tab === 'control-points' || parsed.tab === 'points'
+            ? 'control-points'
+            : parsed.tab === 'subdivision'
+              ? 'subdivision'
+              : 'cogo'
         );
       }
       if (parsed.destination === 'map') {
@@ -654,6 +666,8 @@ export function App() {
           (normalized.tab === 'control-points' || normalized.tab === 'points')
         ) {
           setToolsTab('control-points');
+        } else if (normalized.destination === 'tools' && normalized.tab === 'subdivision') {
+          setToolsTab('subdivision');
         } else if (normalized.destination === 'tools') {
           setToolsTab('cogo');
         }
@@ -2906,7 +2920,20 @@ export function App() {
                             : 'border-transparent text-ms-secondary hover:text-ms-ink'
                         }`}
                       >
-                        Control Points &amp; Beacons
+                        Survey Control Register
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={toolsTab === 'subdivision'}
+                        onClick={() => setToolsTab('subdivision')}
+                        className={`px-3 py-1 text-[12.5px] font-medium border-b-2 ${
+                          toolsTab === 'subdivision'
+                            ? 'border-ms-brand text-ms-link'
+                            : 'border-transparent text-ms-secondary hover:text-ms-ink'
+                        }`}
+                      >
+                        Divide Land &amp; Roads
                       </button>
                     </div>
 
@@ -3012,6 +3039,19 @@ export function App() {
                           text: `Saved ${sourceLabel} result into "${target.title}" (R${targetRev.versionNumber}).`,
                         });
                       }}
+                    />
+                  ) : toolsTab === 'subdivision' ? (
+                    <SubdivisionWorkspace
+                      parcels={workspaceParcels}
+                      selectedParcelId={selectedParcel?.id ?? ''}
+                      areaUnit={areaUnit}
+                      lengthUnit={lengthUnit}
+                      properties={wsProperties}
+                      onSelectParcel={(pid: string) => setSelectedParcelId(pid)}
+                      onCommitLotsToPortfolio={
+                        canEditSurvey ? handleCommitLotsToPortfolio : undefined
+                      }
+                      onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
                     />
                   ) : (
                     <SurveyPointsWorkspace

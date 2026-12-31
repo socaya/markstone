@@ -5,6 +5,7 @@ import {
   Compass,
   CreditCard,
   Database,
+  Globe2,
   Layers,
   RefreshCw,
   RotateCcw,
@@ -44,6 +45,7 @@ import { ApiGisHubWorkspace } from './ApiGisHubWorkspace';
 import { MapLayersWorkspace } from './MapLayersWorkspace';
 import { QualitySyncWorkspace } from './QualitySyncWorkspace';
 import { SaasOperationsWorkspace } from './SaasOperationsWorkspace';
+import { SurveyingPlanningSettingsPanel } from './SurveyingPlanningSettingsPanel';
 import { TeamSettingsWorkspace } from './TeamSettingsWorkspace';
 import {
   Badge,
@@ -101,6 +103,7 @@ const SECTION_META: Record<
   { label: string; icon: React.ComponentType<{ className?: string }> }
 > = {
   general: { label: 'General', icon: Settings },
+  'surveying-planning': { label: 'Surveying & Land Planning', icon: Globe2 },
   'survey-defaults': { label: 'Survey Defaults', icon: Compass },
   'units-crs': { label: 'Units & CRS', icon: Ruler },
   maps: { label: 'Maps & Offline', icon: Layers },
@@ -295,6 +298,30 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
                 </Button>
               </section>
             </div>
+          )}
+
+          {currentSection === 'surveying-planning' && (
+            <SurveyingPlanningSettingsPanel
+              role={role}
+              actorName={actorName}
+              onOpenControlRegister={() =>
+                onNavigate({
+                  surface: 'workspace',
+                  workspaceId: workspace.id,
+                  destination: 'tools',
+                  tab: 'control-points',
+                })
+              }
+              onOpenSubdivision={() =>
+                onNavigate({
+                  surface: 'workspace',
+                  workspaceId: workspace.id,
+                  destination: 'tools',
+                  tab: 'subdivision',
+                })
+              }
+              onAudit={onAudit}
+            />
           )}
 
           {currentSection === 'survey-defaults' && (

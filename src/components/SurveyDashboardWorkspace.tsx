@@ -18,6 +18,7 @@ import {
 import { detectPortfolioOverlaps } from '../engine/geodesyTools';
 import type { CanonicalLocation } from '../engine/navigationRouter';
 import { hasPermission } from '../engine/platformStore';
+import { computeDeduplicatedPortfolioAreaM2 } from '../engine/landSubdivisionEngine';
 import { loadInvoices, loadJobs } from '../engine/saasStore';
 import { formatArea, normalizeGeometryToParts } from '../engine/surveyEngine';
 import type {
@@ -197,7 +198,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
   }, [activeParcels, parcelQuery, sortBy]);
 
   const totalNetAreaM2 = useMemo(
-    () => activeParcels.reduce((sum, p) => sum + p.revision.metrics.netM2, 0),
+    () => computeDeduplicatedPortfolioAreaM2(activeParcels).totalAreaM2,
     [activeParcels]
   );
 

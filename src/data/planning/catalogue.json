@@ -1,0 +1,346 @@
+{
+  "version": "3.3",
+  "purpose": "Editable starter catalogue. No regulatory force.",
+  "landUse": [
+    {
+      "code": "LU01",
+      "label": "Residential",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU02",
+      "label": "Commercial and retail",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU03",
+      "label": "Mixed use",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU04",
+      "label": "Offices",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU05",
+      "label": "Markets",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU06",
+      "label": "Hospitality and tourism",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU07",
+      "label": "Industrial and manufacturing",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU08",
+      "label": "Warehousing and logistics",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU09",
+      "label": "Agriculture and livestock",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU10",
+      "label": "Aquaculture",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU11",
+      "label": "Forestry",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU12",
+      "label": "Mining and extraction",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU13",
+      "label": "Education",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU14",
+      "label": "Health",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU15",
+      "label": "Government and civic",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU16",
+      "label": "Community and religious",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU17",
+      "label": "Cultural and heritage",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU18",
+      "label": "Recreation and sport",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU19",
+      "label": "Public open space",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU20",
+      "label": "Transport and corridors",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU21",
+      "label": "Utilities and infrastructure",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU22",
+      "label": "Waste management",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU23",
+      "label": "Cemeteries",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU24",
+      "label": "Water bodies",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU25",
+      "label": "Wetlands",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU26",
+      "label": "Conservation",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU27",
+      "label": "Hazard areas",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU28",
+      "label": "Special planning zones",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU29",
+      "label": "Vacant",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU30",
+      "label": "Reserved",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU31",
+      "label": "Unclassified",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "LU32",
+      "label": "Custom",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    }
+  ],
+  "roadClasses": [
+    {
+      "code": "RC01",
+      "label": "Arterial",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "RC02",
+      "label": "Collector",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "RC03",
+      "label": "Local street",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "RC04",
+      "label": "Access road",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "RC05",
+      "label": "Private or shared drive",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "RC06",
+      "label": "Service road",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "RC07",
+      "label": "Commercial rear or side service lane",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "RC08",
+      "label": "Industrial freight route",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "RC09",
+      "label": "Emergency route",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "RC10",
+      "label": "Farm track",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "RC11",
+      "label": "Pedestrian path",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "RC12",
+      "label": "Cycle route",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    }
+  ],
+  "controlDescriptors": [
+    {
+      "code": "SC01",
+      "label": "Horizontal control",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "SC02",
+      "label": "Vertical control",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "SC03",
+      "label": "Combined control",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "SC04",
+      "label": "Triangulation station",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "SC05",
+      "label": "Traverse station",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "SC06",
+      "label": "Benchmark",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "SC07",
+      "label": "GNSS reference station",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "SC08",
+      "label": "CORS",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    },
+    {
+      "code": "SC09",
+      "label": "Project control",
+      "localCodes": [],
+      "authorityStatus": "unmapped"
+    }
+  ],
+  "accessModes": [
+    "customer vehicle",
+    "pedestrian",
+    "delivery",
+    "waste collection",
+    "emergency",
+    "freight",
+    "cycle",
+    "agricultural"
+  ],
+  "ruleOutcomes": [
+    "required",
+    "conditional",
+    "optional",
+    "prohibited",
+    "unknown",
+    "inapplicable"
+  ]
+}
