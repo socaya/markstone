@@ -316,11 +316,21 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
     }));
   };
 
-  const handleWheel: React.WheelEventHandler<SVGSVGElement> = (e) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-    handleZoom(factor);
-  };
+  // React attaches `onWheel` as a passive listener in React 17+, which means
+  // calling `e.preventDefault()` on the synthetic event is ignored and the
+  // browser logs a warning on every tick. Attach a native non-passive
+  // listener instead so scroll-to-zoom works without scrolling the page.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+      handleZoom(factor);
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  }, []);
 
   const getSvgCoords = (e: React.PointerEvent<SVGSVGElement>): [number, number] | null => {
     const svg = svgRef.current;
@@ -1117,7 +1127,6 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           className={`w-full h-full block ${
             drawMode || rulerMode ? 'cursor-crosshair' : isDragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
-          onWheel={handleWheel}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
