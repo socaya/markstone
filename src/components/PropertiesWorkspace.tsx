@@ -18,6 +18,13 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import {
+  LAND_USE_GROUPS,
+  getLandUseCategory,
+  getLandUseLabel,
+  getLandUseShortLabel,
+  type LandUseCategoryId,
+} from '../data/landUseCategories';
 import { evaluateDeclaredAreaDiscrepancy } from '../engine/geodesyTools';
 import { deleteOfflineBlob, getOfflineBlob, putOfflineBlob } from '../engine/offlineBlobDb';
 import { formatArea } from '../engine/surveyEngine';
@@ -38,6 +45,7 @@ import {
   StatusIndicator,
   type OperationalStatus,
 } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 import { Table } from './ui/Table';
 
 interface PropertiesWorkspaceProps {
@@ -78,18 +86,7 @@ const TITLE_INSTRUMENT_OPTIONS: {
   { value: 'unregistered', label: 'Unregistered / Informal Holding' },
 ];
 
-const ZONING_OPTIONS: {
-  value: NonNullable<PropertyRecord['landUseZoning']>;
-  label: string;
-}[] = [
-  { value: 'residential', label: 'Residential' },
-  { value: 'commercial', label: 'Commercial' },
-  { value: 'agricultural', label: 'Agricultural' },
-  { value: 'mixed_use', label: 'Mixed Use' },
-  { value: 'industrial', label: 'Industrial' },
-  { value: 'institutional', label: 'Institutional' },
-  { value: 'conservation', label: 'Conservation / Wetland Buffer' },
-];
+// Land use categories are sourced from src/data/landUseCategories.ts (38 categories across 7 groups).
 
 const PROPRIETOR_TYPE_OPTIONS: {
   value: NonNullable<PropertyRecord['proprietorType']>;
@@ -230,7 +227,9 @@ interface PropertyFormState {
   title: string;
   tenureType: PropertyRecord['tenureType'];
   titleInstrumentType: NonNullable<PropertyRecord['titleInstrumentType']>;
-  landUseZoning: NonNullable<PropertyRecord['landUseZoning']>;
+  landUseZoning: LandUseCategoryId;
+  proposedLandUse: '' | LandUseCategoryId;
+  localZoningCode: string;
   district: string;
   county: string;
   subcounty: string;
@@ -274,6 +273,8 @@ function createEmptyFormState(): PropertyFormState {
     tenureType: 'mailo',
     titleInstrumentType: 'certificate_of_title',
     landUseZoning: 'residential',
+    proposedLandUse: '',
+    localZoningCode: '',
     district: 'Wakiso',
     county: 'Kyadondo',
     subcounty: '',
@@ -318,6 +319,8 @@ function propertyToFormState(prop: PropertyRecord): PropertyFormState {
     tenureType: prop.tenureType,
     titleInstrumentType: prop.titleInstrumentType ?? 'certificate_of_title',
     landUseZoning: prop.landUseZoning ?? 'residential',
+    proposedLandUse: prop.proposedLandUse ?? '',
+    localZoningCode: prop.localZoningCode ?? '',
     district: prop.district,
     county: prop.county,
     subcounty: prop.subcounty === 'Unspecified' ? '' : prop.subcounty,
@@ -396,6 +399,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [tenureFilter, setTenureFilter] = useState<string>('all');
+  const [landUseGroupFilter, setLandUseGroupFilter] = useState<string>('all');
   const [notice, setNotice] = useState<{ tone: 'success' | 'error' | 'warning'; text: string } | null>(
     null
   );
@@ -448,6 +452,10 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return properties.filter((prop) => {
       if (tenureFilter !== 'all' && prop.tenureType !== tenureFilter) return false;
+      if (landUseGroupFilter !== 'all') {
+        const cat = getLandUseCategory(prop.landUseZoning ?? 'residential');
+        if (!cat || cat.groupId !== landUseGroupFilter) return false;
+      }
       if (!q) return true;
       return (
         prop.title.toLowerCase().includes(q) ||
@@ -456,6 +464,8 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
         prop.blockNumber.toLowerCase().includes(q) ||
         prop.plotNumber.toLowerCase().includes(q) ||
         prop.ownerClaimant.toLowerCase().includes(q) ||
+        getLandUseLabel(prop.landUseZoning).toLowerCase().includes(q) ||
+        (prop.localZoningCode ?? '').toLowerCase().includes(q) ||
         (prop.volumeNumber ?? '').toLowerCase().includes(q) ||
         (prop.instrumentNumber ?? '').toLowerCase().includes(q) ||
         (prop.salesAgreementReference ?? '').toLowerCase().includes(q)
@@ -531,6 +541,8 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
         parsedLeaseTerm && Number.isFinite(parsedLeaseTerm) ? parsedLeaseTerm : undefined,
       leaseExpiryDate: form.leaseExpiryDate || undefined,
       landUseZoning: form.landUseZoning,
+      proposedLandUse: form.proposedLandUse || undefined,
+      localZoningCode: form.localZoningCode.trim() || undefined,
       declaredAreaText: form.declaredAreaText.trim() || undefined,
       proprietorType: form.proprietorType,
       ownerIdOrRegNumber: form.ownerIdOrRegNumber.trim() || undefined,
@@ -833,13 +845,13 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
         description="Complete land holding dossiers: administrative jurisdiction, Certificate of Title & Volume/Folio particulars, Sales Agreements, proprietor records, encumbrances, and SHA-256 verified ownership evidence."
         actions={
           <Button
-            variant={formMode !== 'closed' ? 'outline' : 'primary'}
+            variant="primary"
             size="sm"
             disabled={!canManage}
-            onClick={() => (formMode !== 'closed' ? setFormMode('closed') : openCreateForm())}
+            onClick={() => openCreateForm()}
           >
             <Plus className="w-3.5 h-3.5" />
-            {formMode !== 'closed' ? 'Close Form' : 'New Property Dossier'}
+            New Property Dossier
           </Button>
         }
       />
@@ -858,35 +870,34 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
         </NoticeBanner>
       )}
 
-      {/* COMPREHENSIVE CREATE / EDIT PROPERTY DOSSIER FORM */}
-      {formMode !== 'closed' && (
+      {/* COMPREHENSIVE CREATE / EDIT PROPERTY DOSSIER MODAL (NEVER STACKED ON PAGE) */}
+      <Dialog
+        open={formMode !== 'closed'}
+        onClose={() => setFormMode('closed')}
+        size="2xl"
+        title={
+          formMode === 'edit'
+            ? `Edit Property Dossier — ${selectedProp?.title ?? ''}`
+            : 'Register Complete Land Property Dossier'
+        }
+        description="Capture jurisdiction, land title register numbers, proprietor & sales agreement particulars, and encumbrances."
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setFormMode('closed')}>
+              Cancel
+            </Button>
+            <Button type="submit" form="property-dossier-form" variant="primary" size="sm">
+              {formMode === 'edit' ? 'Save Changes' : 'Save Property Dossier'}
+            </Button>
+          </>
+        }
+      >
         <form
+          id="property-dossier-form"
           onSubmit={handleSaveProperty}
-          className="bg-ms-surface overflow-hidden text-[13px]"
+          className="text-[13px]"
         >
-          <div className="px-3.5 py-2.5 bg-ms-surface-secondary flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display text-[15px] font-semibold text-ms-ink">
-                {formMode === 'edit'
-                  ? `Edit Property Dossier — ${selectedProp?.title}`
-                  : 'Register Complete Land Property Dossier'}
-              </h2>
-              <p className="text-[12px] text-ms-secondary">
-                Capture jurisdiction, land title register numbers, proprietor &amp; sales agreement
-                particulars, and encumbrances.
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Button variant="outline" size="sm" onClick={() => setFormMode('closed')}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" size="sm">
-                {formMode === 'edit' ? 'Save Changes' : 'Save Property Dossier'}
-              </Button>
-            </div>
-          </div>
-
-          <div className="p-3.5 space-y-4">
+          <div className="p-5 space-y-5">
             {/* Section 1: Jurisdiction & Parcel Location */}
             <section className="space-y-2.5">
               <h3 className="font-display text-[13px] font-semibold text-ms-ink pb-1">
@@ -904,25 +915,63 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-xs font-medium text-ms-ink">Land Use / Zoning</span>
+                  <span className="text-xs font-medium text-ms-ink">Existing Land Use / Zoning</span>
                   <select
                     value={form.landUseZoning}
                     onChange={(e) =>
                       setForm({
                         ...form,
-                        landUseZoning: e.target.value as NonNullable<
-                          PropertyRecord['landUseZoning']
-                        >,
+                        landUseZoning: e.target.value as LandUseCategoryId,
                       })
                     }
                     className={INPUT_CLASS}
                   >
-                    {ZONING_OPTIONS.map((z) => (
-                      <option key={z.value} value={z.value}>
-                        {z.label}
-                      </option>
+                    {LAND_USE_GROUPS.map((group) => (
+                      <optgroup key={group.id} label={`${group.label} (${group.codeRange})`}>
+                        {group.categories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.catalogueCode} · {cat.label}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
+                </label>
+
+                <label className="space-y-1 md:col-span-2">
+                  <span className="text-xs font-medium text-ms-ink">
+                    Proposed / Planned Land Use (Optional)
+                  </span>
+                  <select
+                    value={form.proposedLandUse}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        proposedLandUse: e.target.value as '' | LandUseCategoryId,
+                      })
+                    }
+                    className={INPUT_CLASS}
+                  >
+                    <option value="">Same as existing / Not specified</option>
+                    {LAND_USE_GROUPS.map((group) => (
+                      <optgroup key={group.id} label={`${group.label} (${group.codeRange})`}>
+                        {group.categories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.catalogueCode} · {cat.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs font-medium text-ms-ink">Local Zoning Code</span>
+                  <input
+                    value={form.localZoningCode}
+                    onChange={(e) => setForm({ ...form, localZoningCode: e.target.value })}
+                    placeholder="e.g., R2, C1, AG1, KCCA-LU03"
+                    className={INPUT_CLASS}
+                  />
                 </label>
 
                 <label className="space-y-1">
@@ -1389,7 +1438,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
             </section>
           </div>
         </form>
-      )}
+      </Dialog>
 
       {/* SPLIT VIEW: PROPERTY REGISTER LIST + FULL PROPERTY DOSSIER INSPECTOR */}
       <div className="grid grid-cols-1 lg:grid-cols-[296px_minmax(0,1fr)] gap-2.5">
@@ -1429,6 +1478,21 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
               ))}
             </select>
           </div>
+          <div className="px-2 pb-2 bg-ms-surface-secondary/50">
+            <select
+              aria-label="Filter by land use category group"
+              value={landUseGroupFilter}
+              onChange={(e) => setLandUseGroupFilter(e.target.value)}
+              className="w-full h-7 px-2 text-[12px] bg-ms-surface! text-ms-ink"
+            >
+              <option value="all">All land use categories (38)</option>
+              {LAND_USE_GROUPS.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label} ({g.codeRange})
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div className="divide-y divide-ms-border">
             {filteredProperties.length === 0 ? (
@@ -1462,7 +1526,8 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                       </span>
                     </div>
                     <div className="text-[12px] text-ms-secondary truncate">
-                      {prop.district} · {prop.blockNumber} / {prop.plotNumber}
+                      {prop.district} · {prop.blockNumber} / {prop.plotNumber} ·{' '}
+                      {getLandUseShortLabel(prop.landUseZoning)}
                     </div>
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <StatusIndicator status={vMeta.status} label={vMeta.label} />
@@ -1706,11 +1771,20 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-ms-muted">Land Use / Zoning</dt>
+                        <dt className="text-ms-muted">Existing Land Use / Zoning</dt>
                         <dd className="font-medium text-ms-ink mt-0.5">
-                          {labelFor(ZONING_OPTIONS, selectedProp.landUseZoning)}
+                          {getLandUseLabel(selectedProp.landUseZoning)}
+                          {selectedProp.localZoningCode ? ` (${selectedProp.localZoningCode})` : ''}
                         </dd>
                       </div>
+                      {selectedProp.proposedLandUse && (
+                        <div>
+                          <dt className="text-ms-muted">Proposed Land Use</dt>
+                          <dd className="font-medium text-ms-ink mt-0.5">
+                            {getLandUseLabel(selectedProp.proposedLandUse)}
+                          </dd>
+                        </div>
+                      )}
                       {selectedProp.tenureType === 'leasehold' && (
                         <>
                           <div>
@@ -1915,24 +1989,41 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                       </h3>
                       {canManage && (
                         <Button
-                          variant="outline"
+                          variant="secondary"
                           size="sm"
-                          onClick={() => setShowMutationForm((v) => !v)}
+                          onClick={() => setShowMutationForm(true)}
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          {showMutationForm ? 'Close' : 'Record Mutation / Transfer'}
+                          Record Mutation / Transfer
                         </Button>
                       )}
                     </div>
 
-                    {showMutationForm && (
+                    <Dialog
+                      open={showMutationForm}
+                      onClose={() => setShowMutationForm(false)}
+                      size="lg"
+                      title="Record Mutation / Ownership Transfer Event"
+                      description={`Log a chain-of-title mutation, subdivision, caveat, mortgage, or registry search for ${selectedProp.title}.`}
+                      footer={
+                        <>
+                          <Button variant="secondary" size="sm" onClick={() => setShowMutationForm(false)}>
+                            Cancel
+                          </Button>
+                          <Button type="submit" form="property-mutation-form" variant="primary" size="sm">
+                            Save Event
+                          </Button>
+                        </>
+                      }
+                    >
                       <form
+                        id="property-mutation-form"
                         onSubmit={handleAddMutationEvent}
-                        className="p-3 bg-ms-surface-secondary space-y-2 text-xs"
+                        className="p-5 space-y-3.5 text-xs"
                       >
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           <label className="space-y-1">
-                            <span className="text-[11px] text-ms-secondary">Date</span>
+                            <span className="text-[11px] font-medium text-ms-secondary">Date</span>
                             <input
                               type="date"
                               value={mutDate}
@@ -1941,7 +2032,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                             />
                           </label>
                           <label className="space-y-1">
-                            <span className="text-[11px] text-ms-secondary">Event Type</span>
+                            <span className="text-[11px] font-medium text-ms-secondary">Event Type</span>
                             <select
                               value={mutType}
                               onChange={(e) =>
@@ -1959,7 +2050,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                             </select>
                           </label>
                           <label className="space-y-1">
-                            <span className="text-[11px] text-ms-secondary">From Party</span>
+                            <span className="text-[11px] font-medium text-ms-secondary">From Party</span>
                             <input
                               value={mutFrom}
                               onChange={(e) => setMutFrom(e.target.value)}
@@ -1968,7 +2059,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                             />
                           </label>
                           <label className="space-y-1">
-                            <span className="text-[11px] text-ms-secondary">To Party</span>
+                            <span className="text-[11px] font-medium text-ms-secondary">To Party</span>
                             <input
                               value={mutTo}
                               onChange={(e) => setMutTo(e.target.value)}
@@ -1976,10 +2067,8 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                               className={INPUT_CLASS}
                             />
                           </label>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                           <label className="space-y-1">
-                            <span className="text-[11px] text-ms-secondary">Instrument Ref</span>
+                            <span className="text-[11px] font-medium text-ms-secondary">Instrument Ref</span>
                             <input
                               value={mutRef}
                               onChange={(e) => setMutRef(e.target.value)}
@@ -1988,7 +2077,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                             />
                           </label>
                           <label className="space-y-1 md:col-span-2">
-                            <span className="text-[11px] text-ms-secondary">Summary *</span>
+                            <span className="text-[11px] font-medium text-ms-secondary">Summary *</span>
                             <input
                               required
                               value={mutSummary}
@@ -1998,16 +2087,8 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                             />
                           </label>
                         </div>
-                        <div className="flex justify-end gap-1.5">
-                          <Button variant="outline" size="sm" onClick={() => setShowMutationForm(false)}>
-                            Cancel
-                          </Button>
-                          <Button type="submit" variant="primary" size="sm">
-                            Save Event
-                          </Button>
-                        </div>
                       </form>
-                    )}
+                    </Dialog>
 
                     {(selectedProp.mutationHistory ?? []).length === 0 ? (
                       <div className="p-3 bg-ms-surface-secondary/60 text-xs text-ms-muted">
@@ -2070,27 +2151,40 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                     </div>
                     {canManage && (
                       <Button
-                        variant={showDocForm ? 'outline' : 'primary'}
+                        variant="primary"
                         size="sm"
-                        onClick={() => setShowDocForm((v) => !v)}
+                        onClick={() => setShowDocForm(true)}
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        {showDocForm ? 'Close Upload Form' : 'Attach Proof of Ownership'}
+                        Attach Proof of Ownership
                       </Button>
                     )}
                   </div>
 
-                  {/* Attach New Proof of Ownership Document Form */}
-                  {showDocForm && (
+                  {/* Attach New Proof of Ownership Document Modal */}
+                  <Dialog
+                    open={showDocForm}
+                    onClose={() => setShowDocForm(false)}
+                    size="xl"
+                    title="Attach Proof of Ownership Document"
+                    description="Upload a Certificate of Title, Sales Agreement, Land Registry Search, or Deed Plan hashed locally with SHA-256."
+                    footer={
+                      <>
+                        <Button variant="secondary" size="sm" onClick={() => setShowDocForm(false)}>
+                          Cancel
+                        </Button>
+                        <Button type="submit" form="property-document-form" variant="primary" size="sm">
+                          Save to Ownership Vault
+                        </Button>
+                      </>
+                    }
+                  >
                     <form
+                      id="property-document-form"
                       onSubmit={handleAddDocument}
-                      className="p-4 border border-ms-brand-border bg-ms-brand-subtle/40 space-y-3.5 text-xs"
+                      className="p-5 space-y-4 text-xs"
                     >
-                      <div className="font-display text-sm font-semibold text-ms-ink">
-                        Attach Title, Sales Agreement or Proof of Ownership Document
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                         <label className="space-y-1">
                           <span className="font-medium text-ms-ink">Document Category *</span>
                           <select
@@ -2194,7 +2288,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                             className="hidden"
                           />
                           <Button
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             className="w-full h-9"
                             onClick={() => docFileInputRef.current?.click()}
@@ -2216,7 +2310,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                       </div>
 
                       {docFileMeta && (
-                        <div className="px-3 py-2 bg-ms-surface border border-ms-border font-mono text-[11px] text-ms-secondary flex flex-wrap items-center justify-between gap-2">
+                        <div className="px-3 py-2 bg-[var(--msb-subtle)] font-mono text-[11px] text-ms-secondary flex flex-wrap items-center justify-between gap-2">
                           <span>
                             File: <strong className="text-ms-ink">{docFileMeta.fileName}</strong> (
                             {formatBytes(docFileMeta.fileSizeBytes)})
@@ -2224,17 +2318,8 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                           <span>SHA-256: {docFileMeta.sha256.slice(0, 20)}…</span>
                         </div>
                       )}
-
-                      <div className="flex justify-end gap-2">
-                        <Button variant="outline" size="sm" onClick={() => setShowDocForm(false)}>
-                          Cancel
-                        </Button>
-                        <Button type="submit" variant="primary" size="sm">
-                          Save to Ownership Vault
-                        </Button>
-                      </div>
                     </form>
-                  )}
+                  </Dialog>
 
                   {/* Document Evidence Table */}
                   {docs.length === 0 ? (

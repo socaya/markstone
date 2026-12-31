@@ -16,6 +16,17 @@ import {
   Wallet,
 } from 'lucide-react';
 import {
+  CURRENCY_META,
+  computePriceSummary,
+  getActivePriceVersion,
+  loadAuthoritativePackages,
+  loadAuthoritativePriceVersions,
+  subscribeCommercialCatalogue,
+  type CommercialPackageDefinition,
+  type PriceVersionRecord,
+  type SupportedCurrency,
+} from '../engine/commercialCatalogue';
+import {
   applyInvoicePayment,
   buildSurveyQuoteItems,
   loadInvoices,
@@ -46,6 +57,7 @@ import type {
   WorkspaceSettings,
 } from '../types/parcel';
 import { Badge, Button, NoticeBanner, PageHeader } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 import { SavedViews } from './ui/SavedViews';
 import { Table } from './ui/Table';
 
@@ -260,8 +272,72 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
     [invoices, selectedInvoiceId]
   );
 
-  const activePlan =
-    PLAN_CATALOG.find((p) => p.id === subscription.planId) ?? PLAN_CATALOG[1];
+  const [cataloguePackages, setCataloguePackages] = useState<CommercialPackageDefinition[]>(() =>
+    loadAuthoritativePackages()
+  );
+  const [cataloguePrices, setCataloguePrices] = useState<PriceVersionRecord[]>(() =>
+    loadAuthoritativePriceVersions()
+  );
+  const [billingCurrency, setBillingCurrency] = useState<SupportedCurrency>('USD');
+
+  useEffect(() => {
+    const syncLocal = () => {
+      setCataloguePackages(loadAuthoritativePackages());
+      setCataloguePrices(loadAuthoritativePriceVersions());
+    };
+    const unsubscribe = subscribeCommercialCatalogue(syncLocal);
+    fetch('/api/v1/catalogue')
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (data: {
+          packages?: CommercialPackageDefinition[];
+          priceVersions?: PriceVersionRecord[];
+        } | null) => {
+          if (data?.packages?.length) setCataloguePackages(data.packages);
+          if (data?.priceVersions?.length) setCataloguePrices(data.priceVersions);
+        }
+      )
+      .catch(() => {});
+    return unsubscribe;
+  }, []);
+
+  const planCodeForSubscriptionId = (
+    planId: SubscriptionPlanId
+  ): CommercialPackageDefinition['code'] => planId;
+
+  const subscriptionIdForPackageCode = (
+    code: CommercialPackageDefinition['code']
+  ): SubscriptionPlanId => {
+    if (code === 'enterprise') return 'enterprise';
+    if (code === 'practice') return 'practice';
+    return 'solo';
+  };
+
+  const activeCommercialPackage = useMemo(() => {
+    const code = planCodeForSubscriptionId(subscription.planId);
+    return (
+      cataloguePackages.find((p) => p.code === code) ??
+      cataloguePackages.find((p) => p.active) ??
+      cataloguePackages[0]
+    );
+  }, [cataloguePackages, subscription.planId]);
+
+  const activePlan = useMemo(() => {
+    const fallback = PLAN_CATALOG.find((p) => p.id === subscription.planId) ?? PLAN_CATALOG[1];
+    if (!activeCommercialPackage) return fallback;
+    const pvUsd = getActivePriceVersion(cataloguePrices, activeCommercialPackage.code, 'USD');
+    return {
+      ...fallback,
+      name: activeCommercialPackage.name,
+      tagline: activeCommercialPackage.tagline,
+      seatLimit: activeCommercialPackage.seatLimit,
+      parcelLimitLabel: activeCommercialPackage.parcelLimitLabel,
+      apiQuotaLabel: activeCommercialPackage.apiQuotaLabel,
+      highlights: activeCommercialPackage.highlights,
+      monthlyUsd: pvUsd ? Math.round(pvUsd.monthlyMinorUnits / 100) : fallback.monthlyUsd,
+      annualUsd: pvUsd ? Math.round(pvUsd.annualTotalMinorUnits / 1200) : fallback.annualUsd,
+    };
+  }, [activeCommercialPackage, cataloguePrices, subscription.planId]);
 
   const openEditJob = (job: SurveyJobCard) => {
     setEditingJobId(job.id);
@@ -516,18 +592,18 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
 <html lang="en">
 <head><meta charset="utf-8" /><title>${escapeHtml(inv.invoiceNumber)}</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #1f242b; margin: 36px; font-size: 13px; }
-  .head { display:flex; justify-content:space-between; border-bottom:2px solid #1f242b; padding-bottom:12px; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #191F24; margin: 36px; font-size: 13px; }
+  .head { display:flex; justify-content:space-between; border-bottom:2px solid #191F24; padding-bottom:12px; }
   table { width:100%; border-collapse:collapse; margin-top:18px; }
   th, td { padding:8px; border-bottom:1px solid #d5dbe1; text-align:left; }
-  th.r, td.r { text-align:right; font-family:monospace; }
-  .totals { margin-top:16px; width:280px; margin-left:auto; font-family:monospace; }
+  th.r, td.r { text-align:right; font-variant-numeric:tabular-nums; }
+  .totals { margin-top:16px; width:280px; margin-left:auto; font-variant-numeric:tabular-nums; }
   .row { display:flex; justify-content:space-between; padding:4px 0; }
 </style></head>
 <body>
   <div class="head">
     <div><strong style="font-size:18px">${escapeHtml(orgName)}</strong><div>${escapeHtml(address)}</div></div>
-    <div style="text-align:right;font-family:monospace">
+    <div style="text-align:right;font-variant-numeric:tabular-nums">
       <div><strong>TAX INVOICE ${escapeHtml(inv.invoiceNumber)}</strong></div>
       <div>Issued: ${escapeHtml(inv.issuedDate)} · Due: ${escapeHtml(inv.dueDate)}</div>
       <div>Status: ${escapeHtml(inv.status.toUpperCase())}</div>
@@ -606,11 +682,29 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
     URL.revokeObjectURL(url);
   };
 
-  const handleSwitchPlan = (planId: SubscriptionPlanId) => {
-    const target = PLAN_CATALOG.find((p) => p.id === planId);
-    if (!target) return;
-    const price =
-      subscription.billingCycle === 'annual' ? target.annualUsd * 12 : target.monthlyUsd;
+  const handleSwitchPlan = (
+    planId: SubscriptionPlanId,
+    pkgOverride?: CommercialPackageDefinition
+  ) => {
+    const targetPkg =
+      pkgOverride ??
+      cataloguePackages.find((p) => p.code === planCodeForSubscriptionId(planId));
+    const fallback = PLAN_CATALOG.find((p) => p.id === planId);
+    const planName = targetPkg?.name ?? fallback?.name ?? planId;
+    const pvUsd = targetPkg
+      ? getActivePriceVersion(cataloguePrices, targetPkg.code, 'USD')
+      : null;
+    const price = pvUsd
+      ? Math.round(
+          (subscription.billingCycle === 'annual'
+            ? pvUsd.annualTotalMinorUnits
+            : pvUsd.monthlyMinorUnits) / 100
+        )
+      : fallback
+        ? subscription.billingCycle === 'annual'
+          ? fallback.annualUsd * 12
+          : fallback.monthlyUsd
+        : 0;
     persistSubscription({
       ...subscription,
       planId,
@@ -618,14 +712,14 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
         {
           id: `bh-${crypto.randomUUID().slice(0, 6)}`,
           date: new Date().toISOString().slice(0, 10),
-          description: `Switched to ${target.name} (${subscription.billingCycle})`,
+          description: `Switched to ${planName} (${subscription.billingCycle})`,
           amountUsd: price,
           status: 'upcoming',
         },
         ...subscription.billingHistory,
       ],
     });
-    setOpsNotice(`Updated organization subscription to ${target.name}.`);
+    setOpsNotice(`Updated organization subscription to ${planName}.`);
   };
 
   const billingTotals = useMemo(() => {
@@ -759,29 +853,39 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                 variant="primary"
                 size="sm"
                 onClick={() => {
-                  if (showNewJobForm) {
-                    resetJobForm();
-                  } else {
-                    setEditingJobId(null);
-                    setShowNewJobForm(true);
-                  }
+                  setEditingJobId(null);
+                  setShowNewJobForm(true);
                 }}
               >
                 <Plus className="w-3.5 h-3.5" />
-                {showNewJobForm ? 'Close Form' : 'New Job Card'}
+                New Job Card
               </Button>
             </div>
 
-            {showNewJobForm && (
+            <Dialog
+              open={showNewJobForm}
+              onClose={resetJobForm}
+              title={editingJobId ? 'Edit Job Card' : 'Create Field Job Card'}
+              description="Schedule field survey assignments, equipment kits, target lots, and parcel linkage."
+              size="xl"
+              footer={
+                <>
+                  <Button type="button" variant="outline" size="sm" onClick={resetJobForm}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" form="job-card-form" variant="primary" size="sm">
+                    {editingJobId ? 'Save Changes' : 'Create Job Card'}
+                  </Button>
+                </>
+              }
+            >
               <form
+                id="job-card-form"
                 onSubmit={handleSaveJob}
-                className="p-3 bg-ms-surface-secondary grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"
               >
-                <div className="sm:col-span-3 font-semibold text-ms-ink">
-                  {editingJobId ? 'Edit Job Card' : 'Create Field Job Card'}
-                </div>
                 <label className="space-y-1 sm:col-span-2">
-                  <span className="text-ms-secondary font-medium">Survey Job Title</span>
+                  <span className="text-ms-secondary font-medium">Survey Job Title *</span>
                   <input
                     type="text"
                     required
@@ -831,7 +935,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   </label>
                 )}
                 <label className="space-y-1">
-                  <span className="text-ms-secondary font-medium">Client Name</span>
+                  <span className="text-ms-secondary font-medium">Client Name *</span>
                   <input
                     type="text"
                     required
@@ -935,16 +1039,8 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                     className="w-full h-8 px-2.5"
                   />
                 </label>
-                <div className="sm:col-span-3 flex justify-end gap-2 pt-1">
-                  <Button type="button" variant="outline" size="sm" onClick={resetJobForm}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" variant="primary" size="sm">
-                    {editingJobId ? 'Save Changes' : 'Create Job Card'}
-                  </Button>
-                </div>
               </form>
-            )}
+            </Dialog>
 
             <Table<SurveyJobCard>
               dense
@@ -1773,9 +1869,21 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                       : 'text-ms-secondary'
                   }`}
                 >
-                  Annual (Save 20%)
+                  Annual
                 </button>
               </div>
+              <select
+                aria-label="Billing display currency"
+                value={billingCurrency}
+                onChange={(e) => setBillingCurrency(e.target.value as SupportedCurrency)}
+                className="h-7 px-2 text-xs bg-ms-surface-secondary text-ms-ink border border-ms-border"
+              >
+                {Object.values(CURRENCY_META).map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 text-xs">
@@ -1810,65 +1918,84 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
             </div>
           </div>
 
-          {/* Plan Tier Comparison Grid */}
+          {/* Live Platform-Configured Plan Tiers */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {PLAN_CATALOG.map((plan) => {
-              const isCurrent = plan.id === subscription.planId;
-              const price =
-                subscription.billingCycle === 'annual' ? plan.annualUsd : plan.monthlyUsd;
-              return (
-                <div
-                  key={plan.id}
-                  className={`p-4 flex flex-col justify-between gap-3 ${
-                    isCurrent ? 'bg-ms-brand-subtle' : 'bg-ms-surface'
-                  }`}
-                >
-                  <div className="space-y-2.5">
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-ms-ink">{plan.name}</h3>
-                        {isCurrent && <Badge tone="brand">Active</Badge>}
-                      </div>
-                      <div className="text-[12px] text-ms-secondary mt-0.5">{plan.tagline}</div>
-                    </div>
-
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-2xl font-mono font-bold tabular-nums text-ms-ink">
-                        ${price}
-                      </span>
-                      <span className="text-xs text-ms-muted">
-                        / mo {subscription.billingCycle === 'annual' ? '(billed annually)' : ''}
-                      </span>
-                    </div>
-
-                    <div className="text-[12px] font-mono text-ms-secondary space-y-1 bg-ms-surface-secondary/60 p-2.5">
-                      <div>Seats: up to {plan.seatLimit}</div>
-                      <div>Parcels: {plan.parcelLimitLabel}</div>
-                      <div>API Quota: {plan.apiQuotaLabel}</div>
-                    </div>
-
-                    <ul className="space-y-1.5 text-xs text-ms-secondary">
-                      {plan.highlights.map((h) => (
-                        <li key={h} className="flex items-start gap-1.5">
-                          <Check className="w-3.5 h-3.5 text-ms-link shrink-0 mt-0.5" />
-                          <span>{h}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <Button
-                    variant={isCurrent ? 'outline' : 'primary'}
-                    size="sm"
-                    disabled={isCurrent}
-                    className="w-full"
-                    onClick={() => handleSwitchPlan(plan.id)}
+            {cataloguePackages
+              .filter((pkg) => pkg.active && pkg.code !== 'personal')
+              .map((pkg) => {
+                const mappedPlanId = subscriptionIdForPackageCode(pkg.code);
+                const isCurrent = mappedPlanId === subscription.planId;
+                const pv =
+                  getActivePriceVersion(cataloguePrices, pkg.code, billingCurrency) ??
+                  getActivePriceVersion(cataloguePrices, pkg.code, 'USD');
+                const summary = pv ? computePriceSummary(pv) : null;
+                const displayPrice = summary
+                  ? subscription.billingCycle === 'annual'
+                    ? summary.annualMonthlyEquivalentFormatted
+                    : summary.monthlyFormatted
+                  : 'Custom';
+                return (
+                  <div
+                    key={pkg.code}
+                    className={`p-4 flex flex-col justify-between gap-3 border ${
+                      isCurrent
+                        ? 'bg-ms-brand-subtle border-ms-brand/40'
+                        : 'bg-ms-surface border-ms-border'
+                    }`}
                   >
-                    {isCurrent ? 'Current Plan' : `Switch to ${plan.name}`}
-                  </Button>
-                </div>
-              );
-            })}
+                    <div className="space-y-2.5">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm font-bold text-ms-ink">{pkg.name}</h3>
+                          {isCurrent && <Badge tone="brand">Active</Badge>}
+                        </div>
+                        <div className="text-[12px] text-ms-secondary mt-0.5">{pkg.tagline}</div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-2xl font-mono font-bold tabular-nums text-ms-ink">
+                            {displayPrice}
+                          </span>
+                          <span className="text-xs text-ms-muted">
+                            / mo {subscription.billingCycle === 'annual' ? '(billed annually)' : ''}
+                          </span>
+                        </div>
+                        {summary && subscription.billingCycle === 'annual' && summary.annualSavingsMinorUnits > 0 && (
+                          <div className="text-[11px] text-ms-link font-medium mt-0.5">
+                            {summary.annualTotalFormatted}/yr · Save {summary.annualSavingsFormatted} ({summary.annualDiscountPct}%)
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="text-[12px] font-mono text-ms-secondary space-y-1 bg-ms-surface-secondary/60 p-2.5">
+                        <div>Seats: up to {pkg.seatLimit}</div>
+                        <div>Parcels: {pkg.parcelLimitLabel}</div>
+                        <div>API Quota: {pkg.apiQuotaLabel}</div>
+                      </div>
+
+                      <ul className="space-y-1.5 text-xs text-ms-secondary">
+                        {pkg.highlights.map((h) => (
+                          <li key={h} className="flex items-start gap-1.5">
+                            <Check className="w-3.5 h-3.5 text-ms-link shrink-0 mt-0.5" />
+                            <span>{h}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <Button
+                      variant={isCurrent ? 'outline' : 'primary'}
+                      size="sm"
+                      disabled={isCurrent}
+                      className="w-full"
+                      onClick={() => handleSwitchPlan(mappedPlanId, pkg)}
+                    >
+                      {isCurrent ? 'Current Plan' : `Switch to ${pkg.name}`}
+                    </Button>
+                  </div>
+                );
+              })}
           </div>
 
           {/* Subscription Billing History */}

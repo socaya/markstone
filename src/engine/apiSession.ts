@@ -9,12 +9,13 @@ export async function getSessionApiToken(): Promise<string> {
 
   sessionPromise = (async () => {
     try {
-      const res = await fetch('/api/v1/auth/session', { method: 'POST' });
+      const res = await fetch('/api/v1/session/bootstrap');
       if (!res.ok) return '';
-      const data = (await res.json()) as { token?: string };
-      if (typeof data.token === 'string' && data.token.length > 0) {
-        cachedSessionToken = data.token;
-        return data.token;
+      const data = (await res.json()) as { sessionToken?: string; token?: string };
+      const resolved = data.sessionToken || data.token;
+      if (typeof resolved === 'string' && resolved.length > 0) {
+        cachedSessionToken = resolved;
+        return resolved;
       }
       return '';
     } catch {

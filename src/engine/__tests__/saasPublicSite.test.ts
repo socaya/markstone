@@ -125,4 +125,60 @@ describe('SaaS Server Hardening, /api/health & Public Inquiries API', () => {
     expect(listed.count).toBeGreaterThanOrEqual(1);
     expect(listed.inquiries.some((i) => i.referenceId === created.referenceId)).toBe(true);
   });
+
+  it('syncs Platform Admin package edits via PUT /api/v1/operator/packages/:code directly to GET /api/v1/catalogue', async () => {
+    const boot = (await (await fetch(`${baseUrl}/api/v1/session/bootstrap`)).json()) as {
+      sessionToken: string;
+    };
+
+    const unauthPut = await fetch(`${baseUrl}/api/v1/operator/packages/practice`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Unauthorized Change' }),
+    });
+    expect(unauthPut.status).toBe(401);
+
+    const invalidPut = await fetch(`${baseUrl}/api/v1/operator/packages/practice`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${boot.sessionToken}`,
+      },
+      body: JSON.stringify({ seatLimit: 0 }),
+    });
+    expect(invalidPut.status).toBe(422);
+
+    const okPut = await fetch(`${baseUrl}/api/v1/operator/packages/practice`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${boot.sessionToken}`,
+      },
+      body: JSON.stringify({
+        name: 'Survey Practice Pro',
+        seatLimit: 18,
+        parcelLimitLabel: 'Unlimited parcels & regional estates',
+        featured: true,
+      }),
+    });
+    expect(okPut.status).toBe(200);
+
+    const catRes = await fetch(`${baseUrl}/api/v1/catalogue`);
+    expect(catRes.status).toBe(200);
+    const catalogue = (await catRes.json()) as {
+      packages: Array<{
+        code: string;
+        name: string;
+        seatLimit: number;
+        parcelLimitLabel: string;
+        featured?: boolean;
+      }>;
+    };
+    const updated = catalogue.packages.find((p) => p.code === 'practice');
+    expect(updated).toBeDefined();
+    expect(updated?.name).toBe('Survey Practice Pro');
+    expect(updated?.seatLimit).toBe(18);
+    expect(updated?.parcelLimitLabel).toBe('Unlimited parcels & regional estates');
+    expect(updated?.featured).toBe(true);
+  });
 });

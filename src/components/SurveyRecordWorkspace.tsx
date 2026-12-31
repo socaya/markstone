@@ -98,6 +98,7 @@ import {
   StatusIndicator,
   type OperationalStatus,
 } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 import { Table } from './ui/Table';
 
 interface SurveyRecordWorkspaceProps {
@@ -524,7 +525,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                       });
                     }
                   } else {
-                    setShowNewSurveyForm((v) => !v);
+                    setShowNewSurveyForm(true);
                   }
                 }}
               >
@@ -541,176 +542,191 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
           </NoticeBanner>
         )}
 
-        {(showNewSurveyForm || (!isPersonal && canEdit && canReadProjects && activeView === 'new')) && (
-          <section className="bg-ms-surface border border-ms-border p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[14px] font-semibold text-ms-ink">
-                  {isPersonal ? 'Create New Survey Draft' : 'Start New Project Survey'}
-                </h2>
-                <p className="text-[12px] text-ms-secondary">
-                  {isPersonal
-                    ? 'Saves immediately to local storage. You can link it to a land parcel later.'
-                    : 'Every professional survey belongs to a project so observations, QA sign-off, and deliverables stay traceable.'}
-                </p>
-              </div>
-              <Button variant="ghost" size="sm" onClick={() => setShowNewSurveyForm(false)}>
-                Close
-              </Button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[13px]">
-              <label className="space-y-1">
-                <span className="text-[12px] font-medium text-ms-secondary">Survey Title</span>
-                <input
-                  type="text"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. North Block Boundary Resurvey"
-                  className="w-full h-8 px-2.5 text-ms-ink"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="text-[12px] font-medium text-ms-secondary">Survey Type</span>
-                <select
-                  value={newType}
-                  onChange={(e) => setNewType(e.target.value as SurveyType)}
-                  className="w-full h-8 px-2.5 text-ms-ink"
-                >
-                  {(Object.keys(SURVEY_TYPE_LABELS) as SurveyType[]).map((t) => (
-                    <option key={t} value={t}>
-                      {SURVEY_TYPE_LABELS[t]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {!isPersonal && (
-                <div className="space-y-1 md:col-span-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-medium text-ms-secondary">
-                      Parent Project (Required)
-                    </span>
-                    {canManageProjects && (
-                      <button
-                        type="button"
-                        onClick={() => setShowInlineCreateProject((v) => !v)}
-                        className="text-[12px] font-medium text-ms-link hover:underline"
-                      >
-                        {showInlineCreateProject ? 'Cancel new project' : '+ Create project'}
-                      </button>
-                    )}
-                  </div>
-
-                  {showInlineCreateProject ? (
-                    <div className="bg-ms-surface-secondary p-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <input
-                        type="text"
-                        value={inlineProjTitle}
-                        onChange={(e) => setInlineProjTitle(e.target.value)}
-                        placeholder="New project title…"
-                        className="h-8 px-2.5 text-[12px] bg-ms-surface!"
-                      />
-                      {canReadClients && (
-                        <select
-                          value={inlineProjClientId}
-                          onChange={(e) => setInlineProjClientId(e.target.value)}
-                          className="h-8 px-2 text-[12px] bg-ms-surface!"
-                        >
-                          {clients.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      <Button variant="primary" size="sm" onClick={handleQuickCreateProject}>
-                        Create &amp; Select Project
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      <input
-                        type="search"
-                        value={newProjectSearch}
-                        onChange={(e) => setNewProjectSearch(e.target.value)}
-                        placeholder="Search project code or title…"
-                        className="w-full h-7 px-2.5 text-[12px]"
-                      />
-                      <select
-                        aria-label="Parent Project"
-                        value={newProjectId}
-                        onChange={(e) => setNewProjectId(e.target.value)}
-                        className="w-full h-8 px-2.5 text-ms-ink"
-                      >
-                        <option value="">Select a project…</option>
-                        {filteredProjects.map((p) => {
-                          const cName = clientNameForProject(p);
-                          return (
-                            <option key={p.id} value={p.id}>
-                              {p.code} — {p.title}
-                              {canReadClients && cName ? ` (${cName})` : ''}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <label className="space-y-1 md:col-span-2">
-                <span className="text-[12px] font-medium text-ms-secondary">
-                  Linked Land Parcel (Optional)
-                </span>
-                <select
-                  value={newParcelId}
-                  onChange={(e) => setNewParcelId(e.target.value)}
-                  className="w-full h-8 px-2.5 text-ms-ink"
-                >
-                  <option value="">Start unlinked (link later)</option>
-                  {parcels
-                    .filter((p) => !p.metadata?.archived)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.revision.alias} · {formatArea(p.revision.metrics.netM2, areaUnit)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-
-              {!isPersonal && wsMembers.length > 0 && (
-                <label className="space-y-1 md:col-span-2">
-                  <span className="text-[12px] font-medium text-ms-secondary">
-                    Assigned Member (Stable Assignment Identity)
-                  </span>
-                  <select
-                    value={newAssigneeMemberId}
-                    onChange={(e) => setNewAssigneeMemberId(e.target.value)}
-                    className="w-full h-8 px-2.5 text-ms-ink"
-                  >
-                    <option value="">Self / unassigned ({actorName})</option>
-                    {wsMembers.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.fullName} ({m.role.replace(/_/g, ' ')})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <Button variant="outline" size="sm" onClick={() => setShowNewSurveyForm(false)}>
+        <Dialog
+          open={showNewSurveyForm || (!isPersonal && canEdit && canReadProjects && activeView === 'new')}
+          onClose={() => {
+            setShowNewSurveyForm(false);
+            if (activeView === 'new') {
+              onNavigate({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: 'surveys',
+              });
+            }
+          }}
+          title={isPersonal ? 'Create New Survey Draft' : 'Start New Project Survey'}
+          description={
+            isPersonal
+              ? 'Saves immediately to local storage. You can link it to a land parcel later.'
+              : 'Every professional survey belongs to a project so observations, QA sign-off, and deliverables stay traceable.'
+          }
+          size="lg"
+          footer={
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setShowNewSurveyForm(false);
+                  if (activeView === 'new') {
+                    onNavigate({
+                      surface: 'workspace',
+                      workspaceId: workspace.id,
+                      destination: 'surveys',
+                    });
+                  }
+                }}
+              >
                 Cancel
               </Button>
               <Button variant="primary" size="sm" onClick={handleCreateNewSurvey}>
                 Create Survey Draft
               </Button>
-            </div>
-          </section>
-        )}
+            </>
+          }
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[13px]">
+            <label className="space-y-1">
+              <span className="text-[12px] font-medium text-ms-secondary">Survey Title</span>
+              <input
+                type="text"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="e.g. North Block Boundary Resurvey"
+                className="w-full h-8 px-2.5 text-ms-ink"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-[12px] font-medium text-ms-secondary">Survey Type</span>
+              <select
+                value={newType}
+                onChange={(e) => setNewType(e.target.value as SurveyType)}
+                className="w-full h-8 px-2.5 text-ms-ink"
+              >
+                {(Object.keys(SURVEY_TYPE_LABELS) as SurveyType[]).map((t) => (
+                  <option key={t} value={t}>
+                    {SURVEY_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {!isPersonal && (
+              <div className="space-y-1 md:col-span-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-medium text-ms-secondary">
+                    Parent Project (Required)
+                  </span>
+                  {canManageProjects && (
+                    <button
+                      type="button"
+                      onClick={() => setShowInlineCreateProject((v) => !v)}
+                      className="text-[12px] font-medium text-ms-link hover:underline"
+                    >
+                      {showInlineCreateProject ? 'Cancel new project' : '+ Create project'}
+                    </button>
+                  )}
+                </div>
+
+                {showInlineCreateProject ? (
+                  <div className="bg-ms-surface-secondary p-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      value={inlineProjTitle}
+                      onChange={(e) => setInlineProjTitle(e.target.value)}
+                      placeholder="New project title…"
+                      className="h-8 px-2.5 text-[12px] bg-ms-surface!"
+                    />
+                    {canReadClients && (
+                      <select
+                        value={inlineProjClientId}
+                        onChange={(e) => setInlineProjClientId(e.target.value)}
+                        className="h-8 px-2 text-[12px] bg-ms-surface!"
+                      >
+                        {clients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <Button variant="primary" size="sm" onClick={handleQuickCreateProject}>
+                      Create &amp; Select Project
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <input
+                      type="search"
+                      value={newProjectSearch}
+                      onChange={(e) => setNewProjectSearch(e.target.value)}
+                      placeholder="Search project code or title…"
+                      className="w-full h-7 px-2.5 text-[12px]"
+                    />
+                    <select
+                      aria-label="Parent Project"
+                      value={newProjectId}
+                      onChange={(e) => setNewProjectId(e.target.value)}
+                      className="w-full h-8 px-2.5 text-ms-ink"
+                    >
+                      <option value="">Select a project…</option>
+                      {filteredProjects.map((p) => {
+                        const cName = clientNameForProject(p);
+                        return (
+                          <option key={p.id} value={p.id}>
+                            {p.code} — {p.title}
+                            {canReadClients && cName ? ` (${cName})` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <label className="space-y-1 md:col-span-2">
+              <span className="text-[12px] font-medium text-ms-secondary">
+                Linked Land Parcel (Optional)
+              </span>
+              <select
+                value={newParcelId}
+                onChange={(e) => setNewParcelId(e.target.value)}
+                className="w-full h-8 px-2.5 text-ms-ink"
+              >
+                <option value="">Start unlinked (link later)</option>
+                {parcels
+                  .filter((p) => !p.metadata?.archived)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.revision.alias} · {formatArea(p.revision.metrics.netM2, areaUnit)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+
+            {!isPersonal && wsMembers.length > 0 && (
+              <label className="space-y-1 md:col-span-2">
+                <span className="text-[12px] font-medium text-ms-secondary">
+                  Assigned Member (Stable Assignment Identity)
+                </span>
+                <select
+                  value={newAssigneeMemberId}
+                  onChange={(e) => setNewAssigneeMemberId(e.target.value)}
+                  className="w-full h-8 px-2.5 text-ms-ink"
+                >
+                  <option value="">Self / unassigned ({actorName})</option>
+                  {wsMembers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.fullName} ({m.role.replace(/_/g, ' ')})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        </Dialog>
 
         {/* Filter Bar */}
         <div className="bg-ms-surface border border-ms-border p-2.5 flex flex-wrap items-center justify-between gap-2">

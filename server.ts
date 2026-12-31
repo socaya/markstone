@@ -67,6 +67,8 @@ import {
   DEFAULT_PRICE_VERSIONS,
   createDraftPriceVersion,
   transitionPriceVersion,
+  updateCommercialPackage,
+  type CommercialPackageDefinition,
   type PriceVersionRecord,
   type PriceVersionStatus,
 } from './src/engine/commercialCatalogue.ts';
@@ -1899,6 +1901,19 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
   // ==========================================================================
   // Section 6: Authoritative Versioned Commercial Catalogue & Price Settings
   // ==========================================================================
+  const packageCatalogStore = new Map<
+    CommercialPackageDefinition['code'],
+    CommercialPackageDefinition
+  >(
+    AUTHORITATIVE_PACKAGES.map((p) => [
+      p.code,
+      {
+        ...p,
+        entitledModules: [...p.entitledModules],
+        highlights: [...p.highlights],
+      },
+    ])
+  );
   const priceVersionStore = new Map<string, PriceVersionRecord>(
     DEFAULT_PRICE_VERSIONS.map((v) => [v.id, { ...v }])
   );
@@ -1936,17 +1951,56 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
     const published = versions.filter((v) => v.status === 'active' || v.status === 'scheduled');
     return res.json({
       catalogueVersion: '2026.12-authoritative',
-      packages: AUTHORITATIVE_PACKAGES,
+      packages: Array.from(packageCatalogStore.values()),
       priceVersions: published,
     });
   });
+
+  app.get(
+    '/api/v1/operator/packages',
+    requireScope('audit:read'),
+    (_req, res) => {
+      return res.json({ packages: Array.from(packageCatalogStore.values()) });
+    }
+  );
+
+  app.put(
+    '/api/v1/operator/packages/:code',
+    requireScope('tokens:manage'),
+    (req: AuthedApiRequest, res) => {
+      const code = paramStr(req.params.code) as CommercialPackageDefinition['code'];
+      const currentList = Array.from(packageCatalogStore.values());
+      const body = (req.body ?? {}) as Partial<CommercialPackageDefinition>;
+      const result = updateCommercialPackage(currentList, code, body);
+      if (!result.ok) {
+        return problem(res, 422, 'INVALID_PACKAGE_UPDATE', result.error);
+      }
+      for (const pkg of result.packages) {
+        packageCatalogStore.set(pkg.code, pkg);
+      }
+      recordAudit({
+        workspaceId: 'ws-meridian',
+        actor: req.authActor ?? 'platform_superadmin',
+        actorRole: 'platform_superadmin',
+        action: 'catalogue.package_updated',
+        resourceType: 'package',
+        resourceId: result.updated.code,
+        outcome: 'allowed',
+        detail: `Updated package "${result.updated.name}" (seats=${result.updated.seatLimit}, active=${result.updated.active}).`,
+      });
+      return res.json({ package: result.updated, packages: result.packages });
+    }
+  );
 
   app.get(
     '/api/v1/operator/price-versions',
     requireScope('audit:read'),
     async (_req, res) => {
       const versions = await loadAllPriceVersions();
-      return res.json({ packages: AUTHORITATIVE_PACKAGES, priceVersions: versions });
+      return res.json({
+        packages: Array.from(packageCatalogStore.values()),
+        priceVersions: versions,
+      });
     }
   );
 

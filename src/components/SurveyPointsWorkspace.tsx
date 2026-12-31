@@ -52,6 +52,7 @@ import {
   SectionCard,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 import { SavedViews } from './ui/SavedViews';
 import { Table } from './ui/Table';
 
@@ -755,22 +756,24 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
             <Button
-              variant={showGlobalCatalog ? 'primary' : 'secondary'}
+              variant="secondary"
               size="sm"
               onClick={() => {
-                setShowGlobalCatalog((v) => !v);
                 setShowCsvImport(false);
+                setShowCreate(false);
+                setShowGlobalCatalog(true);
               }}
             >
               <Landmark className="w-3.5 h-3.5" />
               Global 2026 Control ({GLOBAL_GEODETIC_CONTROL_POINTS.length})
             </Button>
             <Button
-              variant={showCsvImport ? 'primary' : 'secondary'}
+              variant="secondary"
               size="sm"
               onClick={() => {
-                setShowCsvImport((v) => !v);
                 setShowGlobalCatalog(false);
+                setShowCreate(false);
+                setShowCsvImport(true);
               }}
             >
               <Upload className="w-3.5 h-3.5" />
@@ -792,17 +795,14 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
               variant="primary"
               size="sm"
               onClick={() => {
-                if (showCreate) {
-                  resetForm();
-                  setShowCreate(false);
-                } else {
-                  resetForm();
-                  setShowCreate(true);
-                }
+                resetForm();
+                setShowGlobalCatalog(false);
+                setShowCsvImport(false);
+                setShowCreate(true);
               }}
             >
               <Plus className="w-3.5 h-3.5" />
-              {showCreate ? 'Close' : 'New Survey Control Point'}
+              New Survey Control Point
             </Button>
           </div>
         }
@@ -823,54 +823,56 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
         </NoticeBanner>
       )}
 
-      {showGlobalCatalog && (
-        <SectionCard
-          title="Global Geodetic Control Database — 2026 (ITRF2020 / IGS20 & Regional CORS)"
-          description={`${GLOBAL_GEODETIC_PORTAL_INFO.referenceFrame} · Preloaded with ${GLOBAL_GEODETIC_CONTROL_POINTS.filter((s) => s.coordinateTier === 'published_igs_2026').length} published IGS20 core stations worldwide + ${GLOBAL_GEODETIC_CONTROL_POINTS.filter((s) => s.coordinateTier === 'regional_hub_indicative').length} Uganda MLHUD UGRF hubs`}
-          actions={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() =>
-                  importGlobalStations(
-                    filteredGlobalCatalog.filter(
-                      (s) => s.coordinateTier === 'published_igs_2026'
-                    ),
-                    'Published IGS20 / ITRF2020 stations'
-                  )
-                }
-                disabled={
-                  filteredGlobalCatalog.filter((s) => s.coordinateTier === 'published_igs_2026')
-                    .length === 0
-                }
-              >
-                Import Published IGS20 (
-                {
-                  filteredGlobalCatalog.filter((s) => s.coordinateTier === 'published_igs_2026')
-                    .length
-                }
+      <Dialog
+        open={showGlobalCatalog}
+        onClose={() => setShowGlobalCatalog(false)}
+        title="Global Geodetic Control Database — 2026 (ITRF2020 / IGS20 & Regional CORS)"
+        description={`${GLOBAL_GEODETIC_PORTAL_INFO.referenceFrame} · Preloaded with ${GLOBAL_GEODETIC_CONTROL_POINTS.filter((s) => s.coordinateTier === 'published_igs_2026').length} published IGS20 core stations worldwide + ${GLOBAL_GEODETIC_CONTROL_POINTS.filter((s) => s.coordinateTier === 'regional_hub_indicative').length} Uganda MLHUD UGRF hubs`}
+        size="2xl"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setShowGlobalCatalog(false)}>
+              Close
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                importGlobalStations(
+                  filteredGlobalCatalog,
+                  `${filteredGlobalCatalog.length} filtered global stations`
                 )
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() =>
-                  importGlobalStations(
-                    filteredGlobalCatalog,
-                    `${filteredGlobalCatalog.length} filtered global stations`
-                  )
-                }
-                disabled={filteredGlobalCatalog.length === 0}
-              >
-                Import Filtered ({filteredGlobalCatalog.length})
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setShowGlobalCatalog(false)}>
-                <X className="w-3.5 h-3.5" />
-              </Button>
-            </div>
-          }
-        >
+              }
+              disabled={filteredGlobalCatalog.length === 0}
+            >
+              Import Filtered ({filteredGlobalCatalog.length})
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() =>
+                importGlobalStations(
+                  filteredGlobalCatalog.filter(
+                    (s) => s.coordinateTier === 'published_igs_2026'
+                  ),
+                  'Published IGS20 / ITRF2020 stations'
+                )
+              }
+              disabled={
+                filteredGlobalCatalog.filter((s) => s.coordinateTier === 'published_igs_2026')
+                  .length === 0
+              }
+            >
+              Import Published IGS20 (
+              {
+                filteredGlobalCatalog.filter((s) => s.coordinateTier === 'published_igs_2026')
+                  .length
+              }
+              )
+            </Button>
+          </>
+        }
+      >
           <div data-testid="global-control-catalog-panel" className="space-y-2.5">
             <div className="bg-ms-surface-secondary px-3 py-2 text-[12px] text-ms-secondary flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1085,248 +1087,267 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
               </table>
             </div>
           </div>
-        </SectionCard>
-      )}
+      </Dialog>
 
-      {showCsvImport && (
-        <SectionCard
-          title="Import Official MLHUD / UGRF Coordinate Sheet (CSV or TSV)"
-          description="Paste or upload official control monument coordinates downloaded from ugrf.mlhud.go.ug/sbc or your licensed surveyor coordinate schedule."
-          actions={
-            <Button variant="ghost" size="sm" onClick={() => setShowCsvImport(false)}>
-              <X className="w-3.5 h-3.5" />
+      <Dialog
+        open={showCsvImport}
+        onClose={() => setShowCsvImport(false)}
+        title="Import Official MLHUD / UGRF Coordinate Sheet (CSV or TSV)"
+        description="Paste or upload official control monument coordinates downloaded from ugrf.mlhud.go.ug/sbc or your licensed surveyor coordinate schedule."
+        size="xl"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setShowCsvImport(false)}>
+              Cancel
             </Button>
-          }
-        >
-          <div data-testid="official-control-csv-panel" className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ms-secondary">
-              <span>
-                Columns (header optional):{' '}
-                <span className="font-mono text-ms-ink">
-                  Code, Name, Latitude, Longitude, Elevation (meters), District, Authority
-                </span>
+            <Button variant="primary" size="sm" onClick={handleImportOfficialCsv}>
+              <Import className="w-3.5 h-3.5" />
+              Import Official Control Points
+            </Button>
+          </>
+        }
+      >
+        <div data-testid="official-control-csv-panel" className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ms-secondary">
+            <span>
+              Columns (header optional):{' '}
+              <span className="font-mono text-ms-ink">
+                Code, Name, Latitude, Longitude, Elevation (meters), District, Authority
               </span>
-              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-ms-surface-secondary hover:bg-ms-surface-hover text-ms-ink font-semibold cursor-pointer text-[12px]">
-                <Upload className="w-3.5 h-3.5" />
-                Load CSV / TSV File
+            </span>
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-ms-surface-secondary hover:bg-ms-surface-hover text-ms-ink font-semibold cursor-pointer text-[12px]">
+              <Upload className="w-3.5 h-3.5" />
+              Load CSV / TSV File
+              <input
+                type="file"
+                accept=".csv,.tsv,.txt,text/csv,text/plain"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleCsvFileUpload(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
+          <textarea
+            rows={6}
+            value={csvInput}
+            onChange={(e) => {
+              setCsvInput(e.target.value);
+              if (csvErrors.length > 0) setCsvErrors([]);
+            }}
+            placeholder={
+              'Code,Name,Latitude,Longitude,ElevationM,District,Authority\nUGRF-KLA-01,Kololo Trig Pillar,0.326410,32.594120,1311.4,Kampala,MLHUD UGRF SBC'
+            }
+            aria-label="Official control point CSV data"
+            className="w-full p-2.5 text-[12px] font-mono text-ms-ink bg-ms-surface-secondary"
+          />
+          {csvErrors.length > 0 && (
+            <div className="bg-ms-warning-subtle px-3 py-2 text-[12px] text-ms-warning space-y-1">
+              {csvErrors.map((err, i) => (
+                <div key={i}>{err}</div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={showCreate}
+        onClose={() => {
+          resetForm();
+          setShowCreate(false);
+        }}
+        title={
+          editingPointId
+            ? `Edit Survey Station (${code})`
+            : 'Register Primary Markstone or Survey Point'
+        }
+        description="Record official geodetic control coordinates, datum provenance, physical monument details, and witness remarks."
+        size="xl"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                resetForm();
+                setShowCreate(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" form="survey-point-form" variant="primary" size="sm">
+              {editingPointId ? 'Update Station' : 'Save Station'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="survey-point-form"
+          onSubmit={handleSavePoint}
+          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3"
+        >
+          <label className="block space-y-1">
+            <span className="text-[11px] text-ms-secondary">Station / Beacon Code *</span>
+            <input
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="e.g. PM-KMP-02"
+              className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[11px] text-ms-secondary">Station Name</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Kololo Primary Trig Pillar"
+              className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[11px] text-ms-secondary">Point Category</span>
+            <select
+              value={pointType}
+              onChange={(e) => setPointType(e.target.value as SurveyPointType)}
+              className="w-full h-8 px-2 text-[12px] text-ms-ink"
+            >
+              {Object.entries(POINT_TYPE_LABELS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[11px] text-ms-secondary">Physical Monument</span>
+            <select
+              value={monumentType}
+              onChange={(e) => setMonumentType(e.target.value as MonumentType)}
+              className="w-full h-8 px-2 text-[12px] text-ms-ink"
+            >
+              {Object.entries(MONUMENT_LABELS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {isControlForm && (
+            <>
+              <label className="block space-y-1">
+                <span className="text-[11px] text-ms-secondary">Geodetic Control Order</span>
+                <select
+                  value={controlOrder}
+                  onChange={(e) => setControlOrder(e.target.value as GeodeticControlOrder)}
+                  className="w-full h-8 px-2 text-[12px] text-ms-ink"
+                >
+                  {Object.entries(CONTROL_ORDER_LABELS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[11px] text-ms-secondary">Establishing Authority</span>
                 <input
-                  type="file"
-                  accept=".csv,.tsv,.txt,text/csv,text/plain"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleCsvFileUpload(file);
-                    e.target.value = '';
-                  }}
+                  value={authority}
+                  onChange={(e) => setAuthority(e.target.value)}
+                  placeholder="MLHUD Surveys & Mapping (Uganda)"
+                  className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
                 />
               </label>
-            </div>
-            <textarea
-              rows={5}
-              value={csvInput}
-              onChange={(e) => {
-                setCsvInput(e.target.value);
-                if (csvErrors.length > 0) setCsvErrors([]);
-              }}
-              placeholder={
-                'Code,Name,Latitude,Longitude,ElevationM,District,Authority\nUGRF-KLA-01,Kololo Trig Pillar,0.326410,32.594120,1311.4,Kampala,MLHUD UGRF SBC'
-              }
-              aria-label="Official control point CSV data"
-              className="w-full p-2.5 text-[12px] font-mono text-ms-ink bg-ms-surface-secondary"
+              <label className="block space-y-1">
+                <span className="text-[11px] text-ms-secondary">Reference Datum</span>
+                <select
+                  value={datum}
+                  onChange={(e) =>
+                    setDatum(e.target.value as NonNullable<SurveyPointRecord['datum']>)
+                  }
+                  className="w-full h-8 px-2 text-[12px] text-ms-ink"
+                >
+                  <option value="Arc1960_UTM36N">Arc 1960 / UTM 36N</option>
+                  <option value="Arc1960_UTM36S">Arc 1960 / UTM 36S</option>
+                  <option value="WGS84_UTM36N">WGS84 / UTM 36N</option>
+                  <option value="WGS84_DD">WGS84 Decimal Degrees</option>
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[11px] text-ms-secondary">Horizontal Accuracy (meters)</span>
+                <input
+                  type="number"
+                  step="any"
+                  value={accuracyM}
+                  onChange={(e) => setAccuracyM(e.target.value)}
+                  className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
+                />
+              </label>
+            </>
+          )}
+
+          <label className="block space-y-1">
+            <span className="text-[11px] text-ms-secondary">Longitude (WGS84)</span>
+            <input
+              type="number"
+              step="any"
+              value={lon}
+              onChange={(e) => setLon(e.target.value)}
+              className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
             />
-            {csvErrors.length > 0 && (
-              <div className="bg-ms-warning-subtle px-3 py-2 text-[12px] text-ms-warning space-y-1">
-                {csvErrors.map((err, i) => (
-                  <div key={i}>{err}</div>
-                ))}
-              </div>
-            )}
-            <div className="flex items-center justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setShowCsvImport(false)}>
-                Cancel
-              </Button>
-              <Button variant="primary" size="sm" onClick={handleImportOfficialCsv}>
-                <Import className="w-3.5 h-3.5" />
-                Import Official Control Points
-              </Button>
-            </div>
-          </div>
-        </SectionCard>
-      )}
-
-      {showCreate && (
-        <SectionCard
-          title={
-            editingPointId
-              ? `Edit Survey Station (${code})`
-              : 'Register Primary Markstone or Survey Point'
-          }
-        >
-          <form onSubmit={handleSavePoint} className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            <label className="block space-y-1">
-              <span className="text-[11px] text-ms-secondary">Station / Beacon Code *</span>
-              <input
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="e.g. PM-KMP-02"
-                className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-ms-secondary">Station Name</span>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Kololo Primary Trig Pillar"
-                className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-ms-secondary">Point Category</span>
-              <select
-                value={pointType}
-                onChange={(e) => setPointType(e.target.value as SurveyPointType)}
-                className="w-full h-8 px-2 text-[12px] text-ms-ink"
-              >
-                {Object.entries(POINT_TYPE_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-ms-secondary">Physical Monument</span>
-              <select
-                value={monumentType}
-                onChange={(e) => setMonumentType(e.target.value as MonumentType)}
-                className="w-full h-8 px-2 text-[12px] text-ms-ink"
-              >
-                {Object.entries(MONUMENT_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {isControlForm && (
-              <>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-ms-secondary">Geodetic Control Order</span>
-                  <select
-                    value={controlOrder}
-                    onChange={(e) => setControlOrder(e.target.value as GeodeticControlOrder)}
-                    className="w-full h-8 px-2 text-[12px] text-ms-ink"
-                  >
-                    {Object.entries(CONTROL_ORDER_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-ms-secondary">Establishing Authority</span>
-                  <input
-                    value={authority}
-                    onChange={(e) => setAuthority(e.target.value)}
-                    placeholder="MLHUD Surveys & Mapping (Uganda)"
-                    className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-ms-secondary">Reference Datum</span>
-                  <select
-                    value={datum}
-                    onChange={(e) =>
-                      setDatum(e.target.value as NonNullable<SurveyPointRecord['datum']>)
-                    }
-                    className="w-full h-8 px-2 text-[12px] text-ms-ink"
-                  >
-                    <option value="Arc1960_UTM36N">Arc 1960 / UTM 36N</option>
-                    <option value="Arc1960_UTM36S">Arc 1960 / UTM 36S</option>
-                    <option value="WGS84_UTM36N">WGS84 / UTM 36N</option>
-                    <option value="WGS84_DD">WGS84 Decimal Degrees</option>
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-ms-secondary">Horizontal Accuracy (m)</span>
-                  <input
-                    type="number"
-                    step="any"
-                    value={accuracyM}
-                    onChange={(e) => setAccuracyM(e.target.value)}
-                    className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
-                  />
-                </label>
-              </>
-            )}
-
-            <label className="block space-y-1">
-              <span className="text-[11px] text-ms-secondary">Longitude (WGS84)</span>
-              <input
-                type="number"
-                step="any"
-                value={lon}
-                onChange={(e) => setLon(e.target.value)}
-                className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-ms-secondary">Latitude (WGS84)</span>
-              <input
-                type="number"
-                step="any"
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-ms-secondary">Elevation (m MSL)</span>
-              <input
-                type="number"
-                step="any"
-                value={elevationM}
-                onChange={(e) => setElevationM(e.target.value)}
-                className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-ms-secondary">Linked Parcel</span>
-              <select
-                value={pointType === 'primary_markstone' ? '' : parcelId}
-                disabled={pointType === 'primary_markstone'}
-                onChange={(e) => setParcelId(e.target.value)}
-                className="w-full h-8 px-2 text-[12px] text-ms-ink disabled:opacity-60"
-              >
-                <option value="">Independent Official Reference Station</option>
-                {parcels.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.revision.alias}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block space-y-1 md:col-span-3">
-              <span className="text-[11px] text-ms-secondary">Monument &amp; Witness Notes</span>
-              <input
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Witness marks, pillar height, MLHUD trig sheet reference…"
-                className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
-              />
-            </label>
-            <div className="flex items-end gap-1.5">
-              <Button type="submit" variant="primary" size="sm" className="w-full">
-                {editingPointId ? 'Update Station' : 'Save Station'}
-              </Button>
-            </div>
-          </form>
-        </SectionCard>
-      )}
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[11px] text-ms-secondary">Latitude (WGS84)</span>
+            <input
+              type="number"
+              step="any"
+              value={lat}
+              onChange={(e) => setLat(e.target.value)}
+              className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[11px] text-ms-secondary">Elevation (meters MSL)</span>
+            <input
+              type="number"
+              step="any"
+              value={elevationM}
+              onChange={(e) => setElevationM(e.target.value)}
+              className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[11px] text-ms-secondary">Linked Parcel</span>
+            <select
+              value={pointType === 'primary_markstone' ? '' : parcelId}
+              disabled={pointType === 'primary_markstone'}
+              onChange={(e) => setParcelId(e.target.value)}
+              className="w-full h-8 px-2 text-[12px] text-ms-ink disabled:opacity-60"
+            >
+              <option value="">Independent Official Reference Station</option>
+              {parcels.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.revision.alias}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block space-y-1 sm:col-span-2 md:col-span-4">
+            <span className="text-[11px] text-ms-secondary">Monument &amp; Witness Notes</span>
+            <input
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Witness marks, pillar height, MLHUD trig sheet reference…"
+              className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
+            />
+          </label>
+        </form>
+      </Dialog>
 
       {/* Stakeout Vector Calculator */}
       <SectionCard

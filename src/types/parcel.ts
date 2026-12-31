@@ -1,3 +1,7 @@
+import type { LandUseCategoryId } from '../data/landUseCategories';
+
+export type { LandUseCategoryId };
+
 export type Position = [number, number]; // [longitude, latitude]
 export type LinearRing = Position[];
 export type PolygonCoords = LinearRing[];
@@ -552,14 +556,9 @@ export interface PropertyRecord {
   titleIssueDate?: string;
   leaseTermYears?: number;
   leaseExpiryDate?: string;
-  landUseZoning?:
-    | 'residential'
-    | 'commercial'
-    | 'agricultural'
-    | 'industrial'
-    | 'mixed_use'
-    | 'institutional'
-    | 'conservation';
+  landUseZoning?: LandUseCategoryId;
+  proposedLandUse?: LandUseCategoryId;
+  localZoningCode?: string;
   declaredAreaText?: string;
 
   // Proprietor, Ownership & Conveyance / Sales Details

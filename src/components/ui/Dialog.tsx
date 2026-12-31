@@ -9,7 +9,7 @@ export interface DialogProps {
   description?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   variant?: 'modal' | 'drawer-right';
   hideCloseButton?: boolean;
   initialFocus?: 'first' | 'container';
@@ -21,6 +21,7 @@ const SIZE_CLASS: Record<NonNullable<DialogProps['size']>, string> = {
   md: 'max-w-md',
   lg: 'max-w-xl',
   xl: 'max-w-3xl',
+  '2xl': 'max-w-5xl',
 };
 
 const FOCUSABLE_SELECTOR =
@@ -120,16 +121,16 @@ export const Dialog: React.FC<DialogProps> = ({
   const overlayBase =
     variant === 'drawer-right'
       ? 'fixed inset-0 z-50 flex justify-end'
-      : 'fixed inset-0 z-50 flex items-center justify-center p-4';
+      : 'fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5';
 
   const panelClass =
     variant === 'drawer-right'
-      ? `w-full ${SIZE_CLASS[size]} h-full bg-ms-surface flex flex-col shadow-md focus:outline-none`
-      : `w-full ${SIZE_CLASS[size]} max-h-[90dvh] flex flex-col bg-ms-surface shadow-md overflow-hidden focus:outline-none`;
+      ? `w-full ${SIZE_CLASS[size]} h-full bg-[var(--msb-surface)] flex flex-col shadow-xl focus:outline-none`
+      : `w-full ${SIZE_CLASS[size]} max-h-[92dvh] flex flex-col bg-[var(--msb-surface)] shadow-xl overflow-hidden focus:outline-none`;
 
   return createPortal(
     <div
-      className={`${overlayBase} bg-ms-ink/40 no-print ${overlayClassName ?? ''}`}
+      className={`${overlayBase} bg-[#191F24]/55 no-print ${overlayClassName ?? ''}`}
       onClick={onClose}
       role="presentation"
     >
@@ -143,13 +144,14 @@ export const Dialog: React.FC<DialogProps> = ({
         className={panelClass}
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="flex items-start justify-between gap-3 px-4 py-2.5 border-b border-ms-border bg-ms-surface-secondary">
+        <div className="h-[3px] w-full bg-[#FF6500] shrink-0" aria-hidden="true" />
+        <header className="flex items-start justify-between gap-3 px-5 py-3.5 bg-[var(--msb-subtle)] shrink-0">
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-[13px] font-semibold text-ms-ink truncate">
+            <h2 id={titleId} className="text-[15px] font-bold text-[var(--msb-text)] truncate">
               {title}
             </h2>
             {description && (
-              <p id={descId} className="mt-0.5 text-[12px] text-ms-secondary">
+              <p id={descId} className="mt-0.5 text-[12px] text-[var(--msb-secondary)]">
                 {description}
               </p>
             )}
@@ -159,7 +161,7 @@ export const Dialog: React.FC<DialogProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close dialog"
-              className="shrink-0 p-1 text-ms-muted hover:text-ms-ink hover:bg-ms-surface-hover focus:outline-none focus:ring-1 focus:ring-ms-brand"
+              className="shrink-0 p-1.5 text-[var(--msb-secondary)] hover:text-[var(--msb-text)] hover:bg-[var(--msb-selected)] cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#FF6500]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -169,7 +171,7 @@ export const Dialog: React.FC<DialogProps> = ({
         <div className="flex-1 overflow-y-auto">{children}</div>
 
         {footer && (
-          <footer className="px-4 py-2.5 border-t border-ms-border bg-ms-surface-secondary flex items-center justify-end gap-2">
+          <footer className="px-5 py-3 bg-[var(--msb-subtle)] flex items-center justify-end gap-2 shrink-0">
             {footer}
           </footer>
         )}

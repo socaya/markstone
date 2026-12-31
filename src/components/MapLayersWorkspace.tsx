@@ -30,6 +30,7 @@ import {
   PageHeader,
   SectionCard,
 } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 
 interface Props {
   platform: PlatformState;
@@ -80,10 +81,12 @@ export const MapLayersWorkspace: React.FC<Props> = ({
     () => typeof indexedDB !== 'undefined'
   );
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [showAddLayerModal, setShowAddLayerModal] = useState(false);
+  const [showOfflinePackModal, setShowOfflinePackModal] = useState(false);
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState<MapLayerRecord['layerType']>('wms');
   const [newUrl, setNewUrl] = useState('');
-  const [newColor, setNewColor] = useState('#2354AC');
+  const [newColor, setNewColor] = useState('#FF6500');
   const [packName, setPackName] = useState('');
   const [minZoom, setMinZoom] = useState(14);
   const [maxZoom, setMaxZoom] = useState(17);
@@ -219,6 +222,7 @@ export const MapLayersWorkspace: React.FC<Props> = ({
     onUpdatePlatform({ ...platform, mapLayers: [layer, ...platform.mapLayers] });
     setNewName('');
     setNewUrl('');
+    setShowAddLayerModal(false);
     setFeedback(`Added ${newType.toUpperCase()} layer "${layer.name}".`);
   };
 
@@ -357,20 +361,30 @@ export const MapLayersWorkspace: React.FC<Props> = ({
         title="Map Layers & Offline Tile Packs"
         description="Upload GeoJSON reference overlays, attach WMS/XYZ cadastral tile services, and cache offline field tile packs in IndexedDB."
         actions={
-          <label className="inline-flex items-center gap-1.5 h-8 px-3 bg-ms-brand text-ms-brand-fg font-semibold text-[12px] font-medium cursor-pointer hover:bg-ms-brand-hover">
-            <Upload className="w-3.5 h-3.5" />
-            Upload GeoJSON Overlay
-            <input
-              type="file"
-              accept=".geojson,.json"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void handleUploadGeoJson(f);
-                e.target.value = '';
-              }}
-            />
-          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button variant="secondary" size="sm" onClick={() => setShowAddLayerModal(true)}>
+              <Plus className="w-3.5 h-3.5" />
+              Register WMS / XYZ Layer
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setShowOfflinePackModal(true)}>
+              <HardDrive className="w-3.5 h-3.5" />
+              Offline Tile Pack
+            </Button>
+            <label className="inline-flex items-center gap-1.5 h-8 px-3 bg-ms-brand text-ms-brand-fg font-semibold text-[12px] cursor-pointer hover:bg-ms-brand-hover">
+              <Upload className="w-3.5 h-3.5" />
+              Upload GeoJSON Overlay
+              <input
+                type="file"
+                accept=".geojson,.json"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleUploadGeoJson(f);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
         }
       />
 
@@ -385,63 +399,100 @@ export const MapLayersWorkspace: React.FC<Props> = ({
         </NoticeBanner>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-        <SectionCard title="Register WMS / XYZ / Reference Layer">
-          <form onSubmit={handleAddExternalLayer} className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Layer Title *</span>
-              <input
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g. MLHUD Cadastral Block Grid"
-                className="w-full h-8 px-2.5 text-[12px]"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Layer Protocol</span>
-              <select
-                value={newType}
-                onChange={(e) => setNewType(e.target.value as MapLayerRecord['layerType'])}
-                className="w-full h-8 px-2 text-[12px]"
-              >
-                <option value="wms">WMS / WMTS Service</option>
-                <option value="xyz_tiles">XYZ Orthophoto / Tile URL</option>
-                <option value="control_grid">Local Control Grid</option>
-              </select>
-            </label>
-            <label className="space-y-1 md:col-span-2">
-              <span className="text-[11px] text-ms-secondary">Endpoint URL (HTTPS)</span>
-              <input
-                value={newUrl}
-                onChange={(e) => setNewUrl(e.target.value)}
-                placeholder="https://tiles.example.org/cadastral/{z}/{x}/{y}.png"
-                className="w-full h-8 px-2.5 font-mono text-[12px]"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Stroke Accent Color</span>
-              <input
-                type="color"
-                value={newColor}
-                onChange={(e) => setNewColor(e.target.value)}
-                className="h-8 w-16 p-0.5 cursor-pointer"
-              />
-            </label>
-            <div className="flex items-end">
-              <Button type="submit" variant="primary" size="sm" className="w-full">
-                <Plus className="w-3.5 h-3.5" />
-                Add Layer
-              </Button>
-            </div>
-          </form>
-        </SectionCard>
-
-        <SectionCard
-          title="Offline Field Tile Pack Generator (IndexedDB)"
-          description="Pre-cache the bounding corridor around your selected parcel for zero-signal field capture."
+      <Dialog
+        open={showAddLayerModal}
+        onClose={() => setShowAddLayerModal(false)}
+        title="Register WMS / XYZ / Reference Layer"
+        description="Connect external cadastral tile services, orthophoto endpoints, or local control grids."
+        size="lg"
+        footer={
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowAddLayerModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="add-external-layer-form" variant="primary" size="sm">
+              <Plus className="w-3.5 h-3.5" />
+              Add Layer
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="add-external-layer-form"
+          onSubmit={handleAddExternalLayer}
+          className="grid grid-cols-1 md:grid-cols-2 gap-3"
         >
-          <div className="grid grid-cols-2 gap-2">
+          <label className="space-y-1">
+            <span className="text-[11px] text-ms-secondary">Layer Title *</span>
+            <input
+              required
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="e.g. MLHUD Cadastral Block Grid"
+              className="w-full h-8 px-2.5 text-[12px]"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] text-ms-secondary">Layer Protocol</span>
+            <select
+              value={newType}
+              onChange={(e) => setNewType(e.target.value as MapLayerRecord['layerType'])}
+              className="w-full h-8 px-2 text-[12px]"
+            >
+              <option value="wms">WMS / WMTS Service</option>
+              <option value="xyz_tiles">XYZ Orthophoto / Tile URL</option>
+              <option value="control_grid">Local Control Grid</option>
+            </select>
+          </label>
+          <label className="space-y-1 md:col-span-2">
+            <span className="text-[11px] text-ms-secondary">Endpoint URL (HTTPS)</span>
+            <input
+              value={newUrl}
+              onChange={(e) => setNewUrl(e.target.value)}
+              placeholder="https://tiles.example.org/cadastral/{z}/{x}/{y}.png"
+              className="w-full h-8 px-2.5 font-mono text-[12px]"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] text-ms-secondary">Stroke Accent Color</span>
+            <input
+              type="color"
+              value={newColor}
+              onChange={(e) => setNewColor(e.target.value)}
+              className="h-8 w-16 p-0.5 cursor-pointer"
+            />
+          </label>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={showOfflinePackModal}
+        onClose={() => setShowOfflinePackModal(false)}
+        title="Offline Field Tile Pack Generator (IndexedDB)"
+        description="Pre-cache the bounding corridor around your selected parcel for zero-signal field capture."
+        size="lg"
+        footer={
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowOfflinePackModal(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!activeParcelBounds}
+              onClick={async () => {
+                await handleCacheOfflinePack();
+                setShowOfflinePackModal(false);
+              }}
+            >
+              <Download className="w-3.5 h-3.5" />
+              Save Pack Definition
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
             <label className="space-y-1 col-span-2">
               <span className="text-[11px] text-ms-secondary">Offline Pack Label</span>
               <input
@@ -475,38 +526,38 @@ export const MapLayersWorkspace: React.FC<Props> = ({
             </label>
           </div>
           {!activeParcelBounds && (
-            <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px]">
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
               <input
                 aria-label="West longitude"
                 placeholder="Min Lon (e.g. 32.57)"
                 value={customExtent.minLon}
                 onChange={(e) => setCustomExtent((prev) => ({ ...prev, minLon: e.target.value }))}
-                className="h-7 px-2 font-mono"
+                className="h-8 px-2.5 font-mono"
               />
               <input
                 aria-label="East longitude"
                 placeholder="Max Lon (e.g. 32.60)"
                 value={customExtent.maxLon}
                 onChange={(e) => setCustomExtent((prev) => ({ ...prev, maxLon: e.target.value }))}
-                className="h-7 px-2 font-mono"
+                className="h-8 px-2.5 font-mono"
               />
               <input
                 aria-label="South latitude"
                 placeholder="Min Lat (e.g. 0.30)"
                 value={customExtent.minLat}
                 onChange={(e) => setCustomExtent((prev) => ({ ...prev, minLat: e.target.value }))}
-                className="h-7 px-2 font-mono"
+                className="h-8 px-2.5 font-mono"
               />
               <input
                 aria-label="North latitude"
                 placeholder="Max Lat (e.g. 0.33)"
                 value={customExtent.maxLat}
                 onChange={(e) => setCustomExtent((prev) => ({ ...prev, maxLat: e.target.value }))}
-                className="h-7 px-2 font-mono"
+                className="h-8 px-2.5 font-mono"
               />
             </div>
           )}
-          <div className="mt-2.5 bg-ms-surface-secondary p-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+          <div className="bg-ms-surface-secondary p-3 text-[12px]">
             <div className="font-mono text-[11px] text-ms-secondary">
               <HardDrive className="w-3.5 h-3.5 inline mr-1 text-ms-link" />
               {activeParcelBounds ? (
@@ -518,18 +569,9 @@ export const MapLayersWorkspace: React.FC<Props> = ({
                 'Select a parcel or enter a custom extent to estimate pack size.'
               )}
             </div>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={!activeParcelBounds}
-              onClick={() => void handleCacheOfflinePack()}
-            >
-              <Download className="w-3.5 h-3.5" />
-              Save Pack Definition
-            </Button>
           </div>
-        </SectionCard>
-      </div>
+        </div>
+      </Dialog>
 
       <SectionCard
         title={`Active Workspace Map Layers (${layers.length})`}

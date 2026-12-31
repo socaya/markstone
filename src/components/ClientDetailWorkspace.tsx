@@ -32,6 +32,7 @@ import type {
   WorkspaceRole,
 } from '../types/parcel';
 import { Button, EmptyState, NoticeBanner, StatusIndicator } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 import { Table } from './ui/Table';
 
 interface ClientDetailWorkspaceProps {
@@ -203,8 +204,8 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
               size="sm"
               variant="primary"
               onClick={() => {
-                setShowNewClient((v) => !v);
-                onDirtyChange?.(!showNewClient);
+                setShowNewClient(true);
+                onDirtyChange?.(true);
               }}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -213,12 +214,38 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
           )}
         </div>
 
-        {showNewClient && canManageProjects && (
-          <form onSubmit={handleCreateClient} className="bg-ms-surface p-4 space-y-3">
-            <div className="text-[13px] font-semibold text-ms-ink">Create Client Record</div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
+        <Dialog
+          open={showNewClient && canManageProjects}
+          onClose={() => {
+            setShowNewClient(false);
+            onDirtyChange?.(false);
+          }}
+          size="lg"
+          title="Create Client Record"
+          description="Register a commissioning organisation or individual for projects, properties, and client portal access."
+          footer={
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                type="button"
+                onClick={() => {
+                  setShowNewClient(false);
+                  onDirtyChange?.(false);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button size="sm" variant="primary" type="submit" form="create-client-form">
+                Save Client
+              </Button>
+            </>
+          }
+        >
+          <form id="create-client-form" onSubmit={handleCreateClient} className="p-5 space-y-3.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <label className="space-y-1 text-[12px]">
-                <span className="text-ms-secondary">Client name *</span>
+                <span className="text-ms-secondary font-medium">Client name *</span>
                 <input
                   required
                   value={newName}
@@ -227,11 +254,11 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                     onDirtyChange?.(true);
                   }}
                   placeholder="Acacia Estates Ltd"
-                  className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
+                  className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
                 />
               </label>
               <label className="space-y-1 text-[12px]">
-                <span className="text-ms-secondary">Primary contact email *</span>
+                <span className="text-ms-secondary font-medium">Primary contact email *</span>
                 <input
                   required
                   type="email"
@@ -241,26 +268,26 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                     onDirtyChange?.(true);
                   }}
                   placeholder="contact@acacia.example"
-                  className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
+                  className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
                 />
               </label>
               <label className="space-y-1 text-[12px]">
-                <span className="text-ms-secondary">Phone</span>
+                <span className="text-ms-secondary font-medium">Phone</span>
                 <input
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="+256 700 000 000"
-                  className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
+                  className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
                 />
               </label>
               <label className="space-y-1 text-[12px]">
-                <span className="text-ms-secondary">Organisation type</span>
+                <span className="text-ms-secondary font-medium">Organisation type</span>
                 <select
                   value={newOrgType}
                   onChange={(e) =>
                     setNewOrgType(e.target.value as ClientDirectoryRecord['organisationType'])
                   }
-                  className="w-full h-8 px-2 text-[13px] text-ms-ink"
+                  className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
                 >
                   <option value="developer">Developer</option>
                   <option value="cooperative">Cooperative</option>
@@ -269,24 +296,8 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                 </select>
               </label>
             </div>
-            <div className="flex items-center justify-end gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                type="button"
-                onClick={() => {
-                  setShowNewClient(false);
-                  onDirtyChange?.(false);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button size="sm" variant="primary" type="submit">
-                Save Client
-              </Button>
-            </div>
           </form>
-        )}
+        </Dialog>
 
         <div className="bg-ms-surface p-3 space-y-2.5">
           <div className="flex items-center gap-2">
@@ -552,40 +563,22 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Inline New Project Form (Client Preselected — N05) */}
-      {showNewProject && canManageProjects && (
-        <form onSubmit={handleCreateProjectForClient} className="bg-ms-surface p-4 space-y-3">
-          <div className="text-[13px] font-semibold text-ms-ink">
-            New Project for {selectedClient.name}
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-            <label className="space-y-1 text-[12px] md:col-span-2">
-              <span className="text-ms-secondary">Project title *</span>
-              <input
-                required
-                value={projTitle}
-                onChange={(e) => {
-                  setProjTitle(e.target.value);
-                  onDirtyChange?.(true);
-                }}
-                placeholder="Boundary opening & subdivision design"
-                className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
-              />
-            </label>
-            <label className="space-y-1 text-[12px]">
-              <span className="text-ms-secondary">Target due date</span>
-              <input
-                type="date"
-                value={projDue}
-                onChange={(e) => setProjDue(e.target.value)}
-                className="w-full h-8 px-2 text-[13px] text-ms-ink"
-              />
-            </label>
-          </div>
-          <div className="flex justify-end gap-2">
+      {/* New Project Modal (Client Preselected — N05) */}
+      <Dialog
+        open={showNewProject && canManageProjects}
+        onClose={() => {
+          setShowNewProject(false);
+          setProjTitle('');
+          onDirtyChange?.(false);
+        }}
+        size="lg"
+        title={`New Project for ${selectedClient.name}`}
+        description="Commission a new survey project linked directly to this client."
+        footer={
+          <>
             <Button
               size="sm"
-              variant="outline"
+              variant="secondary"
               type="button"
               onClick={() => {
                 setShowNewProject(false);
@@ -595,12 +588,39 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
             >
               Cancel
             </Button>
-            <Button size="sm" variant="primary" type="submit">
+            <Button size="sm" variant="primary" type="submit" form="client-new-project-form">
               Create Project
             </Button>
+          </>
+        }
+      >
+        <form id="client-new-project-form" onSubmit={handleCreateProjectForClient} className="p-5 space-y-3.5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <label className="space-y-1 text-[12px] md:col-span-2">
+              <span className="text-ms-secondary font-medium">Project title *</span>
+              <input
+                required
+                value={projTitle}
+                onChange={(e) => {
+                  setProjTitle(e.target.value);
+                  onDirtyChange?.(true);
+                }}
+                placeholder="Boundary opening & subdivision design"
+                className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
+              />
+            </label>
+            <label className="space-y-1 text-[12px]">
+              <span className="text-ms-secondary font-medium">Target due date</span>
+              <input
+                type="date"
+                value={projDue}
+                onChange={(e) => setProjDue(e.target.value)}
+                className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
+              />
+            </label>
           </div>
         </form>
-      )}
+      </Dialog>
 
       {/* TAB CONTENT */}
       {currentTab === 'overview' && (

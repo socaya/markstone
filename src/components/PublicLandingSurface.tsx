@@ -1,47 +1,37 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
-  Building2,
   Check,
   CheckCircle2,
   Compass,
-  Cpu,
-  Database,
-  FileCheck2,
-  Globe,
-  KeyRound,
-  Landmark,
-  Layers,
-  Lock,
+  FolderOpen,
   LogIn,
-  Mail,
-  MapPin,
   Menu,
-  Moon,
-  Radio,
-  Route,
-  Scale,
-  Server,
   ShieldCheck,
-  Smartphone,
-  Sun,
-  UserCheck,
-  Webhook,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import markstoneLeadSurveyor from '../assets/images/markstone_lead_surveyor_1798721544847.jpg';
+import africanSurveyCrew from '../assets/images/african_survey_crew_gnss_1798721524670.jpg';
+import geoSubdivisionAerial from '../assets/images/geo_subdivision_aerial_1798719747784.jpg';
+import geoTopoDark from '../assets/images/geo_topo_dark_1798719748775.jpg';
+import geoWaterfrontParcels from '../assets/images/geo_waterfront_parcels_1798719749560.jpg';
+import { LAND_USE_CATEGORIES, LAND_USE_GROUPS } from '../data/landUseCategories';
 import {
-  AUTHORITATIVE_PACKAGES,
+  CURRENCY_META,
   computePriceSummary,
   getActivePriceVersion,
+  loadAuthoritativePackages,
   loadAuthoritativePriceVersions,
+  subscribeCommercialCatalogue,
+  type CommercialPackageDefinition,
+  type PlanLaunchSelection,
   type PriceVersionRecord,
   type SupportedCurrency,
 } from '../engine/commercialCatalogue';
 import type { PublicPageId } from '../engine/navigationRouter';
 import { isFirebaseAuthConfigured, signInWithGoogle } from '../lib/firebase';
 import type { WorkspaceExperience } from '../types/parcel';
-import { Badge, Button, InfoHint } from './ui/DesignSystem';
 import { MarkstoneLogo } from './ui/MarkstoneLogo';
 
 interface Props {
@@ -50,7 +40,7 @@ interface Props {
   darkTheme?: boolean;
   onToggleTheme?: () => void;
   onNavigatePage?: (page: PublicPageId) => void;
-  onEnterWorkspace: (experience?: WorkspaceExperience) => void;
+  onEnterWorkspace: (selection?: WorkspaceExperience | PlanLaunchSelection) => void;
   onOpenPortal: () => void;
 }
 
@@ -61,40 +51,123 @@ interface HeroPreset {
   areaM2: string;
   decimals: string;
   perimeterM: string;
-  zone: string;
+  datum: string;
   standard: string;
 }
+
+const PAGE_BACKDROP: Record<
+  PublicPageId,
+  { src: string; alt: string; scrimClass: string; opacityClass: string; positionClass: string }
+> = {
+  home: {
+    src: markstoneLeadSurveyor,
+    alt: 'Chief land surveyor Stephen Ocaya operating an RTK GNSS rover and field controller in East African terraced highlands',
+    scrimClass: 'from-[#191F24]/70 via-[#191F24]/48 to-[#191F24]/88',
+    opacityClass: 'opacity-100',
+    positionClass: 'object-[72%_20%]',
+  },
+  features: {
+    src: geoSubdivisionAerial,
+    alt: 'Top-down aerial view of planned residential land subdivisions and connected access roads',
+    scrimClass: 'from-[#191F24]/88 via-[#191F24]/74 to-[#191F24]/94',
+    opacityClass: 'opacity-90',
+    positionClass: 'object-center',
+  },
+  solutions: {
+    src: africanSurveyCrew,
+    alt: 'East African land surveying team operating a robotic total station and RTK GNSS rover pole beside boundary stakes',
+    scrimClass: 'from-[#191F24]/80 via-[#191F24]/64 to-[#191F24]/92',
+    opacityClass: 'opacity-95',
+    positionClass: 'object-[65%_22%]',
+  },
+  pricing: {
+    src: geoTopoDark,
+    alt: 'Charcoal topographic elevation contour lines rendered in burnt orange',
+    scrimClass: 'from-[#191F24]/72 via-[#191F24]/64 to-[#191F24]/92',
+    opacityClass: 'opacity-95',
+    positionClass: 'object-center',
+  },
+  mobile: {
+    src: africanSurveyCrew,
+    alt: 'African field surveying team capturing parcel corner observations on terraced land with GNSS equipment',
+    scrimClass: 'from-[#191F24]/82 via-[#191F24]/68 to-[#191F24]/94',
+    opacityClass: 'opacity-95',
+    positionClass: 'object-[65%_22%]',
+  },
+  enterprise: {
+    src: geoTopoDark,
+    alt: 'Dark charcoal topographic elevation network for regional enterprise geomatics',
+    scrimClass: 'from-[#191F24]/76 via-[#191F24]/66 to-[#191F24]/94',
+    opacityClass: 'opacity-95',
+    positionClass: 'object-center',
+  },
+  signup: {
+    src: geoWaterfrontParcels,
+    alt: 'Aerial view of surveyed highland estates and road corridors along a dawn lakefront',
+    scrimClass: 'from-[#191F24]/84 via-[#191F24]/70 to-[#191F24]/94',
+    opacityClass: 'opacity-95',
+    positionClass: 'object-center',
+  },
+  login: {
+    src: markstoneLeadSurveyor,
+    alt: 'Chief land surveyor operating an RTK GNSS rover overlooking terraced East African highlands',
+    scrimClass: 'from-[#191F24]/80 via-[#191F24]/62 to-[#191F24]/92',
+    opacityClass: 'opacity-95',
+    positionClass: 'object-[72%_20%]',
+  },
+  contact: {
+    src: geoWaterfrontParcels,
+    alt: 'Highland estates and parcel corridors seen from above at dawn',
+    scrimClass: 'from-[#191F24]/84 via-[#191F24]/72 to-[#191F24]/94',
+    opacityClass: 'opacity-95',
+    positionClass: 'object-center',
+  },
+  privacy: {
+    src: geoTopoDark,
+    alt: 'Charcoal topographic relief backdrop',
+    scrimClass: 'from-[#191F24]/84 via-[#191F24]/78 to-[#191F24]/95',
+    opacityClass: 'opacity-85',
+    positionClass: 'object-center',
+  },
+  terms: {
+    src: geoTopoDark,
+    alt: 'Charcoal topographic relief backdrop',
+    scrimClass: 'from-[#191F24]/84 via-[#191F24]/78 to-[#191F24]/95',
+    opacityClass: 'opacity-85',
+    positionClass: 'object-center',
+  },
+};
 
 const HERO_PARCEL_PRESETS: readonly HeroPreset[] = [
   {
     id: 'ug-50x100',
-    label: '50 × 100 feet',
-    dims: '15.24 meters × 30.48 meters',
+    label: '50 × 100 ft',
+    dims: '15.24 m × 30.48 m',
     areaM2: '464.52 m²',
     decimals: '11.48 decimals',
-    perimeterM: '91.44 meters',
-    zone: 'Arc 1960 / UTM 36N',
-    standard: 'Uganda Urban Standard Plot',
+    perimeterM: '91.44 m',
+    datum: 'Arc 1960 / UTM 36N',
+    standard: 'East African urban residential plot',
   },
   {
     id: 'ug-100x100',
-    label: '100 × 100 feet',
-    dims: '30.48 meters × 30.48 meters',
+    label: '100 × 100 ft',
+    dims: '30.48 m × 30.48 m',
     areaM2: '929.03 m²',
     decimals: '22.96 decimals',
-    perimeterM: '121.92 meters',
-    zone: 'Arc 1960 / UTM 36N',
-    standard: 'Quarter-Acre Residential Plot',
+    perimeterM: '121.92 m',
+    datum: 'Arc 1960 / UTM 36N',
+    standard: 'Quarter-acre titled residential parcel',
   },
   {
     id: 'ug-acre',
     label: '1.00 Acre',
-    dims: '63.61 meters × 63.61 meters',
+    dims: '63.61 m × 63.61 m',
     areaM2: '4,046.86 m²',
     decimals: '100.00 decimals',
-    perimeterM: '254.46 meters',
-    zone: 'WGS84 Karney Geodesic',
-    standard: 'Estate Subdivision Parent Block',
+    perimeterM: '254.46 m',
+    datum: 'WGS84 Karney Geodesic',
+    standard: 'Subdivision parent block with road reserve',
   },
 ];
 
@@ -102,88 +175,94 @@ const TOP_NAV_ITEMS: Array<{ id: PublicPageId; label: string }> = [
   { id: 'features', label: 'Platform' },
   { id: 'solutions', label: 'Solutions' },
   { id: 'pricing', label: 'Pricing' },
-  { id: 'mobile', label: 'Mobile Apps' },
-  { id: 'enterprise', label: 'Enterprise' },
+  { id: 'mobile', label: 'Mobile' },
   { id: 'contact', label: 'Contact' },
 ];
 
-const COMPARISON_ROWS: Array<{
-  feature: string;
-  personal: string;
-  solo: string;
-  practice: string;
-  enterprise: string;
-}> = [
+const HOME_DESTINATIONS: Array<{ id: PublicPageId; title: string; summary: string }> = [
   {
-    feature: 'Offline local capture (no mandatory login)',
-    personal: 'Included',
-    solo: 'Included',
-    practice: 'Included',
-    enterprise: 'Included',
+    id: 'features',
+    title: 'Platform',
+    summary: 'Geodesic capture, COGO traverses, connected subdivisions & CAD/GIS exports.',
   },
   {
-    feature: 'Included seats',
-    personal: '1 seat',
-    solo: '1 seat',
-    practice: 'Up to 10 seats',
-    enterprise: 'Up to 100+ seats',
+    id: 'solutions',
+    title: 'Solutions',
+    summary: 'Dedicated workflows for landowners, survey practices & regional agencies.',
   },
   {
-    feature: 'Karney WGS84 geodesic area & COGO tools',
-    personal: 'Included',
-    solo: 'Included',
-    practice: 'Included',
-    enterprise: 'Included',
+    id: 'pricing',
+    title: 'Pricing',
+    summary: 'Live multi-currency packages managed centrally by Platform Admin.',
   },
   {
-    feature: 'Satellite plotting, 50×100 ft presets & road marking',
-    personal: 'Included',
-    solo: 'Included',
-    practice: 'Included',
-    enterprise: 'Included',
+    id: 'mobile',
+    title: 'Mobile Field',
+    summary: 'Offline-first capture & shared Android/iOS boundary package architecture.',
+  },
+];
+
+const PLATFORM_PILLARS = [
+  {
+    kicker: 'Field & Control',
+    title: 'Geodesic capture & control points',
+    detail:
+      'Record immutable GNSS observations offline without mandatory login, lock surveyed vertices, and reference Uganda and global geodetic control stations across Arc 1960, UTM 35N–36N, and WGS84.',
+    specs: 'Karney ellipsoid · Vertex locking · Overlap detection · Custom CSV control import',
   },
   {
-    feature: 'Connected-graph subdivision & road planner',
-    personal: 'Local drafts',
-    solo: 'Full engine',
-    practice: 'Full engine + QA',
-    enterprise: 'Custom rulesets',
+    kicker: 'Satellite & Subdivision',
+    title: 'Remote plotting & connected road planner',
+    detail:
+      'Digitise parcel boundaries directly over satellite imagery, mark access road reserves, and run connected-graph residential subdivisions guaranteeing legal road frontage for every generated lot.',
+    specs: '50×100 ft & 100×100 ft presets · Road reserve validation · Batch parcel commit',
   },
   {
-    feature: 'Primary Markstones & Survey Control Register',
-    personal: 'Basic pins',
-    solo: 'Full register',
-    practice: 'Shared + audit',
-    enterprise: 'Org-wide + API',
+    kicker: 'Geodesy & CAD',
+    title: 'COGO traverses, Bowditch & CAD export',
+    detail:
+      'Compute whole-circle bearings, interior angles, closures, and ellipsoid-exact areas. Export native ESRI Shapefiles (.zip with .prj), AutoCAD DXF drawings, KML, GeoJSON, and A4 print deed plans.',
+    specs: 'ESRI Shapefile .zip · AutoCAD DXF · KML / GeoJSON · Printable A4 deed sheets',
   },
   {
-    feature: 'Client CRM, Projects, QA Review & Client Portal',
-    personal: '—',
-    solo: 'Basic',
-    practice: 'Full workflow',
-    enterprise: 'Multi-branch RBAC',
+    kicker: 'Practice & API',
+    title: 'QA review, client portal & REST API v2',
+    detail:
+      'Manage clients, job cards, crew assignments, title dossiers, QA sign-off, and shareable read-only Client Portal links—backed by scoped Bearer API keys and HMAC-SHA256 webhooks.',
+    specs: 'RBAC team seats · Title & proof vault · Scoped REST API · Signed webhooks',
+  },
+];
+
+const SOLUTION_TRACKS = [
+  {
+    audience: 'Landowners & Private Estates',
+    title: 'Personal offline-first parcel archive',
+    summary:
+      'Walk boundaries, measure acreage or decimals, log beacon photos, and keep a private local dossier on your device with no mandatory account, CRM overhead, or subscription wall.',
+    cta: 'Start Personal Free',
+    defaultPackage: 'personal' as CommercialPackageDefinition['code'],
   },
   {
-    feature: 'ESRI Shapefile (.prj), AutoCAD DXF & Print Deed Plans',
-    personal: 'GeoJSON / CSV',
-    solo: 'DXF + Print A4',
-    practice: 'Full CAD / GIS',
-    enterprise: 'Automated batches',
+    audience: 'Licensed Surveying Practices',
+    title: 'Client-to-deliverable field operations',
+    summary:
+      'Assign crews to projects, adjust traverses, validate overlaps against neighbouring parcels and road reserves, approve revisions, and issue printable deed sheets, job cards, and invoices.',
+    cta: 'Choose Survey Practice',
+    defaultPackage: 'practice' as CommercialPackageDefinition['code'],
   },
   {
-    feature: 'REST API v2, Scoped Keys & HMAC Webhooks',
-    personal: '—',
-    solo: '—',
-    practice: 'Included',
-    enterprise: 'High-throughput SLA',
+    audience: 'Developers & Cadastral Agencies',
+    title: 'Multi-workspace estate governance',
+    summary:
+      'Isolate regional estates under role-based access control, stream signed boundary packages into GIS pipelines, and govern commercial tiers from a single Platform Operator Console.',
+    cta: 'Configure Enterprise',
+    defaultPackage: 'enterprise' as CommercialPackageDefinition['code'],
   },
 ];
 
 export const PublicLandingSurface: React.FC<Props> = ({
   user,
   activePage: controlledPage,
-  darkTheme,
-  onToggleTheme,
   onNavigatePage,
   onEnterWorkspace,
   onOpenPortal,
@@ -195,21 +274,23 @@ export const PublicLandingSurface: React.FC<Props> = ({
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
   const [currency, setCurrency] = useState<SupportedCurrency>('USD');
   const [heroPresetId, setHeroPresetId] = useState<string>(HERO_PARCEL_PRESETS[0].id);
-  const [priceVersions, setPriceVersions] = useState<PriceVersionRecord[]>(() =>
-    loadAuthoritativePriceVersions(),
-  );
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof darkTheme === 'boolean') return darkTheme;
-    return typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
-  });
 
-  // Auth / onboarding form states
+  // Live Platform Admin-driven commercial catalogue (packages + multi-currency tariffs)
+  const [packages, setPackages] = useState<CommercialPackageDefinition[]>(() =>
+    loadAuthoritativePackages()
+  );
+  const [priceVersions, setPriceVersions] = useState<PriceVersionRecord[]>(() =>
+    loadAuthoritativePriceVersions()
+  );
+
+  // Plan-first onboarding state
+  const [selectedPackageCode, setSelectedPackageCode] =
+    useState<CommercialPackageDefinition['code']>('practice');
+  const [workspaceNameInput, setWorkspaceNameInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
-  const [signupExperience, setSignupExperience] = useState<WorkspaceExperience>('professional');
-  const [signupOrgName, setSignupOrgName] = useState('');
 
-  // Contact / demo form states
+  // Contact form state
   const [contactName, setContactName] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [contactOrg, setContactOrg] = useState('');
@@ -224,29 +305,63 @@ export const PublicLandingSurface: React.FC<Props> = ({
     submittedAt: string;
   } | null>(null);
 
+  // Live sync with Platform Admin package & price changes + backend /api/v1/catalogue
   useEffect(() => {
-    if (typeof darkTheme === 'boolean') {
-      setIsDark(darkTheme);
-      return;
-    }
-    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
-    const obs = new MutationObserver(() => {
-      setIsDark(document.documentElement.dataset.theme === 'dark');
-    });
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => obs.disconnect();
-  }, [darkTheme]);
+    const syncFromLocal = () => {
+      setPackages(loadAuthoritativePackages());
+      setPriceVersions(loadAuthoritativePriceVersions());
+    };
+    const unsubscribe = subscribeCommercialCatalogue(syncFromLocal);
 
-  useEffect(() => {
+    let active = true;
     fetch('/api/v1/catalogue')
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { priceVersions?: PriceVersionRecord[] } | null) => {
-        if (data?.priceVersions && data.priceVersions.length > 0) {
-          setPriceVersions(data.priceVersions);
+      .then(
+        (data: {
+          packages?: CommercialPackageDefinition[];
+          priceVersions?: PriceVersionRecord[];
+        } | null) => {
+          if (!active || !data) return;
+          const hasLocalPkgOverride =
+            typeof localStorage !== 'undefined' &&
+            Boolean(localStorage.getItem('markstone_authoritative_packages_v1'));
+          const hasLocalPriceOverride =
+            typeof localStorage !== 'undefined' &&
+            Boolean(localStorage.getItem('markstone_authoritative_price_versions_v1'));
+
+          if (data.packages?.length && !hasLocalPkgOverride) {
+            setPackages(data.packages);
+          }
+          if (data.priceVersions?.length && !hasLocalPriceOverride) {
+            setPriceVersions(data.priceVersions);
+          }
         }
-      })
+      )
       .catch(() => {});
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
+
+  const activePackages = useMemo(() => packages.filter((p) => p.active), [packages]);
+
+  useEffect(() => {
+    if (activePackages.length > 0 && !activePackages.some((p) => p.code === selectedPackageCode)) {
+      const preferred = activePackages.find((p) => p.featured) ?? activePackages[0];
+      setSelectedPackageCode(preferred.code);
+    }
+  }, [activePackages, selectedPackageCode]);
+
+  const selectedPackage = useMemo(
+    () =>
+      activePackages.find((p) => p.code === selectedPackageCode) ??
+      activePackages.find((p) => p.featured) ??
+      activePackages[0] ??
+      packages[0],
+    [activePackages, packages, selectedPackageCode]
+  );
 
   const goPage = (page: PublicPageId) => {
     setMobileNavOpen(false);
@@ -261,38 +376,34 @@ export const PublicLandingSurface: React.FC<Props> = ({
     }
   };
 
-  const handleToggleThemeClick = () => {
-    if (onToggleTheme) {
-      onToggleTheme();
-      return;
-    }
-    if (typeof document !== 'undefined') {
-      const next = !isDark;
-      document.documentElement.dataset.theme = next ? 'dark' : 'light';
-      try {
-        window.localStorage.setItem('markstone_theme', next ? 'dark' : 'light');
-      } catch {
-        // ignore
-      }
-      setIsDark(next);
-    }
+  const openPlanOnboarding = (packageCode: CommercialPackageDefinition['code']) => {
+    setSelectedPackageCode(packageCode);
+    goPage('signup');
   };
 
-  const handleSignInAndEnter = async (preferredExperience?: WorkspaceExperience) => {
+  const buildLaunchSelection = (pkg: CommercialPackageDefinition): PlanLaunchSelection => ({
+    packageCode: pkg.code,
+    workspaceExperience: pkg.workspaceExperience,
+    billingCycle,
+    currency,
+    workspaceName: workspaceNameInput.trim() || undefined,
+  });
+
+  const handleSignInAndEnter = async (selection?: WorkspaceExperience | PlanLaunchSelection) => {
     setAuthError(null);
     if (!isFirebaseAuthConfigured) {
       setAuthError(
-        'Cloud Google Sign-In is not enabled on this deployment yet. You can enter the offline-first workspace immediately with full local persistence.',
+        'Cloud Google Sign-In is not configured on this deployment yet. You can resume or launch your offline-first workspace immediately with full local persistence.'
       );
       return;
     }
     setAuthBusy(true);
     try {
       await signInWithGoogle();
-      onEnterWorkspace(preferredExperience);
+      onEnterWorkspace(selection);
     } catch (err) {
       setAuthError(
-        err instanceof Error ? err.message : 'Sign-in was cancelled or blocked by the browser.',
+        err instanceof Error ? err.message : 'Sign-in was cancelled or blocked by the browser.'
       );
     } finally {
       setAuthBusy(false);
@@ -310,11 +421,11 @@ export const PublicLandingSurface: React.FC<Props> = ({
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setContactError('Enter a valid work or personal email address.');
+      setContactError('Enter a valid email address.');
       return;
     }
     if (cleanMessage.length < 10) {
-      setContactError('Please include a brief summary of your surveying or deployment needs.');
+      setContactError('Include a brief summary of your surveying or deployment requirements.');
       return;
     }
 
@@ -355,33 +466,366 @@ export const PublicLandingSurface: React.FC<Props> = ({
   const activePreset =
     HERO_PARCEL_PRESETS.find((p) => p.id === heroPresetId) ?? HERO_PARCEL_PRESETS[0];
 
-  const renderPricingCards = (compact = false) => (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          {compact ? (
-            <h2 className="text-xl md:text-2xl font-display font-bold text-ms-ink">
-              Plans &amp; Packages
-            </h2>
-          ) : (
-            <h1 className="text-2xl md:text-3xl font-display font-bold text-ms-ink">
-              Plans &amp; Packages
-            </h1>
-          )}
-          <InfoHint
-            label="Commercial schedule notice"
-            content="Rates are served from the shared versioned catalogue (/api/v1/catalogue). Personal offline mapping remains free without mandatory login."
-          />
+  const resolvePriceDisplay = (pkg: CommercialPackageDefinition) => {
+    const pv =
+      getActivePriceVersion(priceVersions, pkg.code, currency) ??
+      getActivePriceVersion(priceVersions, pkg.code, 'USD');
+    if (!pv) {
+      return {
+        primary: 'Custom',
+        subline: 'Regional volume & agency terms',
+        savings: null as string | null,
+        isFree: false,
+      };
+    }
+    const summary = computePriceSummary(pv);
+    const isFree = pv.monthlyMinorUnits === 0 && pv.annualTotalMinorUnits === 0;
+    if (isFree) {
+      return {
+        primary: summary.monthlyFormatted,
+        subline: 'Free forever · local device storage',
+        savings: null as string | null,
+        isFree: true,
+      };
+    }
+    const fallbackNote = pv.currency !== currency ? ` (${pv.currency})` : '';
+    return {
+      primary:
+        billingCycle === 'annual'
+          ? summary.annualMonthlyEquivalentFormatted
+          : summary.monthlyFormatted,
+      subline:
+        billingCycle === 'annual'
+          ? `per month, billed ${summary.annualTotalFormatted}/yr${fallbackNote}`
+          : `per month, billed monthly${fallbackNote}`,
+      savings:
+        billingCycle === 'annual' && summary.annualSavingsMinorUnits > 0
+          ? `Save ${summary.annualSavingsFormatted} (${summary.annualDiscountPct}%)`
+          : null,
+      isFree: false,
+    };
+  };
+
+  const backdrop = PAGE_BACKDROP[currentPage] ?? PAGE_BACKDROP.home;
+
+  // =========================================================================
+  // Page Views — Zero Duplication Across Pages; Every Page Floating Over Its
+  // Full-Screen Geospatial Photography Backdrop
+  // =========================================================================
+
+  const renderHomePage = () => (
+    <div className="max-w-7xl mx-auto px-6 lg:px-10 pt-16 pb-20 lg:pt-24 lg:pb-28 space-y-20">
+      {/* Focused Hero */}
+      <section className="max-w-3xl space-y-7 pt-4 lg:pt-10">
+        <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white leading-[1.06] [text-wrap:balance]">
+          Precision land surveying, from field GNSS to titled deed plans.
+        </h1>
+        <p className="text-base sm:text-lg text-white/85 leading-relaxed max-w-2xl">
+          Markstone unifies offline boundary capture, Karney WGS84 and Arc 1960 geodesy,
+          connected-road subdivision planning, and client practice operations in one platform.
+        </p>
+        <div className="flex flex-wrap items-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => (user ? onEnterWorkspace() : goPage('signup'))}
+            className="h-12 px-6 rounded-xl bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_12px_32px_rgba(255,101,0,0.28)]"
+          >
+            <span>{user ? 'Open Workspace' : 'Get Started — Choose Plan'}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => goPage('login')}
+            className="h-12 px-5 rounded-xl bg-white/12 hover:bg-white/20 backdrop-blur-md text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <LogIn className="w-4 h-4" />
+            <span>Sign In</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenPortal}
+            className="h-12 px-4 text-sm font-medium text-white/85 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Client Portal
+          </button>
         </div>
-        <div className="flex items-center gap-2 text-xs">
-          <div className="inline-flex bg-ms-surface border border-ms-border p-0.5 ">
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 pt-8 text-xs">
+          <div>
+            <div className="font-semibold text-white">WGS84 · Arc 1960</div>
+            <div className="text-white/70 mt-0.5">Karney ellipsoid &amp; UTM 35N–36N</div>
+          </div>
+          <div>
+            <div className="font-semibold text-white">Offline-First Capture</div>
+            <div className="text-white/70 mt-0.5">Immutable GNSS evidence</div>
+          </div>
+          <div>
+            <div className="font-semibold text-white">Shapefile · DXF · A4</div>
+            <div className="text-white/70 mt-0.5">Native GIS &amp; deed plans</div>
+          </div>
+          <div>
+            <div className="font-semibold text-white">Practice SaaS</div>
+            <div className="text-white/70 mt-0.5">Clients, QA, portal &amp; API</div>
+          </div>
+        </div>
+      </section>
+
+      {/* Home-Exclusive Interactive East African Geodesic Plot Benchmark */}
+      <section className="rounded-2xl bg-[#191F24]/70 backdrop-blur-xl p-7 sm:p-10 shadow-[0_24px_64px_rgba(0,0,0,0.35)] ring-1 ring-white/[0.1] grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="lg:col-span-5 space-y-4">
+          <div className="text-xs font-semibold text-[#FF812F]">Live Geodesic Benchmark</div>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white [text-wrap:balance]">
+            Validate East African plot standards before field staking.
+          </h2>
+          <p className="text-sm text-white/75 leading-relaxed">
+            Compare standard 50×100 ft, 100×100 ft, and full-acre subdivision blocks against Karney
+            WGS84 ellipsoid geometry and Arc 1960 UTM grids.
+          </p>
+          <div
+            role="group"
+            aria-label="Standard plot preset"
+            className="inline-flex flex-wrap gap-1.5 rounded-xl bg-white/[0.07] p-1.5"
+          >
+            {HERO_PARCEL_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => setHeroPresetId(preset.id)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  heroPresetId === preset.id
+                    ? 'bg-[#FF6500] text-[#191F24]'
+                    : 'text-white/80 hover:text-white hover:bg-white/[0.08]'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-sm font-semibold text-white">{activePreset.standard}</span>
+            <span className="font-mono text-xs text-[#FF812F]">{activePreset.datum}</span>
+          </div>
+          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-xl bg-white/[0.06] p-4">
+              <dt className="text-[11px] text-white/65">Dimensions</dt>
+              <dd className="font-mono text-sm font-bold tabular-nums text-white mt-1">
+                {activePreset.dims}
+              </dd>
+            </div>
+            <div className="rounded-xl bg-white/[0.06] p-4">
+              <dt className="text-[11px] text-white/65">Geodesic Area</dt>
+              <dd className="font-mono text-sm font-bold tabular-nums text-white mt-1">
+                {activePreset.areaM2}
+              </dd>
+            </div>
+            <div className="rounded-xl bg-white/[0.06] p-4">
+              <dt className="text-[11px] text-white/65">Uganda Decimals</dt>
+              <dd className="font-mono text-sm font-bold tabular-nums text-[#FF812F] mt-1">
+                {activePreset.decimals}
+              </dd>
+            </div>
+            <div className="rounded-xl bg-white/[0.06] p-4">
+              <dt className="text-[11px] text-white/65">Perimeter</dt>
+              <dd className="font-mono text-sm font-bold tabular-nums text-white mt-1">
+                {activePreset.perimeterM}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      {/* Clean 4-Destination Gateway (No Duplicated Pricing, Capabilities, or Solutions Content) */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {HOME_DESTINATIONS.map((dest) => (
+          <button
+            key={dest.id}
+            type="button"
+            onClick={() => goPage(dest.id)}
+            className="text-left rounded-2xl bg-[#191F24]/60 hover:bg-[#191F24]/80 backdrop-blur-xl p-6 ring-1 ring-white/[0.1] hover:ring-[#FF6500]/60 transition-all cursor-pointer flex flex-col justify-between gap-4 group"
+          >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-base font-bold text-white">{dest.title}</span>
+                <ArrowRight className="w-4 h-4 text-[#FF812F] transition-transform group-hover:translate-x-0.5" />
+              </div>
+              <p className="text-xs text-white/75 leading-relaxed">{dest.summary}</p>
+            </div>
+          </button>
+        ))}
+      </section>
+    </div>
+  );
+
+  const renderFeaturesPage = () => (
+    <div className="max-w-7xl mx-auto px-6 lg:px-10 pt-16 pb-24 lg:pt-24 space-y-14">
+      <div className="max-w-2xl space-y-5">
+        <div className="text-xs font-semibold text-[#FF812F]">Platform Architecture</div>
+        <h1 className="font-display text-4xl lg:text-5xl font-bold tracking-tight text-white leading-tight [text-wrap:balance]">
+          Geodetic engineering depth, delivered in a clean browser workspace.
+        </h1>
+        <p className="text-base text-white/80 leading-relaxed">
+          Every vertex preserves its capture lineage—GNSS receiver, satellite digitisation, or COGO
+          traverse—separating immutable field observations from edited legal drafts.
+        </p>
+        <div className="pt-2 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => goPage('signup')}
+            className="h-11 px-5 rounded-xl bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <span>Launch Workspace</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => goPage('pricing')}
+            className="h-11 px-5 rounded-xl bg-white/12 hover:bg-white/20 backdrop-blur-md text-white text-xs font-semibold transition-colors cursor-pointer"
+          >
+            See Plans &amp; Tariffs
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {PLATFORM_PILLARS.map((pillar) => (
+          <div
+            key={pillar.title}
+            className="rounded-2xl bg-[#191F24]/72 backdrop-blur-xl p-8 ring-1 ring-white/[0.1] shadow-[0_20px_50px_rgba(0,0,0,0.28)] flex flex-col justify-between gap-6"
+          >
+            <div className="space-y-3">
+              <div className="text-xs font-semibold text-[#FF812F]">{pillar.kicker}</div>
+              <h2 className="text-xl font-display font-bold text-white">{pillar.title}</h2>
+              <p className="text-sm text-white/80 leading-relaxed">{pillar.detail}</p>
+            </div>
+            <div className="text-[11px] text-white/60">{pillar.specs}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Comprehensive Land Use & Zoning Classification Architecture */}
+      <section className="rounded-2xl bg-[#191F24]/78 backdrop-blur-xl p-8 lg:p-10 ring-1 ring-white/[0.1] shadow-[0_24px_60px_rgba(0,0,0,0.34)] space-y-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="space-y-2 max-w-2xl">
+            <div className="text-xs font-semibold text-[#FF812F]">
+              Physical Planning &amp; Cadastre Taxonomy
+            </div>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
+              {LAND_USE_CATEGORIES.length} structured land use &amp; zoning categories built in.
+            </h2>
+            <p className="text-sm text-white/75 leading-relaxed">
+              Classify existing land use, proposed development use, and local planning codes across
+              every property dossier and subdivision layout—aligned to Uganda Physical Planning
+              standards and extensible to regional schemes.
+            </p>
+          </div>
+          <div className="text-xs font-semibold text-[#FF812F] shrink-0">
+            Codes LU01–LU31 · 7 Domains
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {LAND_USE_GROUPS.map((group) => (
+            <div
+              key={group.id}
+              className="rounded-xl bg-white/[0.05] p-5 space-y-2.5"
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="text-sm font-bold text-white">{group.label}</h3>
+                <span className="text-[11px] font-semibold text-[#FF812F] shrink-0">
+                  {group.codeRange}
+                </span>
+              </div>
+              <p className="text-xs text-white/70 leading-relaxed">{group.summary}</p>
+              <div className="text-[11px] text-white/60 leading-relaxed pt-1">
+                {group.categories.map((c) => c.shortLabel).join(' · ')}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+
+  const renderSolutionsPage = () => (
+    <div className="max-w-7xl mx-auto px-6 lg:px-10 pt-16 pb-24 lg:pt-24 space-y-14">
+      <div className="max-w-2xl space-y-5">
+        <div className="text-xs font-semibold text-[#FF812F]">Tailored Workflows</div>
+        <h1 className="font-display text-4xl lg:text-5xl font-bold tracking-tight text-white leading-tight [text-wrap:balance]">
+          One platform, tailored to how you survey.
+        </h1>
+        <p className="text-base text-white/80 leading-relaxed">
+          Keep Personal offline land capture effortless without login, or unlock multi-crew
+          projects, QA approvals, client portals, and regional estate governance.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {SOLUTION_TRACKS.map((track) => (
+          <div
+            key={track.title}
+            className="rounded-2xl bg-[#191F24]/72 backdrop-blur-xl p-8 lg:p-9 ring-1 ring-white/[0.1] shadow-[0_20px_50px_rgba(0,0,0,0.28)] flex flex-col justify-between gap-8"
+          >
+            <div className="space-y-3">
+              <div className="text-xs font-semibold text-[#FF812F]">{track.audience}</div>
+              <h2 className="text-2xl font-display font-bold text-white leading-snug">
+                {track.title}
+              </h2>
+              <p className="text-sm text-white/80 leading-relaxed">{track.summary}</p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => openPlanOnboarding(track.defaultPackage)}
+                className="h-11 px-5 rounded-xl bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <span>{track.cta}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => goPage('pricing')}
+                className="h-11 px-4 rounded-xl bg-white/10 hover:bg-white/18 text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Compare Plans
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  // Single Authoritative Pricing Page (NOT duplicated on Home or anywhere else)
+  const renderPricingPage = () => (
+    <div className="max-w-7xl mx-auto px-6 lg:px-10 pt-16 pb-24 lg:pt-24 space-y-14">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <div className="space-y-3 max-w-2xl">
+          <div className="text-xs font-semibold text-[#FF812F]">Live Platform Tariffs</div>
+          <h1 className="font-display text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
+            Plans &amp; Live Tariffs
+          </h1>
+          <p className="text-base text-white/80 leading-relaxed">
+            Packages, seat limits, and multi-currency rates are managed directly in the Platform
+            Admin Console and synced here in real time.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
+          <div
+            role="group"
+            aria-label="Billing cadence"
+            className="inline-flex rounded-xl bg-white/[0.1] backdrop-blur-md p-1"
+          >
             <button
               type="button"
               onClick={() => setBillingCycle('monthly')}
-              className={`px-3 py-1 cursor-pointer ${
+              className={`px-4 py-2 rounded-lg font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 billingCycle === 'monthly'
-                  ? 'bg-ms-brand text-ms-brand-fg font-semibold'
-                  : 'text-ms-secondary hover:text-ms-ink'
+                  ? 'bg-[#FF6500] text-[#191F24]'
+                  : 'text-white/80 hover:text-white'
               }`}
             >
               Monthly
@@ -389,201 +833,1005 @@ export const PublicLandingSurface: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setBillingCycle('annual')}
-              className={`px-3 py-1 cursor-pointer ${
+              className={`px-4 py-2 rounded-lg font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 billingCycle === 'annual'
-                  ? 'bg-ms-brand text-ms-brand-fg font-semibold'
-                  : 'text-ms-secondary hover:text-ms-ink'
+                  ? 'bg-[#FF6500] text-[#191F24]'
+                  : 'text-white/80 hover:text-white'
               }`}
             >
-              Annual (Save)
+              Annual
             </button>
           </div>
-          <select
-            aria-label="Pricing currency"
-            value={currency}
-            onChange={(e) => setCurrency(e.target.value as SupportedCurrency)}
-            className="h-8 px-2.5 text-xs text-ms-ink"
-          >
-            <option value="USD">USD ($)</option>
-            <option value="UGX">UGX</option>
-          </select>
+
+          <label className="inline-flex items-center">
+            <span className="sr-only">Currency</span>
+            <select
+              aria-label="Pricing currency"
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as SupportedCurrency)}
+              className="h-10 px-3.5 rounded-xl text-xs font-mono font-semibold bg-[#191F24]/90 text-white ring-1 ring-white/15 border-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#FF6500]"
+            >
+              {Object.values(CURRENCY_META).map((c) => (
+                <option key={c.code} value={c.code} className="bg-[#191F24] text-white">
+                  {c.code}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-        {AUTHORITATIVE_PACKAGES.map((pkg) => {
-          const pv =
-            getActivePriceVersion(priceVersions, pkg.code, currency) ??
-            getActivePriceVersion(priceVersions, pkg.code, 'USD');
-          const summary = pv ? computePriceSummary(pv) : null;
-          const featured = pkg.code === 'practice';
-          const displayPrice = !summary
-            ? '$0'
-            : billingCycle === 'monthly'
-              ? summary.monthlyFormatted
-              : summary.annualMonthlyEquivalentFormatted;
-          const periodLine =
-            pkg.code === 'personal'
-              ? 'Offline-first forever · No login required'
-              : billingCycle === 'monthly'
-                ? `/ month · up to ${pkg.seatLimit} seat${pkg.seatLimit > 1 ? 's' : ''}`
-                : `/ mo equiv · billed ${summary?.annualTotalFormatted}/yr`;
-
+      {/* Borderless Translucent / Elevated Plan Grid floating over full-screen Topo backdrop */}
+      <div
+        className={`grid grid-cols-1 md:grid-cols-2 ${
+          activePackages.length >= 4
+            ? 'xl:grid-cols-4'
+            : activePackages.length === 3
+              ? 'xl:grid-cols-3'
+              : 'xl:grid-cols-2'
+        } gap-6 items-stretch`}
+      >
+        {activePackages.map((pkg) => {
+          const price = resolvePriceDisplay(pkg);
+          const isFeatured = Boolean(pkg.featured);
           return (
             <div
               key={pkg.code}
-              className={`p-5 border flex flex-col justify-between space-y-5 ${
-                featured
-                  ? 'bg-ms-rail-bg text-ms-rail-text border-ms-brand'
-                  : 'bg-ms-surface text-ms-ink border-ms-border'
+              className={`rounded-2xl p-7 backdrop-blur-xl flex flex-col justify-between gap-7 transition-transform ${
+                isFeatured
+                  ? 'bg-white text-[#191F24] shadow-[0_28px_70px_rgba(0,0,0,0.45)] ring-2 ring-[#FF6500]'
+                  : 'bg-[#191F24]/75 text-white ring-1 ring-white/[0.12] shadow-[0_18px_48px_rgba(0,0,0,0.3)]'
               }`}
             >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display font-bold text-[16px]">{pkg.name}</span>
-                  {featured && <Badge tone="brand">Most Popular</Badge>}
-                </div>
-                <div className="space-y-1">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-3xl font-bold font-mono tabular-nums">
-                      {displayPrice}
-                    </span>
-                    <span
-                      className={`text-[11px] ${
-                        featured ? 'text-ms-rail-muted' : 'text-ms-muted'
+              <div className="space-y-6">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2
+                      className={`text-lg font-display font-bold ${
+                        isFeatured ? 'text-[#191F24]' : 'text-white'
                       }`}
                     >
-                      {billingCycle === 'monthly' || pkg.code === 'personal' ? '' : '/mo'}
-                    </span>
+                      {pkg.name}
+                    </h2>
+                    {isFeatured && (
+                      <span className="text-[11px] font-semibold tracking-wide text-[#B44200]">
+                        Recommended
+                      </span>
+                    )}
                   </div>
-                  <div
-                    className={`text-[12px] ${
-                      featured ? 'text-ms-rail-muted' : 'text-ms-muted'
+                  <p
+                    className={`text-xs leading-relaxed ${
+                      isFeatured ? 'text-[#44484E]' : 'text-white/70'
                     }`}
                   >
-                    {periodLine}
-                  </div>
+                    {pkg.audienceLabel || pkg.tagline}
+                  </p>
                 </div>
-                <p
-                  className={`text-[13px] leading-snug ${
-                    featured ? 'text-ms-rail-muted' : 'text-ms-secondary'
+
+                <div className="space-y-1">
+                  <div
+                    className={`text-4xl font-display font-bold tracking-tight tabular-nums ${
+                      isFeatured ? 'text-[#191F24]' : 'text-white'
+                    }`}
+                  >
+                    {price.primary}
+                  </div>
+                  <div className={`text-xs ${isFeatured ? 'text-[#44484E]' : 'text-white/65'}`}>
+                    {price.subline}
+                  </div>
+                  {price.savings && (
+                    <div
+                      className={`text-xs font-semibold pt-0.5 ${
+                        isFeatured ? 'text-[#B44200]' : 'text-[#FF812F]'
+                      }`}
+                    >
+                      {price.savings}
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  className={`rounded-xl p-4 space-y-2 text-xs ${
+                    isFeatured ? 'bg-[#F4F5F6]' : 'bg-white/[0.06]'
                   }`}
                 >
-                  {pkg.tagline}
-                </p>
-                <ul className="space-y-2 pt-2 border-t border-ms-border/40 text-[12px]">
-                  {(compact ? pkg.highlights.slice(0, 4) : pkg.highlights).map((f) => (
-                    <li key={f} className="flex items-start gap-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className={isFeatured ? 'text-[#44484E]' : 'text-white/65'}>Seats</span>
+                    <span
+                      className={`font-semibold tabular-nums whitespace-nowrap ${
+                        isFeatured ? 'text-[#191F24]' : 'text-white'
+                      }`}
+                    >
+                      {pkg.seatLimit === 1 ? '1 seat' : `Up to ${pkg.seatLimit} seats`}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className={isFeatured ? 'text-[#44484E]' : 'text-white/65'}>Parcels</span>
+                    <span
+                      className={`font-medium text-right ${
+                        isFeatured ? 'text-[#191F24]' : 'text-white/90'
+                      }`}
+                    >
+                      {pkg.parcelLimitLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span
+                      className={`whitespace-nowrap ${
+                        isFeatured ? 'text-[#44484E]' : 'text-white/65'
+                      }`}
+                    >
+                      API Quota
+                    </span>
+                    <span
+                      className={`font-mono text-[11px] text-right ${
+                        isFeatured ? 'text-[#44484E]' : 'text-white/80'
+                      }`}
+                    >
+                      {pkg.apiQuotaLabel}
+                    </span>
+                  </div>
+                </div>
+
+                <ul
+                  className={`space-y-2.5 text-xs ${
+                    isFeatured ? 'text-[#44484E]' : 'text-white/80'
+                  }`}
+                >
+                  {pkg.highlights.map((item) => (
+                    <li key={item} className="flex items-start gap-2.5">
                       <Check
                         className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
-                          featured ? 'text-[#B9E5A8]' : 'text-ms-success'
+                          isFeatured ? 'text-[#B44200]' : 'text-[#FF812F]'
                         }`}
                       />
-                      <span>{f}</span>
+                      <span className="leading-relaxed">{item}</span>
                     </li>
                   ))}
                 </ul>
               </div>
-              <Button
-                variant={featured ? 'primary' : 'secondary'}
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  if (pkg.code === 'enterprise') {
-                    goPage('contact');
-                  } else if (pkg.code === 'personal') {
-                    onEnterWorkspace('personal');
-                  } else {
-                    setSignupExperience('professional');
-                    goPage('signup');
-                  }
-                }}
+
+              <button
+                type="button"
+                onClick={() => openPlanOnboarding(pkg.code)}
+                className={`w-full h-11 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  isFeatured
+                    ? 'bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24]'
+                    : 'bg-white/12 hover:bg-[#FF6500] text-white hover:text-[#191F24]'
+                }`}
               >
-                {pkg.code === 'enterprise'
-                  ? 'Contact Enterprise Sales'
-                  : pkg.code === 'personal'
-                    ? 'Open Personal Workspace'
-                    : `Start ${pkg.name}`}
-              </Button>
+                <span>
+                  {pkg.code === 'personal'
+                    ? 'Start Personal Free'
+                    : pkg.code === 'enterprise'
+                      ? 'Configure Enterprise'
+                      : `Choose ${pkg.name}`}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
           );
         })}
       </div>
+
+      {/* Live Package Entitlements Matrix */}
+      {activePackages.length > 0 && (
+        <div className="space-y-4 pt-2">
+          <h2 className="text-xl font-display font-bold text-white">
+            Package entitlements comparison
+          </h2>
+          <div className="overflow-x-auto rounded-2xl bg-[#191F24]/78 backdrop-blur-xl ring-1 ring-white/[0.1] shadow-[0_20px_50px_rgba(0,0,0,0.3)]">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-white/[0.05] text-white">
+                  <th className="py-4 px-5 font-semibold">Capability</th>
+                  {activePackages.map((pkg) => (
+                    <th key={pkg.code} className="py-4 px-5 font-semibold">
+                      {pkg.name}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="text-white/80">
+                {[
+                  {
+                    label: 'Workspace Mode',
+                    render: (pkg: CommercialPackageDefinition) =>
+                      pkg.workspaceExperience === 'personal'
+                        ? 'Personal Offline-First'
+                        : 'Professional Practice',
+                  },
+                  {
+                    label: 'Included Seats',
+                    render: (pkg: CommercialPackageDefinition) => String(pkg.seatLimit),
+                    mono: true,
+                  },
+                  {
+                    label: 'Parcel Capacity',
+                    render: (pkg: CommercialPackageDefinition) => pkg.parcelLimitLabel,
+                  },
+                  {
+                    label: 'REST API Monthly Quota',
+                    render: (pkg: CommercialPackageDefinition) => pkg.apiQuotaLabel,
+                    mono: true,
+                  },
+                  {
+                    label: 'COGO, Bowditch & Datum Transforms',
+                    render: (pkg: CommercialPackageDefinition) =>
+                      pkg.entitledModules.includes('cogo-tools') ? 'Full Suite' : 'Basic Geodesic',
+                  },
+                  {
+                    label: 'Client CRM, Projects & Client Portal',
+                    render: (pkg: CommercialPackageDefinition) =>
+                      pkg.entitledModules.includes('projects-clients')
+                        ? 'Included'
+                        : 'Personal Archive',
+                  },
+                  {
+                    label: 'ESRI Shapefile (.zip) & AutoCAD DXF',
+                    render: (pkg: CommercialPackageDefinition) =>
+                      pkg.entitledModules.includes('shapefile-studio')
+                        ? 'Full CAD / GIS'
+                        : 'GeoJSON / CSV',
+                  },
+                  {
+                    label: 'Entitled Platform Modules',
+                    render: (pkg: CommercialPackageDefinition) =>
+                      `${pkg.entitledModules.length} modules`,
+                    mono: true,
+                  },
+                ].map((row, idx) => (
+                  <tr key={row.label} className={idx % 2 === 1 ? 'bg-white/[0.03]' : ''}>
+                    <td className="py-3.5 px-5 font-medium text-white">{row.label}</td>
+                    {activePackages.map((pkg) => (
+                      <td
+                        key={pkg.code}
+                        className={`py-3.5 px-5 ${row.mono ? 'font-mono tabular-nums' : ''}`}
+                      >
+                        {row.render(pkg)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 
-  return (
-    <div className="min-h-screen bg-ms-canvas text-ms-ink flex flex-col">
-      {/* Persistent SaaS Navigation Header (Charcoal #191F24 in both light & dark modes) */}
-      <header className="ms-nav-bar sticky top-0 z-40 bg-ms-rail-bg text-ms-rail-text border-b border-ms-rail-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6 min-w-0">
-            <button
-              type="button"
-              onClick={() => goPage('home')}
-              aria-label="Markstone home"
-              className="flex items-center shrink-0 cursor-pointer"
-            >
-              <MarkstoneLogo
-                layout="compact"
-                treatment="reverse"
-                background="dark"
-                width={156}
-                height={32}
-                accessibilityLabel="Markstone"
-              />
-            </button>
+  const renderMobilePage = () => (
+    <div className="max-w-7xl mx-auto px-6 lg:px-10 pt-16 pb-24 lg:pt-24 space-y-14">
+      <div className="max-w-2xl space-y-5">
+        <div className="text-xs font-semibold text-[#FF812F]">Offline Field Architecture</div>
+        <h1 className="font-display text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
+          Offline field capture built for low-connectivity terrain.
+        </h1>
+        <p className="text-base text-white/80 leading-relaxed">
+          Markstone runs offline-first on phones, tablets, and desktop browsers, while our shared
+          geodetic boundary package specification keeps Android, iOS, and web clients aligned on
+          identical geometry fixtures.
+        </p>
+        <div className="pt-2">
+          <button
+            type="button"
+            onClick={() => openPlanOnboarding('personal')}
+            className="h-11 px-5 rounded-xl bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <span>Start Offline Personal Capture</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
 
-            <nav
-              aria-label="Primary SaaS navigation"
-              className="hidden lg:flex items-center gap-1"
-            >
-              {TOP_NAV_ITEMS.map((item) => {
-                const active = currentPage === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => goPage(item.id)}
-                    className={`px-3 py-1.5 text-[13px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-ms-rail-surface text-white font-semibold'
-                        : 'text-ms-rail-muted hover:text-white hover:bg-ms-rail-hover'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </nav>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="rounded-2xl bg-[#191F24]/74 backdrop-blur-xl p-8 lg:p-10 ring-1 ring-white/[0.1] space-y-4">
+          <div className="text-xs font-semibold text-[#FF812F]">Web Field Client · Live Now</div>
+          <h2 className="text-2xl font-display font-bold text-white">
+            Installable offline-first browser workspace
+          </h2>
+          <p className="text-sm text-white/80 leading-relaxed">
+            Capture parcels, walk GPS coordinates, plot on cached satellite basemaps, log markstone
+            beacons, and export GeoJSON, DXF, or Shapefile bundles directly from mobile or desktop
+            browsers with zero mandatory account wall.
+          </p>
+        </div>
+        <div className="rounded-2xl bg-[#191F24]/74 backdrop-blur-xl p-8 lg:p-10 ring-1 ring-white/[0.1] space-y-4">
+          <div className="text-xs font-semibold text-[#FF812F]">Android &amp; iOS Specification</div>
+          <h2 className="text-2xl font-display font-bold text-white">
+            Shared boundary package &amp; receiver lineage
+          </h2>
+          <p className="text-sm text-white/80 leading-relaxed">
+            External RTK GNSS receiver sessions, NMEA accuracy metadata, and immutable observation
+            packages share a single deterministic JSON and WGS84 contract so field teams sync
+            cleanly into the office practice workspace for QA approval.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderEnterprisePage = () => (
+    <div className="max-w-7xl mx-auto px-6 lg:px-10 pt-16 pb-24 lg:pt-24 space-y-14">
+      <div className="max-w-2xl space-y-5">
+        <div className="text-xs font-semibold text-[#FF812F]">Enterprise Geomatics</div>
+        <h1 className="font-display text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
+          Regional governance, audit ledgers &amp; high-volume GIS APIs.
+        </h1>
+        <p className="text-base text-white/80 leading-relaxed">
+          Tenant-isolated workspaces, role-based access control, immutable audit ledgers, and
+          scoped REST API &amp; webhook delivery for estate developers and land agencies.
+        </p>
+        <div className="pt-2 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => openPlanOnboarding('enterprise')}
+            className="h-11 px-5 rounded-xl bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <span>Configure Enterprise Workspace</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => goPage('contact')}
+            className="h-11 px-5 rounded-xl bg-white/12 hover:bg-white/20 backdrop-blur-md text-white text-xs font-semibold transition-colors cursor-pointer"
+          >
+            Request Architecture Review
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {[
+          {
+            kicker: 'Isolation',
+            title: 'Multi-workspace RBAC',
+            detail:
+              'Separate regional branches or subsidiary estates with strict workspace boundaries, fieldworker assignment scopes, and Platform Operator governance.',
+          },
+          {
+            kicker: 'Auditability',
+            title: 'Signed boundary packages',
+            detail:
+              'Every revision, QA approval, export, and package tariff change is recorded with actor identity, timestamp, and deterministic checksum verification.',
+          },
+          {
+            kicker: 'Integrations',
+            title: 'Scoped REST API & webhooks',
+            detail:
+              'Generate least-privilege API keys, enforce RFC 7807 error contracts, and stream HMAC-signed events into downstream GIS, ERP, or land registry systems.',
+          },
+        ].map((row) => (
+          <div
+            key={row.title}
+            className="rounded-2xl bg-[#191F24]/74 backdrop-blur-xl p-8 ring-1 ring-white/[0.1] space-y-3"
+          >
+            <div className="text-xs font-semibold text-[#FF812F]">{row.kicker}</div>
+            <h2 className="font-display text-xl font-bold text-white">{row.title}</h2>
+            <p className="text-sm text-white/80 leading-relaxed">{row.detail}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  // Dedicated Returning User Sign-In & Direct Platform Access View (`login`)
+  const renderLoginPage = () => (
+    <div className="max-w-7xl mx-auto px-6 lg:px-10 pt-16 pb-24 lg:pt-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+      <div className="lg:col-span-6 space-y-5">
+        <div className="text-xs font-semibold text-[#FF812F]">Workspace Sign In</div>
+        <h1 className="font-display text-4xl lg:text-5xl font-bold tracking-tight text-white leading-tight [text-wrap:balance]">
+          Return to your Markstone surveying workspace.
+        </h1>
+        <p className="text-base text-white/80 leading-relaxed max-w-lg">
+          Sign in with Google for Cloud PostgreSQL sync across field teams, or resume your local
+          offline workspace immediately without a mandatory account.
+        </p>
+        <div className="pt-2 text-xs text-white/70 max-w-md leading-relaxed">
+          <strong className="text-white">Indicative Boundary Notice:</strong> GNSS clusters and
+          satellite polygons assist surveying and conveyance preparation; statutory boundaries
+          require official land registry verification.
+        </div>
+      </div>
+
+      <div className="lg:col-span-6">
+        <div className="max-w-lg lg:ml-auto rounded-2xl bg-white/95 backdrop-blur-xl text-[#191F24] p-7 sm:p-9 shadow-[0_28px_72px_rgba(0,0,0,0.42)] space-y-6">
+          <div className="space-y-1">
+            <h2 className="font-display text-2xl font-bold text-[#191F24]">
+              {user ? `Welcome back, ${user.displayName || user.email}` : 'Sign in to Markstone'}
+            </h2>
+            <p className="text-xs text-[#44484E]">
+              Access cloud-synced Practice operations, your local offline archive, or the read-only
+              Client Portal.
+            </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          {authError && (
+            <div className="p-3.5 rounded-xl bg-[#F4F5F6] text-xs text-[#191F24]">{authError}</div>
+          )}
+
+          <div className="space-y-3">
+            {user ? (
+              <button
+                type="button"
+                onClick={() => onEnterWorkspace()}
+                className="w-full h-12 px-5 rounded-xl bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <span>Continue to Active Workspace</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => void handleSignInAndEnter('professional')}
+                className="w-full h-12 px-5 rounded-xl bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>{authBusy ? 'Signing in…' : 'Sign in with Google (Cloud Sync)'}</span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={handleToggleThemeClick}
-              title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="inline-flex items-center justify-center w-8 h-8 text-ms-rail-muted hover:text-white hover:bg-ms-rail-hover cursor-pointer"
+              onClick={() => onEnterWorkspace('professional')}
+              className="w-full h-11 px-4 rounded-xl bg-[#191F24] hover:bg-[#282F35] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              <ShieldCheck className="w-4 h-4 text-[#FF812F]" />
+              <span>Open Practice Workspace (Local / Offline)</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => onEnterWorkspace('personal')}
+              className="w-full h-11 px-4 rounded-xl bg-[#F4F5F6] hover:bg-[#ECEFF1] text-[#191F24] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <FolderOpen className="w-4 h-4 text-[#B44200]" />
+              <span>Open Personal Offline Archive (No Login)</span>
+            </button>
+          </div>
+
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#44484E]">
             <button
               type="button"
               onClick={onOpenPortal}
-              className="hidden md:inline-flex items-center px-2.5 h-8 text-[13px] font-medium text-ms-rail-muted hover:text-white hover:bg-ms-rail-hover whitespace-nowrap cursor-pointer"
+              className="text-[#B44200] font-semibold hover:underline cursor-pointer"
             >
-              Client Portal
+              Open Client Portal
             </button>
+            <button
+              type="button"
+              onClick={() => goPage('signup')}
+              className="font-medium hover:text-[#191F24] cursor-pointer"
+            >
+              New workspace? Choose a plan →
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
+  // Dedicated Plan-First Workspace Launcher (`signup`)
+  const renderPlanLaunchPage = () => {
+    const activeChoice = selectedPackage ?? activePackages[0];
+    const activePrice = activeChoice ? resolvePriceDisplay(activeChoice) : null;
+
+    return (
+      <div className="max-w-7xl mx-auto px-6 lg:px-10 pt-14 pb-24 lg:pt-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+        <div className="lg:col-span-5 space-y-5 lg:pt-6">
+          <div className="text-xs font-semibold text-[#FF812F]">Plan-First Workspace Launch</div>
+          <h1 className="font-display text-3xl lg:text-4xl font-bold tracking-tight text-white leading-tight [text-wrap:balance]">
+            Choose Personal or a Survey Practice plan to enter Markstone.
+          </h1>
+          <p className="text-sm md:text-base text-white/80 leading-relaxed">
+            Personal stays free and offline-first on your device with no mandatory login.
+            Professional plans configure your workspace seats, client projects, CAD/GIS exports, and
+            billing directly from Platform Admin tariffs.
+          </p>
+          <div className="pt-2 flex flex-wrap items-center gap-4 text-xs">
+            <button
+              type="button"
+              onClick={() => goPage('pricing')}
+              className="text-[#FF812F] font-semibold hover:underline cursor-pointer"
+            >
+              View full plan comparison →
+            </button>
+            <button
+              type="button"
+              onClick={() => goPage('login')}
+              className="text-white/80 hover:text-white cursor-pointer"
+            >
+              Already have a workspace? Sign in
+            </button>
+          </div>
+        </div>
+
+        <div className="lg:col-span-7">
+          <div className="rounded-2xl bg-white/96 backdrop-blur-xl text-[#191F24] p-6 sm:p-8 shadow-[0_28px_72px_rgba(0,0,0,0.42)] space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="font-display text-xl font-bold text-[#191F24]">
+                  Select your workspace plan
+                </h2>
+                <p className="text-xs text-[#44484E] mt-0.5">
+                  Live packages and multi-currency rates synced from Platform Admin.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <div className="inline-flex rounded-xl bg-[#F4F5F6] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setBillingCycle('monthly')}
+                    className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
+                      billingCycle === 'monthly'
+                        ? 'bg-[#191F24] text-white'
+                        : 'text-[#44484E] hover:text-[#191F24]'
+                    }`}
+                  >
+                    Monthly
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBillingCycle('annual')}
+                    className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
+                      billingCycle === 'annual'
+                        ? 'bg-[#191F24] text-white'
+                        : 'text-[#44484E] hover:text-[#191F24]'
+                    }`}
+                  >
+                    Annual
+                  </button>
+                </div>
+                <select
+                  aria-label="Onboarding currency"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value as SupportedCurrency)}
+                  className="h-9 px-3 rounded-xl font-mono text-xs font-semibold bg-[#F4F5F6] text-[#191F24] border-0 cursor-pointer"
+                >
+                  {Object.values(CURRENCY_META).map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              {activePackages.map((pkg) => {
+                const isSelected = activeChoice?.code === pkg.code;
+                const pInfo = resolvePriceDisplay(pkg);
+                return (
+                  <button
+                    key={pkg.code}
+                    type="button"
+                    onClick={() => setSelectedPackageCode(pkg.code)}
+                    aria-pressed={isSelected}
+                    className={`w-full text-left rounded-xl px-4 py-3.5 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                      isSelected
+                        ? 'bg-[#FFF0E6]/65 ring-2 ring-[#FF6500]'
+                        : 'bg-[#F4F5F6] hover:bg-[#ECEFF1]'
+                    }`}
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? 'border-[#FF6500] bg-[#FF6500]'
+                              : 'border-[#191F24]/30 bg-white'
+                          }`}
+                        >
+                          {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                        </span>
+                        <span className="text-sm font-semibold text-[#191F24]">{pkg.name}</span>
+                        <span className="text-[11px] font-mono text-[#44484E]">
+                          · {pkg.seatLimit === 1 ? '1 seat' : `${pkg.seatLimit} seats`}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#44484E] pl-6.5">{pkg.tagline}</p>
+                    </div>
+
+                    <div className="pl-6.5 sm:pl-0 sm:text-right shrink-0">
+                      <div className="font-mono text-sm font-bold tabular-nums text-[#191F24]">
+                        {pInfo.primary}
+                        {!pInfo.isFree && pInfo.primary !== 'Custom' && (
+                          <span className="text-[11px] font-normal text-[#44484E]">/mo</span>
+                        )}
+                      </div>
+                      {pInfo.savings && (
+                        <div className="text-[11px] font-semibold text-[#B44200]">
+                          {pInfo.savings}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeChoice && (
+              <div className="space-y-4">
+                {activeChoice.workspaceExperience === 'professional' && (
+                  <label className="block space-y-1.5 text-xs">
+                    <span className="font-semibold text-[#191F24]">
+                      Practice or Organisation Name{' '}
+                      <span className="text-[#44484E] font-normal">(optional)</span>
+                    </span>
+                    <input
+                      type="text"
+                      value={workspaceNameInput}
+                      onChange={(e) => setWorkspaceNameInput(e.target.value)}
+                      placeholder="e.g., Meridian Geomatics Associates"
+                      className="w-full h-11 px-4 rounded-xl text-sm bg-[#F4F5F6] text-[#191F24] border-0 focus:outline-none focus:ring-2 focus:ring-[#FF6500]"
+                    />
+                  </label>
+                )}
+
+                {authError && (
+                  <div className="p-3.5 rounded-xl text-xs bg-[#F4F5F6] text-[#191F24]">
+                    {authError}
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onEnterWorkspace(buildLaunchSelection(activeChoice))}
+                    className="h-12 px-6 rounded-xl bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24] text-sm font-semibold inline-flex items-center justify-center gap-2 flex-1 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Launch {activeChoice.name} Workspace</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => void handleSignInAndEnter(buildLaunchSelection(activeChoice))}
+                    className="h-12 px-5 rounded-xl bg-[#191F24] hover:bg-[#282F35] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>
+                      {user
+                        ? `Continue as ${user.displayName || user.email}`
+                        : authBusy
+                          ? 'Signing in…'
+                          : 'Continue with Google'}
+                    </span>
+                  </button>
+                </div>
+
+                {activePrice && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#44484E]">
+                    <span>
+                      Selected: <strong className="text-[#191F24]">{activeChoice.name}</strong> ·{' '}
+                      {activePrice.primary} ({activePrice.subline})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onOpenPortal}
+                      className="text-[#B44200] font-semibold hover:underline cursor-pointer"
+                    >
+                      Open Client Portal
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderContactPage = () => (
+    <div className="max-w-7xl mx-auto px-6 lg:px-10 pt-16 pb-24 lg:pt-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+      <div className="lg:col-span-5 space-y-6 lg:pt-4">
+        <div className="text-xs font-semibold text-[#FF812F]">Contact Markstone</div>
+        <h1 className="font-display text-4xl font-bold tracking-tight text-white [text-wrap:balance]">
+          Talk with our surveying &amp; GIS engineering team.
+        </h1>
+        <p className="text-sm md:text-base text-white/80 leading-relaxed">
+          Request a guided walkthrough for your surveying practice, discuss multi-workspace
+          cadastral deployment, or integrate Markstone REST APIs into your GIS stack.
+        </p>
+
+        <dl className="pt-4 space-y-3 text-xs">
+          <div>
+            <dt className="text-white/60">Regional Focus</dt>
+            <dd className="text-white font-medium mt-0.5">
+              Kampala, Uganda · East Africa &amp; Global Geodesy
+            </dd>
+          </div>
+          <div>
+            <dt className="text-white/60">Supported Datums</dt>
+            <dd className="font-mono text-white/90 mt-0.5">
+              WGS84 · Arc 1960 / UTM 35N–36N · Global ITRF
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <div className="lg:col-span-7">
+        <div className="max-w-xl lg:ml-auto rounded-2xl bg-white/96 backdrop-blur-xl text-[#191F24] p-7 sm:p-9 shadow-[0_28px_72px_rgba(0,0,0,0.42)] space-y-6">
+          <div>
+            <h2 className="font-display text-2xl font-bold text-[#191F24]">Send an inquiry</h2>
+            <p className="text-xs text-[#44484E] mt-1">
+              Submissions are recorded directly on the platform inquiry endpoint with a traceable
+              reference ID.
+            </p>
+          </div>
+
+          {contactResult ? (
+            <div className="p-6 rounded-xl bg-[#F4F5F6] space-y-3">
+              <div className="flex items-center gap-2 text-[#191F24] font-semibold text-sm">
+                <CheckCircle2 className="w-4 h-4 text-[#B44200]" />
+                Inquiry logged successfully
+              </div>
+              <p className="text-xs text-[#44484E]">
+                Reference ID:{' '}
+                <code className="font-mono font-bold text-[#191F24]">
+                  {contactResult.referenceId}
+                </code>{' '}
+                · Submitted {contactResult.submittedAt}
+              </p>
+              <div className="pt-2 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => goPage('signup')}
+                  className="h-10 px-4 rounded-xl bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24] text-xs font-semibold cursor-pointer"
+                >
+                  Launch Workspace Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setContactResult(null)}
+                  className="h-10 px-4 rounded-xl bg-white text-[#191F24] text-xs font-semibold cursor-pointer"
+                >
+                  Send Another Inquiry
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void handleContactSubmit(e)} className="space-y-4 text-xs">
+              {contactError && (
+                <div className="p-3.5 rounded-xl bg-[#F4F5F6] text-[#191F24]">{contactError}</div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="block space-y-1.5">
+                  <span className="font-semibold text-[#191F24]">Full Name *</span>
+                  <input
+                    type="text"
+                    required
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                    placeholder="Grace Nabirye"
+                    className="w-full h-10 px-3.5 rounded-xl bg-[#F4F5F6] text-[#191F24] border-0 focus:outline-none focus:ring-2 focus:ring-[#FF6500]"
+                  />
+                </label>
+                <label className="block space-y-1.5">
+                  <span className="font-semibold text-[#191F24]">Email Address *</span>
+                  <input
+                    type="email"
+                    required
+                    value={contactEmail}
+                    onChange={(e) => setContactEmail(e.target.value)}
+                    placeholder="grace@practice.org"
+                    className="w-full h-10 px-3.5 rounded-xl bg-[#F4F5F6] text-[#191F24] border-0 focus:outline-none focus:ring-2 focus:ring-[#FF6500]"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="block space-y-1.5">
+                  <span className="font-semibold text-[#191F24]">Organisation / Practice</span>
+                  <input
+                    type="text"
+                    value={contactOrg}
+                    onChange={(e) => setContactOrg(e.target.value)}
+                    placeholder="Kampala Geomatics Ltd"
+                    className="w-full h-10 px-3.5 rounded-xl bg-[#F4F5F6] text-[#191F24] border-0 focus:outline-none focus:ring-2 focus:ring-[#FF6500]"
+                  />
+                </label>
+                <label className="block space-y-1.5">
+                  <span className="font-semibold text-[#191F24]">Topic</span>
+                  <select
+                    value={contactTopic}
+                    onChange={(e) =>
+                      setContactTopic(
+                        e.target.value as
+                          | 'practice-demo'
+                          | 'enterprise-deployment'
+                          | 'uganda-cadastre'
+                          | 'api-integration'
+                      )
+                    }
+                    className="w-full h-10 px-3.5 rounded-xl bg-[#F4F5F6] text-[#191F24] border-0 focus:outline-none focus:ring-2 focus:ring-[#FF6500]"
+                  >
+                    <option value="practice-demo">Survey Practice Demo</option>
+                    <option value="enterprise-deployment">Enterprise Deployment</option>
+                    <option value="uganda-cadastre">Uganda Cadastre &amp; Control Data</option>
+                    <option value="api-integration">REST API &amp; GIS Integration</option>
+                  </select>
+                </label>
+              </div>
+
+              <label className="block space-y-1.5">
+                <span className="font-semibold text-[#191F24]">Project or Deployment Summary *</span>
+                <textarea
+                  rows={4}
+                  required
+                  value={contactMessage}
+                  onChange={(e) => setContactMessage(e.target.value)}
+                  placeholder="Tell us about your team size, GNSS workflow, or target CAD/GIS deliverables..."
+                  className="w-full p-3.5 rounded-xl bg-[#F4F5F6] text-[#191F24] border-0 focus:outline-none focus:ring-2 focus:ring-[#FF6500]"
+                />
+              </label>
+
+              <button
+                type="submit"
+                disabled={contactSubmitting}
+                className="h-11 px-6 rounded-xl bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <span>{contactSubmitting ? 'Submitting…' : 'Submit Inquiry'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderLegalPage = (kind: 'privacy' | 'terms') => (
+    <div className="max-w-3xl mx-auto px-6 pt-16 pb-24 lg:pt-24">
+      <div className="rounded-2xl bg-white/96 backdrop-blur-xl text-[#191F24] p-8 sm:p-12 shadow-[0_28px_72px_rgba(0,0,0,0.42)] space-y-8">
+        <div className="space-y-2">
+          <div className="text-xs font-semibold text-[#B44200]">Legal &amp; Data Governance</div>
+          <h1 className="font-display text-3xl font-bold text-[#191F24]">
+            {kind === 'privacy'
+              ? 'Privacy & Offline Storage Policy'
+              : 'Terms of Use & Boundary Notice'}
+          </h1>
+        </div>
+
+        {kind === 'privacy' ? (
+          <div className="space-y-5 text-sm text-[#44484E] leading-relaxed">
+            <p>
+              Markstone is built offline-first. Personal workspaces store parcel geometry, raw
+              observation notes, and local preferences in browser storage on your device without
+              requiring account registration.
+            </p>
+            <p>
+              When you explicitly sign in with Google or enable Cloud Sync for a Practice workspace,
+              synchronised records are stored within your isolated tenant workspace and governed by
+              workspace role permissions.
+            </p>
+            <p>
+              Immutable field evidence is preserved separately from edited boundary drafts so survey
+              lineage remains auditable across revisions.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-5 text-sm text-[#44484E] leading-relaxed">
+            <p className="font-semibold text-[#191F24]">
+              Indicative Measurement &amp; Non-Statutory Boundary Notice: Neither a GNSS point
+              cluster, a satellite-digitised polygon, nor a printable summary produced in Markstone
+              establishes a legally binding cadastral boundary or statutory land title.
+            </p>
+            <p>
+              Official boundary determination, deed plan authentication, and land registration must
+              be conducted by a registered surveyor and verified through the competent statutory
+              land registry authority.
+            </p>
+            <p>
+              Subscription packages, seat limits, and multi-currency tariffs displayed on the public
+              website reflect the active Platform Operator catalogue and remain subject to
+              applicable commercial terms.
+            </p>
+          </div>
+        )}
+
+        <div>
+          <button
+            type="button"
+            onClick={() => goPage('home')}
+            className="h-10 px-4 rounded-xl bg-[#F4F5F6] hover:bg-[#ECEFF1] text-[#191F24] text-xs font-semibold transition-colors cursor-pointer"
+          >
+            Return to Home
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderPageContent = () => {
+    switch (currentPage) {
+      case 'features':
+        return renderFeaturesPage();
+      case 'solutions':
+        return renderSolutionsPage();
+      case 'pricing':
+        return renderPricingPage();
+      case 'mobile':
+        return renderMobilePage();
+      case 'enterprise':
+        return renderEnterprisePage();
+      case 'contact':
+        return renderContactPage();
+      case 'login':
+        return renderLoginPage();
+      case 'signup':
+        return renderPlanLaunchPage();
+      case 'privacy':
+        return renderLegalPage('privacy');
+      case 'terms':
+        return renderLegalPage('terms');
+      case 'home':
+      default:
+        return renderHomePage();
+    }
+  };
+
+  return (
+    <div className="relative min-h-screen flex flex-col bg-[#191F24] text-white overflow-x-clip">
+      {/* Full-Screen Viewport Geospatial Photography Backdrop (Spans Complete Page) */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden bg-[#191F24]"
+      >
+        <img
+          src={backdrop.src}
+          alt={backdrop.alt}
+          referrerPolicy="no-referrer"
+          className={`w-full h-full object-cover ${backdrop.positionClass} ${backdrop.opacityClass}`}
+        />
+        <div className={`absolute inset-0 bg-gradient-to-b ${backdrop.scrimClass}`} />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#191F24]/82 via-[#191F24]/36 to-transparent" />
+      </div>
+
+      {/* 3-Zone Floating Charcoal Top Bar */}
+      <header className="sticky top-0 z-40 h-16 bg-[#191F24]/75 backdrop-blur-xl border-b border-white/[0.08] text-white">
+        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-6">
+          <button
+            type="button"
+            onClick={() => goPage('home')}
+            className="flex items-center shrink-0 cursor-pointer focus:outline-none"
+            aria-label="Markstone home"
+          >
+            <MarkstoneLogo layout="compact" background="dark" size="sm" />
+          </button>
+
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7">
+            {TOP_NAV_ITEMS.map((item) => {
+              const isActive = currentPage === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => goPage(item.id)}
+                  className={`text-xs font-medium whitespace-nowrap transition-colors cursor-pointer py-1 ${
+                    isActive
+                      ? 'text-white border-b-2 border-[#FF6500]'
+                      : 'text-white/75 hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-3 shrink-0">
             {!user && (
               <button
                 type="button"
                 onClick={() => goPage('login')}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 h-8 text-[13px] font-medium text-ms-rail-text border border-ms-rail-border hover:bg-ms-rail-hover whitespace-nowrap cursor-pointer"
+                className="hidden sm:inline-flex items-center text-xs font-medium text-white/85 hover:text-white transition-colors cursor-pointer whitespace-nowrap px-2 py-1"
               >
-                <LogIn className="w-3.5 h-3.5" />
                 Sign In
               </button>
             )}
@@ -591,1390 +1839,216 @@ export const PublicLandingSurface: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => (user ? onEnterWorkspace() : goPage('signup'))}
-              className="ms-btn-action inline-flex items-center gap-1.5 px-3.5 h-8 text-[13px] whitespace-nowrap cursor-pointer"
+              className="hidden sm:inline-flex items-center justify-center h-9 px-4 rounded-lg bg-[#FF6500] hover:bg-[#FF812F] text-[#191F24] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>{user ? 'Open Workspace' : 'Start Free'}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              {user ? 'Open Workspace' : 'Get Started'}
             </button>
 
             <button
               type="button"
               onClick={() => setMobileNavOpen((v) => !v)}
-              aria-label="Toggle navigation menu"
-              className="lg:hidden inline-flex items-center justify-center w-8 h-8 text-ms-rail-text hover:bg-ms-rail-hover cursor-pointer"
+              aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileNavOpen}
+              className="md:hidden w-9 h-9 rounded-lg inline-flex items-center justify-center text-white/85 hover:bg-white/10 cursor-pointer"
             >
-              {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              {mobileNavOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
         </div>
 
-        {/* Mobile Dropdown Navigation */}
+        {/* Mobile Drawer Menu */}
         {mobileNavOpen && (
-          <div className="lg:hidden border-t border-ms-rail-border bg-ms-rail-bg px-4 py-3 space-y-1">
+          <div className="md:hidden bg-[#191F24]/96 backdrop-blur-xl border-b border-white/10 px-6 py-4 space-y-2">
             {TOP_NAV_ITEMS.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => goPage(item.id)}
-                className={`w-full text-left px-3 py-2 text-[14px] font-medium cursor-pointer ${
-                  currentPage === item.id
-                    ? 'bg-ms-rail-surface text-white font-semibold'
-                    : 'text-ms-rail-muted hover:text-white hover:bg-ms-rail-hover'
+                className={`block w-full text-left py-2 text-sm font-medium ${
+                  currentPage === item.id ? 'text-[#FF812F]' : 'text-white/85'
                 }`}
               >
                 {item.label}
               </button>
             ))}
-            <div className="pt-2 mt-2 border-t border-ms-rail-border flex flex-wrap gap-2">
+            <div className="pt-3 border-t border-white/10 flex flex-col gap-2">
               <button
                 type="button"
-                onClick={onOpenPortal}
-                className="flex-1 px-3 py-2 text-[13px] font-medium text-ms-rail-text bg-ms-rail-surface cursor-pointer"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  if (user) {
+                    onEnterWorkspace();
+                  } else {
+                    goPage('signup');
+                  }
+                }}
+                className="w-full h-11 rounded-xl bg-[#FF6500] text-[#191F24] text-xs font-semibold"
+              >
+                {user ? 'Open Workspace' : 'Get Started — Choose Plan'}
+              </button>
+              {!user && (
+                <button
+                  type="button"
+                  onClick={() => goPage('login')}
+                  className="w-full h-10 rounded-xl bg-white/10 text-white text-xs font-semibold"
+                >
+                  Sign In
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  onOpenPortal();
+                }}
+                className="py-2 text-xs text-white/75 text-center"
               >
                 Client Portal
-              </button>
-              <button
-                type="button"
-                onClick={() => goPage('login')}
-                className="flex-1 px-3 py-2 text-[13px] font-medium text-ms-rail-text border border-ms-rail-border cursor-pointer"
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => onEnterWorkspace()}
-                className="w-full ms-btn-action px-3 py-2 text-[13px] cursor-pointer"
-              >
-                Launch Offline Workspace
               </button>
             </div>
           </div>
         )}
       </header>
 
-      {/* Main Page Router */}
-      <main className="flex-1">
-        {/* ==================== PAGE 1: HOME ==================== */}
-        {currentPage === 'home' && (
-          <div>
-            {/* Full-Bleed Architectural Charcoal Hero */}
-            <section className="bg-ms-rail-bg text-ms-rail-text border-b border-ms-rail-border">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 md:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                <div className="lg:col-span-7 space-y-5">
-                  <div className="text-[12px] font-mono uppercase tracking-wider text-ms-rail-muted">
-                    WGS84 Geodesic · Arc 1960 / UTM · Web, Android &amp; iOS
-                  </div>
-                  <h1 className="font-display font-bold text-white leading-[1.12] tracking-tight text-[clamp(2rem,4vw,3.25rem)]">
-                    Precision land surveying, subdivision planning, and cadastral records built for the field.
-                  </h1>
-                  <p className="text-[14px] text-ms-rail-muted leading-relaxed max-w-2xl">
-                    Capture boundary observations offline without a login, run exact ellipsoidal
-                    calculations and connected-graph subdivisions, tie surveys to Primary
-                    Markstones, and deliver verified DXF, Shapefile, and Deed Plan dossiers.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => onEnterWorkspace()}
-                      className="ms-btn-action inline-flex items-center gap-2 px-5 h-11 text-[14px] cursor-pointer"
-                    >
-                      <span>Launch Offline Workspace</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => goPage('pricing')}
-                      className="inline-flex items-center gap-2 px-5 h-11 text-[14px] font-semibold text-white border border-ms-rail-border hover:bg-ms-rail-hover cursor-pointer"
-                    >
-                      View Plans &amp; Pricing
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => goPage('contact')}
-                      className="inline-flex items-center gap-1.5 px-3 h-11 text-[13px] font-medium text-ms-rail-muted hover:text-white cursor-pointer"
-                    >
-                      Book Practice Demo
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-3 gap-4 pt-4 border-t border-ms-rail-border max-w-xl">
-                    <div>
-                      <div className="font-mono font-bold text-white text-[15px] tabular-nums">
-                        Karney WGS84
-                      </div>
-                      <div className="text-[12px] text-ms-rail-muted">
-                        Exact ellipsoidal area &amp; bearings
-                      </div>
-                    </div>
-                    <div>
-                      <div className="font-mono font-bold text-white text-[15px] tabular-nums">
-                        Offline-First
-                      </div>
-                      <div className="text-[12px] text-ms-rail-muted">
-                        Zero mandatory login in the field
-                      </div>
-                    </div>
-                    <div>
-                      <div className="font-mono font-bold text-white text-[15px] tabular-nums">
-                        CAD + GIS
-                      </div>
-                      <div className="text-[12px] text-ms-rail-muted">
-                        DXF, Shapefile .prj, GeoJSON, PDF
-                      </div>
-                    </div>
-                  </div>
-                </div>
+      {/* Foreground Content Layer Floating Over Full-Screen Geospatial Backdrop */}
+      <main className="relative z-10 flex-1">{renderPageContent()}</main>
 
-                {/* Interactive Live Geodesic Spec Plate (Real Calculation Reference) */}
-                <div className="lg:col-span-5">
-                  <div className="bg-ms-rail-surface border border-ms-rail-border p-5 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-[12px] font-mono uppercase tracking-wider text-ms-rail-muted">
-                        Live Parcel Geometry Reference
-                      </div>
-                      <span className="text-[11px] font-mono text-[#B9E5A8]">
-                        0.0 m² Overlap Guard
-                      </span>
-                    </div>
-
-                    <div className="flex gap-1 bg-ms-rail-bg p-1 ">
-                      {HERO_PARCEL_PRESETS.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => setHeroPresetId(p.id)}
-                          className={`flex-1 py-1.5 px-2 text-[12px] font-mono cursor-pointer ${
-                            heroPresetId === p.id
-                              ? 'bg-ms-brand text-ms-brand-fg font-bold'
-                              : 'text-ms-rail-muted hover:text-white'
-                          }`}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Technical SVG parcel footprint */}
-                    <div className="bg-ms-rail-bg border border-ms-rail-border p-4">
-                      <svg
-                        viewBox="0 0 320 140"
-                        className="w-full h-32"
-                        role="img"
-                        aria-label={`Synthetic parcel geometry diagram for ${activePreset.label}`}
-                      >
-                        <defs>
-                          <pattern
-                            id="ms-hero-grid"
-                            width="20"
-                            height="20"
-                            patternUnits="userSpaceOnUse"
-                          >
-                            <path
-                              d="M 20 0 L 0 0 0 20"
-                              fill="none"
-                              stroke="#30373F"
-                              strokeWidth="0.7"
-                            />
-                          </pattern>
-                        </defs>
-                        <rect width="320" height="140" fill="url(#ms-hero-grid)" />
-                        {/* Road reserve corridor */}
-                        <rect
-                          x="20"
-                          y="108"
-                          width="280"
-                          height="20"
-                          fill="#252C33"
-                          stroke="#646C75"
-                          strokeDasharray="4 3"
-                        />
-                        <text
-                          x="160"
-                          y="121"
-                          textAnchor="middle"
-                          fill="#D2D5D8"
-                          fontSize="8.5"
-                          fontFamily="DM Mono, monospace"
-                        >
-                          ACCESS ROAD RESERVE · 9.0 m
-                        </text>
-                        {/* Parcel polygon */}
-                        <polygon
-                          points="70,22 250,22 250,104 70,104"
-                          fill="rgba(255,101,0,0.16)"
-                          stroke="#FF6500"
-                          strokeWidth="2"
-                        />
-                        {/* Corner beacons */}
-                        {[
-                          { x: 70, y: 22, l: 'M1' },
-                          { x: 250, y: 22, l: 'M2' },
-                          { x: 250, y: 104, l: 'M3' },
-                          { x: 70, y: 104, l: 'M4' },
-                        ].map((c) => (
-                          <g key={c.l}>
-                            <circle
-                              cx={c.x}
-                              cy={c.y}
-                              r="4"
-                              fill="#FF6500"
-                              stroke="#191F24"
-                              strokeWidth="1.5"
-                            />
-                            <text
-                              x={c.x + (c.x < 160 ? -18 : 8)}
-                              y={c.y + 4}
-                              fill="#FFFFFF"
-                              fontSize="9"
-                              fontFamily="DM Mono, monospace"
-                            >
-                              {c.l}
-                            </text>
-                          </g>
-                        ))}
-                        {/* Primary Markstone tie line */}
-                        <line
-                          x1="28"
-                          y1="26"
-                          x2="70"
-                          y2="22"
-                          stroke="#BBD3FF"
-                          strokeWidth="1.2"
-                          strokeDasharray="3 2"
-                        />
-                        <polygon points="28,19 34,30 22,30" fill="#BBD3FF" />
-                        <text
-                          x="14"
-                          y="42"
-                          fill="#BBD3FF"
-                          fontSize="8"
-                          fontFamily="DM Mono, monospace"
-                        >
-                          PM-01
-                        </text>
-                        <text
-                          x="160"
-                          y="60"
-                          textAnchor="middle"
-                          fill="#FFFFFF"
-                          fontSize="11"
-                          fontWeight="700"
-                          fontFamily="DM Mono, monospace"
-                        >
-                          {activePreset.areaM2}
-                        </text>
-                        <text
-                          x="160"
-                          y="76"
-                          textAnchor="middle"
-                          fill="#D2D5D8"
-                          fontSize="9.5"
-                          fontFamily="DM Mono, monospace"
-                        >
-                          {activePreset.dims} · {activePreset.decimals}
-                        </text>
-                      </svg>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2.5 text-[12px]">
-                      <div className="bg-ms-rail-bg p-2.5 border border-ms-rail-border">
-                        <div className="text-[11px] text-ms-rail-muted">Standard</div>
-                        <div className="font-semibold text-white truncate">
-                          {activePreset.standard}
-                        </div>
-                      </div>
-                      <div className="bg-ms-rail-bg p-2.5 border border-ms-rail-border">
-                        <div className="text-[11px] text-ms-rail-muted">Perimeter · CRS</div>
-                        <div className="font-mono text-white truncate tabular-nums">
-                          {activePreset.perimeterM} · {activePreset.zone}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* Two Distinct Workspaces Band */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-6">
-              <div className="max-w-2xl space-y-2">
-                <div className="text-[12px] font-mono uppercase tracking-wider text-ms-link font-semibold">
-                  Two Purpose-Built Workspaces
-                </div>
-                <h2 className="text-2xl md:text-3xl font-display font-bold text-ms-ink">
-                  Start privately on one parcel or run a multi-surveyor practice.
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                <div className="lg:col-span-5 bg-ms-surface border border-ms-border p-6 flex flex-col justify-between space-y-5">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-ms-muted">
-                        01 · Personal Workspace
-                      </span>
-                      <Badge tone="neutral">Free Offline</Badge>
-                    </div>
-                    <h3 className="text-xl font-display font-bold text-ms-ink">
-                      Landowners, farmers &amp; estate managers
-                    </h3>
-                    <p className="text-[13px] text-ms-secondary leading-relaxed">
-                      Map plots from satellite imagery or walk boundaries with GNSS, compute exact
-                      areas in acres, decimals, hectares, and square metres, and store local records
-                      with zero mandatory clients or projects.
-                    </p>
-                    <ul className="space-y-2 text-[13px] text-ms-ink pt-1">
-                      <li className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-ms-success shrink-0" />
-                        <span>Direct New Survey → Capture → Save → My Land → Export</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-ms-success shrink-0" />
-                        <span>Uganda 50×100 ft standard plot templates &amp; overlap warnings</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-ms-success shrink-0" />
-                        <span>Local browser &amp; mobile storage without creating an account</span>
-                      </li>
-                    </ul>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    onClick={() => onEnterWorkspace('personal')}
-                  >
-                    Open Personal Workspace
-                    <ArrowRight className="w-4 h-4" />
-                  </Button>
-                </div>
-
-                <div className="lg:col-span-7 bg-ms-surface border border-ms-border p-6 flex flex-col justify-between space-y-5">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-ms-link font-semibold">
-                        02 · Professional Workspace
-                      </span>
-                      <Badge tone="brand">Survey Firms &amp; Developers</Badge>
-                    </div>
-                    <h3 className="text-xl font-display font-bold text-ms-ink">
-                      Licensed surveyors, geomatics teams &amp; land developers
-                    </h3>
-                    <p className="text-[13px] text-ms-secondary leading-relaxed">
-                      Run complete engagements from Client → Project → Survey Assignment → Field
-                      Capture → Computations → Quality Review → Approval → Client Portal Delivery,
-                      backed by PostgreSQL Cloud SQL and role-based permissions.
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-[13px]">
-                      <div className="p-3 bg-ms-surface-secondary border border-ms-border">
-                        <div className="font-semibold text-ms-ink">
-                          Survey Control &amp; Primary Markstones
-                        </div>
-                        <div className="text-[12px] text-ms-secondary mt-0.5">
-                          Arc 1960 UTM 36N/36S ties, JRJ &amp; District Land Board readiness checks.
-                        </div>
-                      </div>
-                      <div className="p-3 bg-ms-surface-secondary border border-ms-border">
-                        <div className="font-semibold text-ms-ink">
-                          Connected-Graph Subdivision
-                        </div>
-                        <div className="text-[12px] text-ms-secondary mt-0.5">
-                          Zero-landlocked lot layouts, road reserves, set-backs, and title area
-                          reconciliation.
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <Button
-                      variant="primary"
-                      size="md"
-                      onClick={() => onEnterWorkspace('professional')}
-                    >
-                      Open Professional Workspace
-                      <ArrowRight className="w-4 h-4" />
-                    </Button>
-                    <Button variant="secondary" size="md" onClick={() => goPage('features')}>
-                      Explore All Modules
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* Asymmetric Capabilities Strip */}
-            <section className="border-y border-ms-border bg-ms-surface">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-6">
-                <div className="flex flex-wrap items-end justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <div className="text-[12px] font-mono uppercase tracking-wider text-ms-muted">
-                      Core Engineering Architecture
-                    </div>
-                    <h2 className="text-2xl font-display font-bold text-ms-ink">
-                      Deterministic math, immutable field evidence, zero silent overwrites.
-                    </h2>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => goPage('features')}>
-                    Full technical breakdown
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                  <div className="md:col-span-7 p-5 bg-ms-surface-secondary border border-ms-border space-y-2.5">
-                    <div className="flex items-center gap-2 text-ms-ink font-display font-bold text-[15px]">
-                      <Compass className="w-4 h-4 text-ms-link" />
-                      <span>01. Satellite GIS, Boundary Editor &amp; Overlap Protection</span>
-                    </div>
-                    <p className="text-[13px] text-ms-secondary leading-relaxed">
-                      Lock map panning while editing vertices, snap magnetically to neighbouring
-                      boundaries, protect fixed monument pins, mark road corridors, and run exact
-                      polygon-clipping overlap checks before saving a new immutable revision.
-                    </p>
-                  </div>
-                  <div className="md:col-span-5 p-5 bg-ms-surface-secondary border border-ms-border space-y-2.5">
-                    <div className="flex items-center gap-2 text-ms-ink font-display font-bold text-[15px]">
-                      <Smartphone className="w-4 h-4 text-ms-link" />
-                      <span>02. Native Android &amp; iOS Field Apps</span>
-                    </div>
-                    <p className="text-[13px] text-ms-secondary leading-relaxed">
-                      Built for offline capture with Room/SQLite on Android and GRDB/FieldBook on
-                      iOS, keeping raw GNSS evidence separated from edited boundaries.
-                    </p>
-                  </div>
-                  <div className="md:col-span-5 p-5 bg-ms-surface-secondary border border-ms-border space-y-2.5">
-                    <div className="flex items-center gap-2 text-ms-ink font-display font-bold text-[15px]">
-                      <Landmark className="w-4 h-4 text-ms-link" />
-                      <span>03. Uganda MLHUD &amp; Land Board Alignment</span>
-                    </div>
-                    <p className="text-[13px] text-ms-secondary leading-relaxed">
-                      Track Instruction to Survey (IS), Job Record Jacket (JRJ), SRB surveyor
-                      registration, ALC witnessing, and Arc 1960 Primary Markstone ties.
-                    </p>
-                  </div>
-                  <div className="md:col-span-7 p-5 bg-ms-surface-secondary border border-ms-border space-y-2.5">
-                    <div className="flex items-center gap-2 text-ms-ink font-display font-bold text-[15px]">
-                      <Database className="w-4 h-4 text-ms-link" />
-                      <span>04. PostgreSQL Sync, REST API v2 &amp; Signed Deliverables</span>
-                    </div>
-                    <p className="text-[13px] text-ms-secondary leading-relaxed">
-                      Multi-tenant PostgreSQL persistence with per-operation sync acknowledgements,
-                      scoped Bearer API keys, HMAC webhooks, AutoCAD DXF, ESRI Shapefile, and A4
-                      printable Deed Plans &amp; QA Certificates.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* Pricing Preview */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-6">
-              {renderPricingCards(true)}
-              <div className="text-center">
-                <Button variant="secondary" size="md" onClick={() => goPage('pricing')}>
-                  Compare All Plan Features &amp; Limits
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-              </div>
-            </section>
+      {/* Translucent Charcoal Footer */}
+      <footer className="relative z-10 bg-[#191F24]/82 backdrop-blur-xl border-t border-white/[0.08] text-white/80">
+        <div className="max-w-7xl mx-auto px-6 lg:px-10 py-14 grid grid-cols-1 md:grid-cols-12 gap-10 border-b border-white/[0.08]">
+          <div className="md:col-span-5 space-y-4">
+            <MarkstoneLogo layout="compact" background="dark" size="sm" />
+            <p className="text-xs text-white/65 leading-relaxed max-w-sm">
+              Geodetic land surveying, offline boundary capture, subdivision engineering, and survey
+              practice operations. Indicative measurements do not replace statutory land registry
+              title surveys.
+            </p>
           </div>
-        )}
 
-        {/* ==================== PAGE 2: PLATFORM & FEATURES ==================== */}
-        {currentPage === 'features' && (
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
-            <div className="bg-ms-surface border border-ms-border p-6 md:p-8 flex flex-wrap items-center justify-between gap-6">
-              <div className="max-w-2xl space-y-2">
-                <div className="text-[12px] font-mono uppercase tracking-wider text-ms-link font-semibold">
-                  Markstone Platform Capabilities
-                </div>
-                <h1 className="text-2xl md:text-3xl font-display font-bold text-ms-ink">
-                  Every surveying, mapping, planning, and cadastral tool in one coherent system.
-                </h1>
-                <p className="text-[14px] text-ms-secondary leading-relaxed">
-                  Designed around real field workflows: raw GNSS observations stay immutable,
-                  revisions are versioned and diffable, and every area calculation runs on Karney
-                  WGS84 geodesy.
-                </p>
-              </div>
-              <Button variant="primary" size="md" onClick={() => onEnterWorkspace()}>
-                Open Map Explorer
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {[
-                {
-                  num: '01',
-                  icon: <Globe className="w-5 h-5 text-ms-link" />,
-                  title: 'Satellite GIS, Remote Plotting & Road Reserves',
-                  points: [
-                    'Compact GIS Ribbon with Satellite, Hybrid, Terrain, Roadmap & offline CAD Vector modes.',
-                    '3-mode satellite plotting: freehand Trace Plot, Uganda 50×100 ft / custom ft presets with bearing rotation, and buffered Mark Road corridors.',
-                    'Exact polygon-clipping overlap detection and one-click Auto-Trim protecting locked monuments.',
-                  ],
-                },
-                {
-                  num: '02',
-                  icon: <Compass className="w-5 h-5 text-ms-link" />,
-                  title: 'Karney WGS84 Geodesy, COGO & CRS Transforms',
-                  points: [
-                    'Ellipsoidal area, perimeter, bearings, reverse bearings, and multi-unit reporting (m², ha, acres, decimals, ft²).',
-                    'Coordinate transformations between WGS84 (DD/DMS), UTM, and Arc 1960 UTM 36N/36S.',
-                    'Bowditch traverse adjustment, bearing-distance resection, radiation, and target-area splits.',
-                  ],
-                },
-                {
-                  num: '03',
-                  icon: <Route className="w-5 h-5 text-ms-link" />,
-                  title: 'Connected-Graph Subdivision & Land Planning',
-                  points: [
-                    'Configurable country & district planning rulesets (minimum plot width/depth, road widths, setbacks, open space).',
-                    'Connected-graph access validation guaranteeing zero landlocked plots with public road frontage.',
-                    'Exportable Subdivision Concept Reports and lot-by-lot schedule tables.',
-                  ],
-                },
-                {
-                  num: '04',
-                  icon: <MapPin className="w-5 h-5 text-ms-link" />,
-                  title: 'Survey Control Register & Primary Markstones',
-                  points: [
-                    'Register official Primary Markstones, concrete beacons, iron pins, and trig stations with datum & accuracy provenance.',
-                    'Automatic geodesic tie-line calculation from Primary Markstones to parcel corners.',
-                    '32-column CSV control register import/export and synthetic provenance guards.',
-                  ],
-                },
-                {
-                  num: '05',
-                  icon: <Lock className="w-5 h-5 text-ms-link" />,
-                  title: 'Map-Locked Boundary Editor & Revision Lineage',
-                  points: [
-                    'Dedicated Edit Lock mode prevents accidental map panning while moving vertices or inserting points.',
-                    'Pin/lock fixed physical monuments so parallel edge offsets and auto-trims never shift verified beacons.',
-                    'Full undo/redo history, local recovery drafts, and side-by-side revision comparison.',
-                  ],
-                },
-                {
-                  num: '06',
-                  icon: <FileCheck2 className="w-5 h-5 text-ms-link" />,
-                  title: 'CAD, GIS & Print Deed Plan Deliverables',
-                  points: [
-                    'Export ESRI Shapefile (.zip with .shp/.shx/.dbf/.prj), AutoCAD DXF (UTM), GeoJSON, KML, and CSV.',
-                    'Print-ready A4 Deed Plans and deterministic QA Certificates with title-area reconciliation.',
-                    'Share controlled read-only dossiers directly through the Client Portal.',
-                  ],
-                },
-              ].map((mod) => (
-                <div
-                  key={mod.num}
-                  className="bg-ms-surface border border-ms-border p-5 space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      {mod.icon}
-                      <h2 className="font-display font-bold text-[16px] text-ms-ink">
-                        {mod.title}
-                      </h2>
-                    </div>
-                    <span className="font-mono text-xs text-ms-muted">{mod.num}</span>
-                  </div>
-                  <ul className="space-y-2 text-[13px] text-ms-secondary">
-                    {mod.points.map((pt) => (
-                      <li key={pt} className="flex items-start gap-2">
-                        <Check className="w-3.5 h-3.5 text-ms-success shrink-0 mt-0.5" />
-                        <span>{pt}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* ==================== PAGE 3: SOLUTIONS & WORKFLOWS ==================== */}
-        {currentPage === 'solutions' && (
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
-            <div className="max-w-3xl space-y-2">
-              <div className="text-[12px] font-mono uppercase tracking-wider text-ms-link font-semibold">
-                Solutions by Role &amp; Practice
-              </div>
-              <h1 className="text-2xl md:text-3xl font-display font-bold text-ms-ink">
-                Structured workflows from field capture to signed land deliverables.
-              </h1>
-              <p className="text-[14px] text-ms-secondary leading-relaxed">
-                Markstone adapts its navigation and governance controls to match whether you are
-                managing personal family land or running an accredited surveying firm.
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              {[
-                {
-                  icon: <UserCheck className="w-5 h-5 text-ms-link" />,
-                  audience: 'Independent Landowners & Agribusiness',
-                  workspace: 'Personal Workspace',
-                  flow: 'New Survey → Satellite / GNSS Capture → Area & Perimeter → Save to My Land → Print / Export',
-                  summary:
-                    'Keep a clean private archive of your plots, title documents, purchase agreements, and mutation records without CRM overhead or mandatory cloud accounts.',
-                  ctaLabel: 'Launch Personal Workspace',
-                  onCta: () => onEnterWorkspace('personal'),
-                },
-                {
-                  icon: <Building2 className="w-5 h-5 text-ms-link" />,
-                  audience: 'Licensed Survey Practices & Engineering Consultancies',
-                  workspace: 'Professional Workspace',
-                  flow: 'Client → Project → Survey Assignment → Field Capture → Computations → QA Review → Approval → Client Portal',
-                  summary:
-                    'Assign fieldworkers cleanly, separate reviewer sign-off from field edits, reconcile declared title area against observed geometry, and track job cards and invoicing.',
-                  ctaLabel: 'Launch Professional Workspace',
-                  onCta: () => onEnterWorkspace('professional'),
-                },
-                {
-                  icon: <Layers className="w-5 h-5 text-ms-link" />,
-                  audience: 'Real Estate & Subdivision Developers',
-                  workspace: 'Subdivision & Road Planner',
-                  flow: 'Parent Block → Road Reserve Corridor → Standard Plot Presets (50×100 ft) → Overlap Guard → Lot Schedule & DXF',
-                  summary:
-                    'Plan estate layouts with guaranteed road access, automatic overlap prevention against roads and neighbouring blocks, and instant net-sellable area breakdowns.',
-                  ctaLabel: 'Explore Subdivision Tools',
-                  onCta: () => onEnterWorkspace('professional'),
-                },
-                {
-                  icon: <Landmark className="w-5 h-5 text-ms-link" />,
-                  audience: 'Uganda MLHUD, NLIS & District Land Board Preparation',
-                  workspace: 'Cadastral Compliance Panel',
-                  flow: 'Primary Markstone Tie (Arc 1960) → IS & JRJ Metadata → ALC Demarcation → 6-Point Readiness Audit → Indicative Deed Plan Summary',
-                  summary:
-                    'Organise cadastral attributes aligned with Uganda Survey Act (Cap 232) and Land Act (Cap 227) processes while preserving clear indicative vs. official survey boundaries.',
-                  ctaLabel: 'Talk to Our Geomatics Team',
-                  onCta: () => goPage('contact'),
-                },
-              ].map((sol) => (
-                <div
-                  key={sol.audience}
-                  className="bg-ms-surface border border-ms-border p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center"
-                >
-                  <div className="lg:col-span-9 space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {sol.icon}
-                      <h2 className="font-display font-bold text-lg text-ms-ink">{sol.audience}</h2>
-                      <Badge tone="neutral">{sol.workspace}</Badge>
-                    </div>
-                    <div className="font-mono text-[12px] text-ms-link bg-ms-brand-subtle px-3 py-1.5 inline-block">
-                      {sol.flow}
-                    </div>
-                    <p className="text-[13px] text-ms-secondary leading-relaxed">{sol.summary}</p>
-                  </div>
-                  <div className="lg:col-span-3 flex lg:justify-end">
-                    <Button variant="secondary" size="md" onClick={sol.onCta}>
-                      {sol.ctaLabel}
-                      <ArrowRight className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* ==================== PAGE 4: PRICING ==================== */}
-        {currentPage === 'pricing' && (
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
-            {renderPricingCards(false)}
-
-            {/* Concrete Feature Comparison Matrix */}
-            <div className="bg-ms-surface border border-ms-border overflow-hidden">
-              <div className="px-5 py-4 border-b border-ms-border">
-                <h2 className="font-display font-bold text-lg text-ms-ink">
-                  Detailed Capability Comparison
-                </h2>
-                <p className="text-[13px] text-ms-secondary mt-0.5">
-                  Every tier preserves offline local capture and Karney WGS84 geodetic precision.
-                </p>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-[13px]">
-                  <thead>
-                    <tr className="bg-ms-surface-secondary border-b border-ms-border text-ms-ink">
-                      <th className="py-3 px-4 font-semibold">Capability</th>
-                      <th className="py-3 px-4 font-semibold">Personal</th>
-                      <th className="py-3 px-4 font-semibold">Solo Surveyor</th>
-                      <th className="py-3 px-4 font-semibold text-ms-link">Survey Practice</th>
-                      <th className="py-3 px-4 font-semibold">Enterprise</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-ms-border">
-                    {COMPARISON_ROWS.map((row) => (
-                      <tr key={row.feature} className="hover:bg-ms-surface-hover/50">
-                        <td className="py-2.5 px-4 font-medium text-ms-ink">{row.feature}</td>
-                        <td className="py-2.5 px-4 text-ms-secondary">{row.personal}</td>
-                        <td className="py-2.5 px-4 text-ms-secondary">{row.solo}</td>
-                        <td className="py-2.5 px-4 font-semibold text-ms-ink">{row.practice}</td>
-                        <td className="py-2.5 px-4 text-ms-secondary">{row.enterprise}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Pricing FAQ */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-ms-surface border border-ms-border p-5 space-y-1.5">
-                <h3 className="font-display font-bold text-[14px] text-ms-ink">
-                  Can I use Markstone completely offline without paying?
-                </h3>
-                <p className="text-[13px] text-ms-secondary leading-relaxed">
-                  Yes. The Personal workspace stores parcels locally in your browser or mobile
-                  device with zero mandatory login and full WGS84 measurement accuracy.
-                </p>
-              </div>
-              <div className="bg-ms-surface border border-ms-border p-5 space-y-1.5">
-                <h3 className="font-display font-bold text-[14px] text-ms-ink">
-                  How are UGX and USD rates managed?
-                </h3>
-                <p className="text-[13px] text-ms-secondary leading-relaxed">
-                  Pricing is governed by a single versioned commercial catalogue served from the
-                  backend API so quotes, subscriptions, and operator invoices stay consistent.
-                </p>
-              </div>
-              <div className="bg-ms-surface border border-ms-border p-5 space-y-1.5">
-                <h3 className="font-display font-bold text-[14px] text-ms-ink">
-                  Do you support private cloud or institutional deployments?
-                </h3>
-                <p className="text-[13px] text-ms-secondary leading-relaxed">
-                  Yes. Enterprise plans include dedicated PostgreSQL Cloud SQL instances, custom
-                  district planning rulesets, and onboarding for surveying teams.
-                </p>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* ==================== PAGE 5: MOBILE FIELD APPS ==================== */}
-        {currentPage === 'mobile' && (
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
-            <div className="bg-ms-rail-bg text-ms-rail-text p-6 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-              <div className="lg:col-span-8 space-y-3">
-                <div className="text-[12px] font-mono uppercase tracking-wider text-ms-rail-muted">
-                  Native Field Capture · Android &amp; iOS
-                </div>
-                <h1 className="text-2xl md:text-3xl font-display font-bold text-white">
-                  Built for real field conditions where cellular coverage ends.
-                </h1>
-                <p className="text-[14px] text-ms-rail-muted leading-relaxed max-w-2xl">
-                  Markstone Android (Kotlin + Jetpack Compose) and iOS (SwiftUI + SurveyCore) run
-                  the same deterministic WGS84 geodesic engine and planning rulesets as the Web
-                  platform, keeping immutable observation logs separate from edited parcel rings.
-                </p>
-              </div>
-              <div className="lg:col-span-4 flex flex-wrap lg:justify-end gap-2">
-                <Button variant="primary" size="md" onClick={() => goPage('contact')}>
-                  Request Field App Beta
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-ms-surface border border-ms-border p-6 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-display font-bold text-lg text-ms-ink">
-                    <Smartphone className="w-5 h-5 text-ms-link" />
-                    <span>Android Field App</span>
-                  </div>
-                  <Badge tone="neutral">Kotlin · Compose · Room</Badge>
-                </div>
-                <ul className="space-y-2 text-[13px] text-ms-secondary">
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-ms-success shrink-0 mt-0.5" />
-                    <span>
-                      5-tab field navigation: Field, Plots, Markstones, Review, and Settings.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-ms-success shrink-0 mt-0.5" />
-                    <span>
-                      Offline local SQLite/Room database with zero login gate and external Bluetooth
-                      GNSS / RTK NMEA-0183 ingestion.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-ms-success shrink-0 mt-0.5" />
-                    <span>
-                      On-device Survey Control Register, Planning Settings, and Divide Land engine.
-                    </span>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="bg-ms-surface border border-ms-border p-6 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-display font-bold text-lg text-ms-ink">
-                    <Radio className="w-5 h-5 text-ms-link" />
-                    <span>iOS Field App</span>
-                  </div>
-                  <Badge tone="neutral">SwiftUI · SurveyCore · FieldBook</Badge>
-                </div>
-                <ul className="space-y-2 text-[13px] text-ms-secondary">
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-ms-success shrink-0 mt-0.5" />
-                    <span>4-tab native interface: Field, Plots, Review, and Settings.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-ms-success shrink-0 mt-0.5" />
-                    <span>
-                      6-fix / 5-second GNSS stability gate with accuracy indicators and immutable
-                      fieldbook evidence capture.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-ms-success shrink-0 mt-0.5" />
-                    <span>
-                      Shared GeoPackage (.gpkg) and REST v2 joint field pack synchronization with
-                      the web workspace.
-                    </span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* ==================== PAGE 6: ENTERPRISE, API & SECURITY ==================== */}
-        {currentPage === 'enterprise' && (
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
-            <div className="max-w-3xl space-y-2">
-              <div className="text-[12px] font-mono uppercase tracking-wider text-ms-link font-semibold">
-                Enterprise, API &amp; Governance
-              </div>
-              <h1 className="text-2xl md:text-3xl font-display font-bold text-ms-ink">
-                Built for regulated land records, auditability, and GIS integration.
-              </h1>
-              <p className="text-[14px] text-ms-secondary leading-relaxed">
-                Integrate Markstone directly into municipal GIS servers, banking collateral systems,
-                or enterprise ERP pipelines with strict workspace isolation and cryptographic audit
-                trails.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {[
-                {
-                  icon: <KeyRound className="w-5 h-5 text-ms-link" />,
-                  title: 'Scoped Bearer API v2',
-                  body: 'Provision fine-grained API tokens (parcels:read, parcels:write, exports:read, webhooks:manage) with SHA-256 hash storage and instant revocation.',
-                },
-                {
-                  icon: <Webhook className="w-5 h-5 text-ms-link" />,
-                  title: 'HMAC-SHA256 Webhooks',
-                  body: 'Receive signed real-time notifications whenever boundaries are published, approved, or subdivided, with secret rotation and delivery logs.',
-                },
-                {
-                  icon: <Server className="w-5 h-5 text-ms-link" />,
-                  title: 'PostgreSQL Cloud SQL',
-                  body: 'Multi-tenant relational storage with conflict-safe revision syncing, explicit per-operation acknowledgements, and downloadable evidence blobs.',
-                },
-                {
-                  icon: <ShieldCheck className="w-5 h-5 text-ms-link" />,
-                  title: 'RBAC & Review Separation',
-                  body: 'Enforce Owner, Admin, Reviewer, Fieldworker, and Client Viewer roles so field capture cannot silently bypass licensed surveyor QA review.',
-                },
-                {
-                  icon: <Scale className="w-5 h-5 text-ms-link" />,
-                  title: 'Indicative Boundary Discipline',
-                  body: 'Every parcel record preserves source provenance, coordinate system metadata, and explicit notice that GPS/imagery does not establish legal title.',
-                },
-                {
-                  icon: <Cpu className="w-5 h-5 text-ms-link" />,
-                  title: 'Shared Synthetic Verification',
-                  body: 'Continuous automated verification across Karney WGS84 geodesy, polygon overlap clipping, DXF/Shapefile exports, and WCAG 2.2 AA contrast.',
-                },
-              ].map((card) => (
-                <div
-                  key={card.title}
-                  className="bg-ms-surface border border-ms-border p-5 space-y-2.5"
-                >
-                  {card.icon}
-                  <h2 className="font-display font-bold text-[15px] text-ms-ink">{card.title}</h2>
-                  <p className="text-[13px] text-ms-secondary leading-relaxed">{card.body}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="bg-ms-surface border border-ms-border p-6 flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1">
-                <h2 className="font-display font-bold text-lg text-ms-ink">
-                  Need dedicated hosting or institutional land-registry integration?
-                </h2>
-                <p className="text-[13px] text-ms-secondary">
-                  Our engineering team deploys private PostgreSQL instances, custom district
-                  rulesets, and API onboarding.
-                </p>
-              </div>
-              <Button variant="primary" size="md" onClick={() => goPage('contact')}>
-                Schedule Architecture Review
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-            </div>
-          </section>
-        )}
-
-        {/* ==================== PAGE 7: CONTACT & BOOK DEMO ==================== */}
-        {currentPage === 'contact' && (
-          <section className="max-w-5xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 space-y-4">
-              <div className="text-[12px] font-mono uppercase tracking-wider text-ms-link font-semibold">
-                Contact &amp; Onboarding
-              </div>
-              <h1 className="text-2xl md:text-3xl font-display font-bold text-ms-ink">
-                Talk to the Markstone team.
-              </h1>
-              <p className="text-[14px] text-ms-secondary leading-relaxed">
-                Book a live walkthrough for your survey practice, request Android/iOS field app
-                access, or discuss Enterprise PostgreSQL and Uganda cadastral deployment.
-              </p>
-
-              <div className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[13px]">
-                <div className="flex items-start gap-2.5">
-                  <Mail className="w-4 h-4 text-ms-link shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-semibold text-ms-ink">Direct Engineering &amp; Sales</div>
-                    <div className="text-ms-secondary font-mono">markstone@vitalworks.africa</div>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2.5">
-                  <Globe className="w-4 h-4 text-ms-link shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-semibold text-ms-ink">Primary Deployment</div>
-                    <div className="text-ms-secondary font-mono">markstone.vitalworks.africa</div>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2.5">
-                  <ShieldCheck className="w-4 h-4 text-ms-link shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-semibold text-ms-ink">Zero-Barrier Trial</div>
-                    <div className="text-ms-secondary">
-                      Prefer to test immediately? Open the offline workspace without waiting for a
-                      call.
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7 bg-ms-surface border border-ms-border p-6">
-              {contactResult ? (
-                <div className="py-6 space-y-4">
-                  <div className="inline-flex items-center gap-2 text-ms-success font-semibold text-sm">
-                    <CheckCircle2 className="w-5 h-5" />
-                    <span>Inquiry received</span>
-                  </div>
-                  <h2 className="font-display font-bold text-xl text-ms-ink">
-                    Thank you, {contactName}. Your request is logged.
-                  </h2>
-                  <p className="text-[13px] text-ms-secondary">
-                    Reference ID:{' '}
-                    <span className="font-mono font-bold text-ms-ink">
-                      {contactResult.referenceId}
-                    </span>{' '}
-                    · Submitted at {new Date(contactResult.submittedAt).toLocaleString()}.
-                  </p>
-                  <div className="flex flex-wrap gap-2 pt-2">
-                    <Button variant="primary" size="md" onClick={() => onEnterWorkspace()}>
-                      Open Workspace Now
-                      <ArrowRight className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="md"
-                      onClick={() => setContactResult(null)}
-                    >
-                      Send Another Message
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <form onSubmit={(e) => void handleContactSubmit(e)} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="block space-y-1 text-xs">
-                      <span className="font-semibold text-ms-ink">Full Name *</span>
-                      <input
-                        type="text"
-                        required
-                        value={contactName}
-                        onChange={(e) => setContactName(e.target.value)}
-                        placeholder="e.g. Sarah Namukasa"
-                        className="w-full h-9 px-3 text-[13px]"
-                      />
-                    </label>
-                    <label className="block space-y-1 text-xs">
-                      <span className="font-semibold text-ms-ink">Work Email *</span>
-                      <input
-                        type="email"
-                        required
-                        value={contactEmail}
-                        onChange={(e) => setContactEmail(e.target.value)}
-                        placeholder="name@practice.africa"
-                        className="w-full h-9 px-3 text-[13px]"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="block space-y-1 text-xs">
-                      <span className="font-semibold text-ms-ink">Organisation / Practice</span>
-                      <input
-                        type="text"
-                        value={contactOrg}
-                        onChange={(e) => setContactOrg(e.target.value)}
-                        placeholder="Survey firm, estate developer, or individual"
-                        className="w-full h-9 px-3 text-[13px]"
-                      />
-                    </label>
-                    <label className="block space-y-1 text-xs">
-                      <span className="font-semibold text-ms-ink">Inquiry Topic</span>
-                      <select
-                        value={contactTopic}
-                        onChange={(e) =>
-                          setContactTopic(
-                            e.target.value as
-                              | 'practice-demo'
-                              | 'enterprise-deployment'
-                              | 'uganda-cadastre'
-                              | 'api-integration',
-                          )
-                        }
-                        className="w-full h-9 px-3 text-[13px]"
-                      >
-                        <option value="practice-demo">Survey Practice Demo</option>
-                        <option value="enterprise-deployment">Enterprise &amp; Private Cloud</option>
-                        <option value="uganda-cadastre">Uganda Cadastre &amp; Land Board</option>
-                        <option value="api-integration">API, Webhooks &amp; Mobile Apps</option>
-                      </select>
-                    </label>
-                  </div>
-
-                  <label className="block space-y-1 text-xs">
-                    <span className="font-semibold text-ms-ink">How can we help? *</span>
-                    <textarea
-                      required
-                      rows={4}
-                      value={contactMessage}
-                      onChange={(e) => setContactMessage(e.target.value)}
-                      placeholder="Tell us about your team size, GNSS receivers, region, or target workflows…"
-                      className="w-full p-3 text-[13px]"
-                    />
-                  </label>
-
-                  {contactError && (
-                    <div className="p-2.5 bg-ms-error-subtle text-ms-error text-xs font-medium">
-                      {contactError}
-                    </div>
-                  )}
-
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="md"
-                    disabled={contactSubmitting}
-                    className="w-full sm:w-auto"
-                  >
-                    {contactSubmitting ? 'Submitting…' : 'Submit Inquiry'}
-                    <ArrowRight className="w-4 h-4" />
-                  </Button>
-                </form>
-              )}
-            </div>
-          </section>
-        )}
-
-        {/* ==================== PAGE 8: SIGN IN & START FREE ==================== */}
-        {(currentPage === 'login' || currentPage === 'signup') && (
-          <section className="max-w-lg mx-auto px-4 sm:px-6 py-12">
-            <div className="bg-ms-surface border border-ms-border p-6 md:p-8 space-y-5">
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-mono uppercase tracking-wider text-ms-link font-semibold">
-                  {currentPage === 'login' ? 'Account Access' : 'Workspace Onboarding'}
-                </div>
-                <h1 className="text-2xl font-display font-bold text-ms-ink">
-                  {currentPage === 'login'
-                    ? 'Sign in to Markstone'
-                    : 'Choose your Markstone workspace'}
-                </h1>
-                <p className="text-[13px] text-ms-secondary">
-                  {currentPage === 'login'
-                    ? 'Sync multi-device surveys and team workspaces with PostgreSQL, or continue offline locally.'
-                    : 'Start privately with offline land mapping or launch a full professional surveying practice.'}
-                </p>
-              </div>
-
-              {currentPage === 'signup' && (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSignupExperience('personal')}
-                      className={`p-3 border text-left cursor-pointer ${
-                        signupExperience === 'personal'
-                          ? 'bg-ms-brand-subtle border-ms-brand text-ms-ink'
-                          : 'bg-ms-surface-secondary border-ms-border text-ms-secondary'
-                      }`}
-                    >
-                      <div className="font-semibold text-[13px] text-ms-ink">Personal</div>
-                      <div className="text-[11px] text-ms-secondary mt-0.5">
-                        Simplified land mapping, no clients/projects
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSignupExperience('professional')}
-                      className={`p-3 border text-left cursor-pointer ${
-                        signupExperience === 'professional'
-                          ? 'bg-ms-brand-subtle border-ms-brand text-ms-ink'
-                          : 'bg-ms-surface-secondary border-ms-border text-ms-secondary'
-                      }`}
-                    >
-                      <div className="font-semibold text-[13px] text-ms-ink">Professional</div>
-                      <div className="text-[11px] text-ms-secondary mt-0.5">
-                        Clients, Projects, QA Review &amp; Deliverables
-                      </div>
-                    </button>
-                  </div>
-
-                  {signupExperience === 'professional' && (
-                    <label className="block space-y-1 text-xs">
-                      <span className="font-semibold text-ms-ink">
-                        Practice or Organisation Name (optional)
-                      </span>
-                      <input
-                        type="text"
-                        value={signupOrgName}
-                        onChange={(e) => setSignupOrgName(e.target.value)}
-                        placeholder="e.g. Meridian Geomatics Ltd"
-                        className="w-full h-9 px-3 text-[13px]"
-                      />
-                    </label>
-                  )}
-                </div>
-              )}
-
-              {authError && (
-                <div className="p-3 bg-ms-warning-subtle border border-ms-warning/40 text-ms-ink text-xs">
-                  {authError}
-                </div>
-              )}
-
-              <div className="space-y-2.5">
-                <Button
-                  variant="primary"
-                  size="md"
-                  className="w-full"
-                  onClick={() =>
-                    onEnterWorkspace(currentPage === 'signup' ? signupExperience : undefined)
-                  }
-                >
-                  {currentPage === 'signup'
-                    ? `Launch ${signupExperience === 'personal' ? 'Personal' : 'Professional'} Workspace (Offline-First)`
-                    : 'Continue Offline Without Login'}
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-
-                <Button
-                  variant="secondary"
-                  size="md"
-                  className="w-full"
-                  disabled={authBusy}
-                  onClick={() =>
-                    void handleSignInAndEnter(
-                      currentPage === 'signup' ? signupExperience : undefined,
-                    )
-                  }
-                >
-                  <LogIn className="w-4 h-4" />
-                  {authBusy
-                    ? 'Connecting to Google…'
-                    : isFirebaseAuthConfigured
-                      ? 'Continue with Google Account (Cloud Sync)'
-                      : 'Sign in with Google (Cloud Sync)'}
-                </Button>
-              </div>
-
-              <div className="pt-3 border-t border-ms-border flex items-center justify-between text-xs text-ms-secondary">
-                <span>
-                  {currentPage === 'login' ? 'New to Markstone?' : 'Already have an account?'}
-                </span>
+          <div className="md:col-span-2 space-y-2.5 text-xs">
+            <div className="font-semibold text-white">Product</div>
+            <ul className="space-y-2">
+              <li>
                 <button
                   type="button"
-                  onClick={() => goPage(currentPage === 'login' ? 'signup' : 'login')}
-                  className="font-semibold text-ms-link hover:underline cursor-pointer"
+                  onClick={() => goPage('features')}
+                  className="hover:text-white cursor-pointer"
                 >
-                  {currentPage === 'login' ? 'Create workspace' : 'Sign in instead'}
+                  Platform
                 </button>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* ==================== PAGE 9: PRIVACY & TERMS ==================== */}
-        {(currentPage === 'privacy' || currentPage === 'terms') && (
-          <section className="max-w-4xl mx-auto px-4 sm:px-6 py-10">
-            <div className="bg-ms-surface border border-ms-border p-6 md:p-8 space-y-5">
-              <div className="flex items-center justify-between gap-2 border-b border-ms-border pb-4">
-                <div>
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-ms-muted">
-                    Legal &amp; Geodetic Notice
-                  </div>
-                  <h1 className="text-2xl font-display font-bold text-ms-ink mt-1">
-                    {currentPage === 'privacy' ? 'Privacy Policy' : 'Terms of Service'}
-                  </h1>
-                </div>
-                <div className="flex gap-1.5">
-                  <Button
-                    size="sm"
-                    variant={currentPage === 'privacy' ? 'primary' : 'secondary'}
-                    onClick={() => goPage('privacy')}
-                  >
-                    Privacy
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={currentPage === 'terms' ? 'primary' : 'secondary'}
-                    onClick={() => goPage('terms')}
-                  >
-                    Terms
-                  </Button>
-                </div>
-              </div>
-
-              {currentPage === 'privacy' ? (
-                <div className="space-y-4 text-[13px] text-ms-secondary leading-relaxed">
-                  <p>
-                    <strong className="text-ms-ink">1. Offline-First Local Ownership.</strong>{' '}
-                    Markstone is engineered so landowners and surveyors can capture, measure, and
-                    export parcels locally without creating an account. Local records stay in your
-                    browser or device storage unless you explicitly sign in and trigger cloud sync.
-                  </p>
-                  <p>
-                    <strong className="text-ms-ink">2. Multi-Tenant Workspace Isolation.</strong>{' '}
-                    When Cloud SQL sync is enabled, parcels, client records, survey control points,
-                    and attachments are isolated per workspace ID and governed by role-based access
-                    control (RBAC).
-                  </p>
-                  <p>
-                    <strong className="text-ms-ink">3. Location Data.</strong> Browser and device
-                    GNSS coordinates are only requested when you explicitly activate location or
-                    field capture features and are never sold to third parties.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4 text-[13px] text-ms-secondary leading-relaxed">
-                  <p>
-                    <strong className="text-ms-ink">
-                      1. Indicative Boundary &amp; Legal Cadastre Notice.
-                    </strong>{' '}
-                    GPS clusters, handheld GNSS walks, and satellite imagery alone never establish a
-                    legally binding property boundary or certificate of title. Official legal
-                    boundaries require ground monumentation, licensed surveyor verification, and
-                    registration with the competent land authority (such as Uganda MLHUD / District
-                    Land Boards).
-                  </p>
-                  <p>
-                    <strong className="text-ms-ink">2. Immutable Observation Provenance.</strong>{' '}
-                    Markstone maintains separation between raw field observations and edited parcel
-                    revisions. Users remain responsible for verifying control station datums (WGS84
-                    vs. Arc 1960) before filing statutory plans.
-                  </p>
-                  <p>
-                    <strong className="text-ms-ink">3. Subscriptions &amp; API Usage.</strong>{' '}
-                    Commercial plans, seat limits, and API rate quotas are governed by the published
-                    Markstone commercial schedule.
-                  </p>
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-      </main>
-
-      {/* Quiet Multi-Column SaaS Footer */}
-      <footer className="bg-ms-rail-bg text-ms-rail-text border-t border-ms-rail-border mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-2 md:grid-cols-12 gap-8 text-[13px]">
-          <div className="col-span-2 md:col-span-4 space-y-3">
-            <MarkstoneLogo
-              layout="compact"
-              treatment="reverse"
-              background="dark"
-              width={148}
-              height={30}
-              accessibilityLabel="Markstone"
-            />
-            <p className="text-ms-rail-muted leading-relaxed max-w-xs">
-              Offline-first WGS84 land surveying, parcel mapping, subdivision planning, and
-              cadastral record platform by VitalWorks Africa.
-            </p>
-            <div className="text-[11px] font-mono text-ms-rail-muted">
-              Indicative boundaries require licensed ground verification for legal cadastre.
-            </div>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => goPage('solutions')}
+                  className="hover:text-white cursor-pointer"
+                >
+                  Solutions
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => goPage('pricing')}
+                  className="hover:text-white cursor-pointer"
+                >
+                  Pricing
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => goPage('mobile')}
+                  className="hover:text-white cursor-pointer"
+                >
+                  Mobile Field
+                </button>
+              </li>
+            </ul>
           </div>
 
-          <div className="md:col-span-2 space-y-2">
-            <div className="font-semibold text-white">Product</div>
-            <div className="flex flex-col items-start gap-1.5 text-ms-rail-muted">
-              <button type="button" onClick={() => goPage('features')} className="hover:text-white cursor-pointer">
-                Platform &amp; Features
-              </button>
-              <button type="button" onClick={() => goPage('solutions')} className="hover:text-white cursor-pointer">
-                Solutions
-              </button>
-              <button type="button" onClick={() => goPage('pricing')} className="hover:text-white cursor-pointer">
-                Pricing &amp; Packages
-              </button>
-              <button type="button" onClick={() => goPage('mobile')} className="hover:text-white cursor-pointer">
-                Android &amp; iOS Apps
-              </button>
-            </div>
+          <div className="md:col-span-2 space-y-2.5 text-xs">
+            <div className="font-semibold text-white">Access</div>
+            <ul className="space-y-2">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => goPage('signup')}
+                  className="hover:text-white cursor-pointer"
+                >
+                  Choose Plan &amp; Launch
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => goPage('login')}
+                  className="hover:text-white cursor-pointer"
+                >
+                  Sign In
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenPortal}
+                  className="hover:text-white cursor-pointer"
+                >
+                  Client Portal
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => goPage('enterprise')}
+                  className="hover:text-white cursor-pointer"
+                >
+                  Enterprise
+                </button>
+              </li>
+            </ul>
           </div>
 
-          <div className="md:col-span-3 space-y-2">
-            <div className="font-semibold text-white">Platform Surfaces</div>
-            <div className="flex flex-col items-start gap-1.5 text-ms-rail-muted">
-              <button type="button" onClick={() => onEnterWorkspace('personal')} className="hover:text-white cursor-pointer">
-                Personal Workspace (Offline)
-              </button>
-              <button type="button" onClick={() => onEnterWorkspace('professional')} className="hover:text-white cursor-pointer">
-                Professional Survey Workspace
-              </button>
-              <button type="button" onClick={onOpenPortal} className="hover:text-white cursor-pointer">
-                Client Portal
-              </button>
-              <button type="button" onClick={() => goPage('enterprise')} className="hover:text-white cursor-pointer">
-                Enterprise &amp; API v2
-              </button>
-            </div>
-          </div>
-
-          <div className="md:col-span-3 space-y-2">
+          <div className="md:col-span-3 space-y-2.5 text-xs">
             <div className="font-semibold text-white">Company &amp; Legal</div>
-            <div className="flex flex-col items-start gap-1.5 text-ms-rail-muted">
-              <button type="button" onClick={() => goPage('contact')} className="hover:text-white cursor-pointer">
-                Contact &amp; Book Demo
-              </button>
-              <button type="button" onClick={() => goPage('privacy')} className="hover:text-white cursor-pointer">
-                Privacy Policy
-              </button>
-              <button type="button" onClick={() => goPage('terms')} className="hover:text-white cursor-pointer">
-                Terms of Service
-              </button>
-              <span className="text-[11px] font-mono pt-1">markstone.vitalworks.africa</span>
-            </div>
+            <ul className="space-y-2">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => goPage('contact')}
+                  className="hover:text-white cursor-pointer"
+                >
+                  Contact Engineering
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => goPage('privacy')}
+                  className="hover:text-white cursor-pointer"
+                >
+                  Privacy &amp; Offline Storage
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => goPage('terms')}
+                  className="hover:text-white cursor-pointer"
+                >
+                  Terms &amp; Boundary Notice
+                </button>
+              </li>
+            </ul>
           </div>
         </div>
-        <div className="border-t border-ms-rail-border">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-ms-rail-muted">
-            <span>© {new Date().getFullYear()} Markstone · VitalWorks Africa. All rights reserved.</span>
-            <span className="font-mono">WGS84 Karney · Arc 1960 UTM · Offline-First</span>
+
+        <div className="max-w-7xl mx-auto px-6 lg:px-10 py-5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-white/55">
+          <div className="flex items-center gap-2">
+            <Compass className="w-3.5 h-3.5 text-[#FF6500]" />
+            <span>© {new Date().getFullYear()} Markstone Geomatics. All rights reserved.</span>
           </div>
+          <div className="font-mono">WGS84 · Arc 1960 · Offline-First Cadastre Suite</div>
         </div>
       </footer>
     </div>

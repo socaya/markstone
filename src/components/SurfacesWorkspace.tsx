@@ -1,12 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Briefcase,
   Building2,
   CheckCircle2,
   Download,
+  Edit3,
   ExternalLink,
   FileArchive,
+  Layers,
   Lock,
   MessageSquare,
   Plus,
@@ -20,14 +22,17 @@ import {
 import { buildBoundaryExportPackage } from '../engine/boundaryPackage';
 import { fetchWithSession } from '../engine/apiSession';
 import {
-  AUTHORITATIVE_PACKAGES,
   CURRENCY_META,
   computePriceSummary,
   createDraftPriceVersion,
   getActivePriceVersion,
+  loadAuthoritativePackages,
   loadAuthoritativePriceVersions,
+  saveAuthoritativePackages,
   saveAuthoritativePriceVersions,
+  subscribeCommercialCatalogue,
   transitionPriceVersion,
+  updateCommercialPackage,
   type CommercialPackageDefinition,
   type PriceVersionRecord,
   type PriceVersionStatus,
@@ -68,6 +73,7 @@ import {
   PageHeader,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 import { Table } from './ui/Table';
 
 interface ClientPortalSurfaceProps {
@@ -575,10 +581,30 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
   const [wsTier, setWsTier] = useState<SaasTierId>('professional');
   const [healthResult, setHealthResult] = useState<string | null>(null);
 
-  // Section 6: Product Catalogue -> Price Settings state
+  // Section 6: Product Catalogue -> Packages & Price Settings state
+  const [packages, setPackages] = useState<CommercialPackageDefinition[]>(() =>
+    loadAuthoritativePackages()
+  );
   const [priceVersions, setPriceVersions] = useState<PriceVersionRecord[]>(() =>
     loadAuthoritativePriceVersions()
   );
+  const [editingPkgCode, setEditingPkgCode] = useState<CommercialPackageDefinition['code'] | null>(
+    null
+  );
+  const [pkgName, setPkgName] = useState('');
+  const [pkgAudience, setPkgAudience] = useState('');
+  const [pkgTagline, setPkgTagline] = useState('');
+  const [pkgSeatLimit, setPkgSeatLimit] = useState('10');
+  const [pkgParcelLimitLabel, setPkgParcelLimitLabel] = useState('');
+  const [pkgApiQuota, setPkgApiQuota] = useState('25000');
+  const [pkgApiQuotaLabel, setPkgApiQuotaLabel] = useState('');
+  const [pkgHighlightsText, setPkgHighlightsText] = useState('');
+  const [pkgFeatured, setPkgFeatured] = useState(false);
+  const [pkgActive, setPkgActive] = useState(true);
+  const [pkgNotice, setPkgNotice] = useState<string | null>(null);
+  const [pkgError, setPkgError] = useState<string | null>(null);
+
+  const [showNewPriceModal, setShowNewPriceModal] = useState(false);
   const [pvPackage, setPvPackage] = useState<CommercialPackageDefinition['code']>('solo');
   const [pvCurrency, setPvCurrency] = useState<SupportedCurrency>('USD');
   const [pvMonthlyMajor, setPvMonthlyMajor] = useState('29');
@@ -589,6 +615,33 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
   const [pvError, setPvError] = useState<string | null>(null);
   const [billingEventId, setBillingEventId] = useState('evt-sandbox-001');
   const [billingResult, setBillingResult] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncLocal = () => {
+      setPackages(loadAuthoritativePackages());
+      setPriceVersions(loadAuthoritativePriceVersions());
+    };
+    const unsubscribe = subscribeCommercialCatalogue(syncLocal);
+    fetchWithSession('/api/v1/operator/price-versions')
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (data: {
+          packages?: CommercialPackageDefinition[];
+          priceVersions?: PriceVersionRecord[];
+        } | null) => {
+          if (data?.packages?.length) {
+            setPackages(data.packages);
+            saveAuthoritativePackages(data.packages);
+          }
+          if (data?.priceVersions?.length) {
+            setPriceVersions(data.priceVersions);
+            saveAuthoritativePriceVersions(data.priceVersions);
+          }
+        }
+      )
+      .catch(() => {});
+    return unsubscribe;
+  }, []);
 
   if (!isPlatformOperator(currentRole)) {
     return (
@@ -609,6 +662,61 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
       </div>
     );
   }
+
+  const openEditPackageModal = (pkg: CommercialPackageDefinition) => {
+    setPkgError(null);
+    setEditingPkgCode(pkg.code);
+    setPkgName(pkg.name);
+    setPkgAudience(pkg.audienceLabel ?? '');
+    setPkgTagline(pkg.tagline);
+    setPkgSeatLimit(String(pkg.seatLimit));
+    setPkgParcelLimitLabel(pkg.parcelLimitLabel);
+    setPkgApiQuota(String(pkg.apiMonthlyQuota));
+    setPkgApiQuotaLabel(pkg.apiQuotaLabel);
+    setPkgHighlightsText(pkg.highlights.join('\n'));
+    setPkgFeatured(Boolean(pkg.featured));
+    setPkgActive(pkg.active);
+  };
+
+  const handleSavePackage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPkgCode) return;
+    setPkgError(null);
+    setPkgNotice(null);
+    const highlights = pkgHighlightsText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const patch = {
+      name: pkgName.trim(),
+      audienceLabel: pkgAudience.trim(),
+      tagline: pkgTagline.trim(),
+      seatLimit: Number(pkgSeatLimit),
+      parcelLimitLabel: pkgParcelLimitLabel.trim(),
+      apiMonthlyQuota: Number(pkgApiQuota),
+      apiQuotaLabel: pkgApiQuotaLabel.trim(),
+      highlights,
+      featured: pkgFeatured,
+      active: pkgActive,
+    };
+    const result = updateCommercialPackage(packages, editingPkgCode, patch);
+    if (!result.ok) {
+      setPkgError(result.error);
+      return;
+    }
+    setPackages(result.packages);
+    saveAuthoritativePackages(result.packages);
+    setEditingPkgCode(null);
+    setPkgNotice(
+      `Published "${result.updated.name}" live across Public SaaS Pricing, Plan-First Onboarding, and Workspace Billing.`
+    );
+
+    void fetchWithSession(`/api/v1/operator/packages/${editingPkgCode}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }).catch(() => {});
+  };
 
   const getTierMonthlyUsd = (tier: SaasTierId): number => {
     const pv = getActivePriceVersion(priceVersions, TIER_TO_PACKAGE_CODE[tier], 'USD');
@@ -644,6 +752,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
     setPriceVersions(created.versions);
     saveAuthoritativePriceVersions(created.versions);
     setPvNotes('');
+    setShowNewPriceModal(false);
     setPvNotice(`Created Draft Price Version ${created.version.id} (${pvPackage} · ${pvCurrency}).`);
 
     // Mirror to backend when server is reachable
@@ -675,7 +784,15 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
     }
     setPriceVersions(res.versions);
     saveAuthoritativePriceVersions(res.versions);
-    setPvNotice(`Price version ${res.updated.id} transitioned to "${nextStatus}".`);
+    setPvNotice(
+      `Price version ${res.updated.id} transitioned to "${nextStatus}"${nextStatus === 'active' ? ' and synced live to SaaS Pricing.' : '.'}`
+    );
+
+    void fetchWithSession(`/api/v1/operator/price-versions/${encodeURIComponent(versionId)}/transition`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetStatus: nextStatus }),
+    }).catch(() => {});
   };
 
   const handleSendSandboxBillingEvent = async () => {
@@ -811,53 +928,69 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
             Tenant Workspaces ({workspaces.length})
           </span>
           {onCreateWorkspace && (
-            <Button variant="primary" size="sm" onClick={() => setShowNewWs((v) => !v)}>
+            <Button variant="primary" size="sm" onClick={() => setShowNewWs(true)}>
               <Plus className="w-3.5 h-3.5" />
               New Tenant Workspace
             </Button>
           )}
         </div>
 
-        {showNewWs && onCreateWorkspace && (
-          <form
-            onSubmit={handleAddWorkspace}
-            className="p-3 bg-ms-surface-secondary grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs"
-          >
-            <input
-              type="text"
-              required
-              value={wsName}
-              onChange={(e) => setWsName(e.target.value)}
-              placeholder="Organisation name"
-              className="h-8 px-2.5"
-            />
-            <input
-              type="text"
-              value={wsCountry}
-              onChange={(e) => setWsCountry(e.target.value)}
-              placeholder="Country"
-              className="h-8 px-2.5"
-            />
-            <select
-              value={wsTier}
-              onChange={(e) => setWsTier(e.target.value as SaasTierId)}
-              className="h-8 px-2 capitalize"
-            >
-              <option value="personal">Personal</option>
-              <option value="professional">Professional</option>
-              <option value="business">Business</option>
-              <option value="enterprise">Enterprise</option>
-            </select>
-            <div className="flex gap-1.5">
-              <Button type="submit" variant="primary" size="sm" className="flex-1">
-                Create Tenant
-              </Button>
+        <Dialog
+          open={Boolean(showNewWs && onCreateWorkspace)}
+          onClose={() => setShowNewWs(false)}
+          title="Create Tenant Workspace"
+          description="Provision a new isolated subscriber workspace on the Markstone platform."
+          size="md"
+          footer={
+            <>
               <Button type="button" variant="outline" size="sm" onClick={() => setShowNewWs(false)}>
                 Cancel
               </Button>
+              <Button type="submit" form="new-tenant-ws-form" variant="primary" size="sm">
+                Create Tenant
+              </Button>
+            </>
+          }
+        >
+          <form id="new-tenant-ws-form" onSubmit={handleAddWorkspace} className="space-y-3 text-xs">
+            <label className="block space-y-1">
+              <span className="text-ms-secondary font-medium">Organisation Name *</span>
+              <input
+                type="text"
+                required
+                value={wsName}
+                onChange={(e) => setWsName(e.target.value)}
+                placeholder="e.g., Nile Geomatics Associates"
+                className="w-full h-9 px-2.5"
+              />
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block space-y-1">
+                <span className="text-ms-secondary font-medium">Country</span>
+                <input
+                  type="text"
+                  value={wsCountry}
+                  onChange={(e) => setWsCountry(e.target.value)}
+                  placeholder="Uganda"
+                  className="w-full h-9 px-2.5"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-ms-secondary font-medium">Plan Entitlement Tier</span>
+                <select
+                  value={wsTier}
+                  onChange={(e) => setWsTier(e.target.value as SaasTierId)}
+                  className="w-full h-9 px-2 capitalize"
+                >
+                  <option value="personal">Personal</option>
+                  <option value="professional">Solo / Professional</option>
+                  <option value="business">Practice / Business</option>
+                  <option value="enterprise">Enterprise</option>
+                </select>
+              </label>
             </div>
           </form>
-        )}
+        </Dialog>
 
         <Table<WorkspaceTenant>
           dense
@@ -952,6 +1085,240 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
         />
       </section>
 
+      {/* Subscription Packages (Live SaaS & Platform Catalogue) */}
+      <section className="bg-ms-surface overflow-hidden">
+        <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+          <span className="font-semibold text-ms-ink inline-flex items-center gap-2">
+            <Layers className="w-4 h-4 text-ms-link" />
+            Subscription Packages — Live SaaS &amp; Platform Catalogue ({packages.length})
+          </span>
+          <span className="text-[11px] text-ms-muted">
+            Edits publish live to Public SaaS Pricing, Plan-First Onboarding &amp; Workspace Billing
+          </span>
+        </div>
+
+        <div className="p-4 space-y-3 text-xs">
+          {pkgNotice && (
+            <NoticeBanner tone="success" onDismiss={() => setPkgNotice(null)}>
+              {pkgNotice}
+            </NoticeBanner>
+          )}
+          <Table<CommercialPackageDefinition>
+            dense
+            rows={packages}
+            rowKey={(p) => p.code}
+            columns={[
+              {
+                id: 'name',
+                header: 'Package',
+                cell: (p) => (
+                  <div>
+                    <div className="font-semibold text-ms-ink flex items-center gap-2">
+                      <span>{p.name}</span>
+                      {p.featured && <Badge tone="brand">Featured</Badge>}
+                    </div>
+                    <div className="text-[11px] text-ms-muted">
+                      {p.audienceLabel || p.tagline}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                id: 'seats',
+                header: 'Seats / Parcels',
+                cell: (p) => (
+                  <div className="font-mono text-[11px] text-ms-secondary">
+                    <div>Up to {p.seatLimit} seat{p.seatLimit === 1 ? '' : 's'}</div>
+                    <div>{p.parcelLimitLabel}</div>
+                  </div>
+                ),
+              },
+              {
+                id: 'api',
+                header: 'API Quota',
+                cell: (p) => (
+                  <span className="font-mono text-[11px] text-ms-secondary">{p.apiQuotaLabel}</span>
+                ),
+              },
+              {
+                id: 'tariff',
+                header: 'Active USD / UGX',
+                cell: (p) => {
+                  const usd = getActivePriceVersion(priceVersions, p.code, 'USD');
+                  const ugx = getActivePriceVersion(priceVersions, p.code, 'UGX');
+                  return (
+                    <div className="font-mono text-[11px] text-ms-ink">
+                      <div>
+                        USD: {usd ? `${computePriceSummary(usd).monthlyFormatted}/mo` : 'Custom'}
+                      </div>
+                      <div className="text-ms-muted">
+                        UGX: {ugx ? `${computePriceSummary(ugx).monthlyFormatted}/mo` : '—'}
+                      </div>
+                    </div>
+                  );
+                },
+              },
+              {
+                id: 'visibility',
+                header: 'SaaS Visibility',
+                cell: (p) => (
+                  <Badge tone={p.active ? 'success' : 'neutral'}>
+                    {p.active ? 'Published' : 'Hidden'}
+                  </Badge>
+                ),
+              },
+              {
+                id: 'edit',
+                header: '',
+                align: 'right',
+                cell: (p) => (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openEditPackageModal(p)}
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    Edit Package
+                  </Button>
+                ),
+              },
+            ]}
+          />
+        </div>
+
+        <Dialog
+          open={editingPkgCode !== null}
+          onClose={() => setEditingPkgCode(null)}
+          title={`Edit Subscription Package — ${pkgName || editingPkgCode || ''}`}
+          description="Changes immediately sync to the public Markstone SaaS pricing schedule, plan-first workspace launch, and workspace billing."
+          size="xl"
+          footer={
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditingPkgCode(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" form="operator-edit-package-form" variant="primary" size="sm">
+                Save &amp; Publish Live
+              </Button>
+            </>
+          }
+        >
+          <form
+            id="operator-edit-package-form"
+            onSubmit={(e) => void handleSavePackage(e)}
+            className="space-y-4 text-xs"
+          >
+            {pkgError && <NoticeBanner tone="error">{pkgError}</NoticeBanner>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block space-y-1">
+                <span className="text-ms-secondary font-medium">Package Name *</span>
+                <input
+                  type="text"
+                  required
+                  value={pkgName}
+                  onChange={(e) => setPkgName(e.target.value)}
+                  className="w-full h-9 px-2.5 text-ms-ink"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-ms-secondary font-medium">Audience Subtitle</span>
+                <input
+                  type="text"
+                  value={pkgAudience}
+                  onChange={(e) => setPkgAudience(e.target.value)}
+                  placeholder="e.g., For multi-crew surveying & planning firms"
+                  className="w-full h-9 px-2.5 text-ms-ink"
+                />
+              </label>
+            </div>
+            <label className="block space-y-1">
+              <span className="text-ms-secondary font-medium">Package Tagline *</span>
+              <input
+                type="text"
+                required
+                value={pkgTagline}
+                onChange={(e) => setPkgTagline(e.target.value)}
+                className="w-full h-9 px-2.5 text-ms-ink"
+              />
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="block space-y-1">
+                <span className="text-ms-secondary font-medium">Included Seat Limit *</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={10000}
+                  required
+                  value={pkgSeatLimit}
+                  onChange={(e) => setPkgSeatLimit(e.target.value)}
+                  className="w-full h-9 px-2.5 font-mono text-ms-ink"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-ms-secondary font-medium">Parcel Capacity Label *</span>
+                <input
+                  type="text"
+                  required
+                  value={pkgParcelLimitLabel}
+                  onChange={(e) => setPkgParcelLimitLabel(e.target.value)}
+                  className="w-full h-9 px-2.5 text-ms-ink"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-ms-secondary font-medium">Monthly API Quota</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={pkgApiQuota}
+                  onChange={(e) => setPkgApiQuota(e.target.value)}
+                  className="w-full h-9 px-2.5 font-mono text-ms-ink"
+                />
+              </label>
+            </div>
+            <label className="block space-y-1">
+              <span className="text-ms-secondary font-medium">API Quota Display Label</span>
+              <input
+                type="text"
+                value={pkgApiQuotaLabel}
+                onChange={(e) => setPkgApiQuotaLabel(e.target.value)}
+                placeholder="e.g., 25,000 API calls / mo"
+                className="w-full h-9 px-2.5 text-ms-ink"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-ms-secondary font-medium">
+                Package Highlights (one capability per line) *
+              </span>
+              <textarea
+                rows={4}
+                required
+                value={pkgHighlightsText}
+                onChange={(e) => setPkgHighlightsText(e.target.value)}
+                className="w-full p-2.5 text-ms-ink font-sans"
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-6 pt-1">
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={pkgActive}
+                  onChange={(e) => setPkgActive(e.target.checked)}
+                />
+                <span className="text-ms-ink font-medium">Published on Public SaaS &amp; Billing</span>
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={pkgFeatured}
+                  onChange={(e) => setPkgFeatured(e.target.checked)}
+                />
+                <span className="text-ms-ink font-medium">Mark as Recommended Package</span>
+              </label>
+            </div>
+          </form>
+        </Dialog>
+      </section>
+
       {/* Product Catalogue -> Price Settings (Authoritative Versioned Tariffs) */}
       <section className="bg-ms-surface overflow-hidden">
         <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[13px]">
@@ -960,12 +1327,25 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
             Product Catalogue — Price Settings ({priceVersions.length} versions)
             <InfoHint
               label="Staged tariff governance"
-              content="Prices are stored in exact integer minor units. Seeded USD 0/49/149/399 defaults reconcile prior 29/99/299 draft proposals but require explicit commercial sign-off and live payment credentials before production billing activation."
+              content="Prices are stored in exact integer minor units. Activating a version retires the prior active tariff for that package and currency and updates SaaS pricing live."
             />
           </span>
-          <span className="text-[11px] text-ms-muted">
-            Draft → Approved → Scheduled → Active → Retired · Sandbox billing only
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-ms-muted hidden sm:inline">
+              Draft → Approved → Active → Retired
+            </span>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                setPvError(null);
+                setShowNewPriceModal(true);
+              }}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              New Price Version
+            </Button>
+          </div>
         </div>
 
         <div className="p-4 space-y-3 text-xs">
@@ -980,73 +1360,112 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
             </NoticeBanner>
           )}
 
-          <form
-            onSubmit={(e) => void handleCreateDraftPrice(e)}
-            className="bg-ms-surface-secondary p-3 grid grid-cols-1 md:grid-cols-6 gap-2 items-end"
+          <Dialog
+            open={showNewPriceModal}
+            onClose={() => setShowNewPriceModal(false)}
+            title="Create Multi-Currency Price Version"
+            description="Draft a new tariff in USD, UGX, KES, or EUR. Approve and activate it to publish immediately on the public SaaS pricing page."
+            size="lg"
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowNewPriceModal(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" form="operator-new-price-form" variant="primary" size="sm">
+                  Create Draft Version
+                </Button>
+              </>
+            }
           >
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Package</span>
-              <select
-                value={pvPackage}
-                onChange={(e) => setPvPackage(e.target.value as CommercialPackageDefinition['code'])}
-                className="w-full h-8 px-2 text-ms-ink bg-ms-surface!"
-              >
-                {AUTHORITATIVE_PACKAGES.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Currency</span>
-              <select
-                value={pvCurrency}
-                onChange={(e) => setPvCurrency(e.target.value as SupportedCurrency)}
-                className="w-full h-8 px-2 text-ms-ink bg-ms-surface!"
-              >
-                {Object.values(CURRENCY_META).map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.code} ({c.minorUnitExponent} dec)
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Monthly ({pvCurrency})</span>
-              <input
-                type="number"
-                min="0"
-                step={CURRENCY_META[pvCurrency].minorUnitExponent === 0 ? '1' : '0.01'}
-                value={pvMonthlyMajor}
-                onChange={(e) => setPvMonthlyMajor(e.target.value)}
-                className="w-full h-8 px-2 font-mono text-ms-ink bg-ms-surface!"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Annual Total ({pvCurrency})</span>
-              <input
-                type="number"
-                min="0"
-                step={CURRENCY_META[pvCurrency].minorUnitExponent === 0 ? '1' : '0.01'}
-                value={pvAnnualTotalMajor}
-                onChange={(e) => setPvAnnualTotalMajor(e.target.value)}
-                className="w-full h-8 px-2 font-mono text-ms-ink bg-ms-surface!"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Effective From (UTC)</span>
-              <input
-                value={pvEffectiveFrom}
-                onChange={(e) => setPvEffectiveFrom(e.target.value)}
-                className="w-full h-8 px-2 font-mono text-[11px] text-ms-ink bg-ms-surface!"
-              />
-            </label>
-            <Button type="submit" size="sm" variant="primary" className="h-8">
-              <Plus className="w-3.5 h-3.5" />
-              Create Draft
-            </Button>
-          </form>
+            <form
+              id="operator-new-price-form"
+              onSubmit={(e) => void handleCreateDraftPrice(e)}
+              className="space-y-3 text-xs"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="space-y-1">
+                  <span className="text-ms-secondary font-medium">Package</span>
+                  <select
+                    value={pvPackage}
+                    onChange={(e) =>
+                      setPvPackage(e.target.value as CommercialPackageDefinition['code'])
+                    }
+                    className="w-full h-9 px-2.5 text-ms-ink"
+                  >
+                    {packages.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-ms-secondary font-medium">Currency</span>
+                  <select
+                    value={pvCurrency}
+                    onChange={(e) => setPvCurrency(e.target.value as SupportedCurrency)}
+                    className="w-full h-9 px-2.5 text-ms-ink"
+                  >
+                    {Object.values(CURRENCY_META).map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label} ({c.minorUnitExponent} dec)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="space-y-1">
+                  <span className="text-ms-secondary font-medium">Monthly Rate ({pvCurrency})</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step={CURRENCY_META[pvCurrency].minorUnitExponent === 0 ? '1' : '0.01'}
+                    value={pvMonthlyMajor}
+                    onChange={(e) => setPvMonthlyMajor(e.target.value)}
+                    className="w-full h-9 px-2.5 font-mono text-ms-ink"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-ms-secondary font-medium">
+                    Annual Total ({pvCurrency} / full year)
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step={CURRENCY_META[pvCurrency].minorUnitExponent === 0 ? '1' : '0.01'}
+                    value={pvAnnualTotalMajor}
+                    onChange={(e) => setPvAnnualTotalMajor(e.target.value)}
+                    className="w-full h-9 px-2.5 font-mono text-ms-ink"
+                  />
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="space-y-1">
+                  <span className="text-ms-secondary font-medium">Effective From (ISO UTC)</span>
+                  <input
+                    value={pvEffectiveFrom}
+                    onChange={(e) => setPvEffectiveFrom(e.target.value)}
+                    className="w-full h-9 px-2.5 font-mono text-ms-ink"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-ms-secondary font-medium">Tariff Notes</span>
+                  <input
+                    value={pvNotes}
+                    onChange={(e) => setPvNotes(e.target.value)}
+                    placeholder="e.g., 2027 East Africa regional schedule"
+                    className="w-full h-9 px-2.5 text-ms-ink"
+                  />
+                </label>
+              </div>
+            </form>
+          </Dialog>
 
           <Table<PriceVersionRecord>
             dense

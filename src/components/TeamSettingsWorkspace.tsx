@@ -37,6 +37,7 @@ import {
   SectionCard,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 import { Table } from './ui/Table';
 
 interface Props {
@@ -228,9 +229,9 @@ export const TeamSettingsWorkspace: React.FC<Props> = ({
           description={`Manage licensed surveyors, QA reviewers, field crews, and seat allocation for ${activeWs.name}.`}
           actions={
             canManageTeam ? (
-              <Button variant="primary" size="sm" onClick={() => setInviteOpen((v) => !v)}>
+              <Button variant="primary" size="sm" onClick={() => setInviteOpen(true)}>
                 <UserPlus className="w-3.5 h-3.5" />
-                {inviteOpen ? 'Close Invite Form' : 'Invite Member'}
+                Invite Member
               </Button>
             ) : undefined
           }
@@ -295,71 +296,84 @@ export const TeamSettingsWorkspace: React.FC<Props> = ({
           </div>
         </div>
 
-        {inviteOpen && canManageTeam && (
-          <SectionCard title="Invite Team Member" description="Assign RBAC role and professional registration details.">
-            <form onSubmit={handleInviteMember} className="grid grid-cols-1 md:grid-cols-3 gap-2">
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-ms-secondary">Full Name *</span>
-                <input
-                  required
-                  value={invName}
-                  onChange={(e) => setInvName(e.target.value)}
-                  placeholder="e.g. Surv. Grace Achieng"
-                  className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-ms-secondary">Work Email *</span>
-                <input
-                  required
-                  type="email"
-                  value={invEmail}
-                  onChange={(e) => setInvEmail(e.target.value)}
-                  placeholder="grace@firm.example"
-                  className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-ms-secondary">RBAC Role</span>
-                <select
-                  value={invRole}
-                  onChange={(e) => setInvRole(e.target.value as WorkspaceRole)}
-                  className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
-                >
-                  {ASSIGNABLE_ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {ROLE_LABELS[r]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-ms-secondary">Surveyor License / Reg No.</span>
-                <input
-                  value={invLicense}
-                  onChange={(e) => setInvLicense(e.target.value)}
-                  placeholder="e.g. SRB-UG-2026-0812"
-                  className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-ms-secondary">Department / Crew</span>
-                <input
-                  value={invDept}
-                  onChange={(e) => setInvDept(e.target.value)}
-                  placeholder="Cadastral QA / RTK Party B"
-                  className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
-                />
-              </label>
-              <div className="flex items-end gap-2">
-                <Button type="submit" variant="primary" size="sm" className="w-full">
-                  <Plus className="w-3.5 h-3.5" />
-                  Add to Roster
-                </Button>
-              </div>
-            </form>
-          </SectionCard>
-        )}
+        <Dialog
+          open={inviteOpen && canManageTeam}
+          onClose={() => setInviteOpen(false)}
+          title="Invite Team Member"
+          description="Assign RBAC role and professional registration details."
+          size="lg"
+          footer={
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={() => setInviteOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" form="invite-member-form" variant="primary" size="sm">
+                <Plus className="w-3.5 h-3.5" />
+                Add to Roster
+              </Button>
+            </>
+          }
+        >
+          <form
+            id="invite-member-form"
+            onSubmit={handleInviteMember}
+            className="grid grid-cols-1 md:grid-cols-2 gap-3"
+          >
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-ms-secondary">Full Name *</span>
+              <input
+                required
+                value={invName}
+                onChange={(e) => setInvName(e.target.value)}
+                placeholder="e.g. Surv. Grace Achieng"
+                className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-ms-secondary">Work Email *</span>
+              <input
+                required
+                type="email"
+                value={invEmail}
+                onChange={(e) => setInvEmail(e.target.value)}
+                placeholder="grace@firm.example"
+                className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-ms-secondary">RBAC Role</span>
+              <select
+                value={invRole}
+                onChange={(e) => setInvRole(e.target.value as WorkspaceRole)}
+                className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
+              >
+                {ASSIGNABLE_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABELS[r]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-ms-secondary">Surveyor License / Reg No.</span>
+              <input
+                value={invLicense}
+                onChange={(e) => setInvLicense(e.target.value)}
+                placeholder="e.g. SRB-UG-2026-0812"
+                className="w-full h-8 px-2.5 text-[12px] font-mono text-ms-ink"
+              />
+            </label>
+            <label className="block space-y-1 md:col-span-2">
+              <span className="text-[11px] font-medium text-ms-secondary">Department / Crew</span>
+              <input
+                value={invDept}
+                onChange={(e) => setInvDept(e.target.value)}
+                placeholder="Cadastral QA / RTK Party B"
+                className="w-full h-8 px-2.5 text-[12px] text-ms-ink"
+              />
+            </label>
+          </form>
+        </Dialog>
 
         <SectionCard
           title={`Workspace Staff Roster (${wsMembers.length})`}

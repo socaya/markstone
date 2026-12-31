@@ -19,6 +19,7 @@ export interface CommercialPackageDefinition {
   name: string;
   workspaceExperience: WorkspaceExperience;
   tier: SaasTierId;
+  audienceLabel?: string;
   tagline: string;
   seatLimit: number;
   parcelLimitLabel: string;
@@ -26,7 +27,17 @@ export interface CommercialPackageDefinition {
   apiQuotaLabel: string;
   entitledModules: string[];
   highlights: string[];
+  featured?: boolean;
   active: boolean;
+  updatedAtUtc?: string;
+}
+
+export interface PlanLaunchSelection {
+  packageCode: CommercialPackageDefinition['code'];
+  workspaceExperience: WorkspaceExperience;
+  billingCycle: 'monthly' | 'annual';
+  currency: SupportedCurrency;
+  workspaceName?: string;
 }
 
 export interface PriceVersionRecord {
@@ -111,8 +122,16 @@ export interface BillingWebhookEventInput {
   occurredAtUtc?: string;
 }
 
+const STORAGE_KEY_PACKAGES = 'markstone_authoritative_packages_v1';
 const STORAGE_KEY_PRICES = 'markstone_authoritative_price_versions_v1';
 const STORAGE_KEY_EVENTS = 'markstone_sandbox_billing_events_v1';
+export const COMMERCIAL_CATALOGUE_EVENT = 'markstone:commercial-catalogue-updated';
+
+function emitCommercialCatalogueChanged(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(COMMERCIAL_CATALOGUE_EVENT));
+  }
+}
 
 /**
  * Single Authoritative Commercial Catalogue (resolves the USD 0/49/149/399 vs 29/99/299 drift).
@@ -124,6 +143,7 @@ export const AUTHORITATIVE_PACKAGES: readonly CommercialPackageDefinition[] = [
     name: 'Personal',
     workspaceExperience: 'personal',
     tier: 'personal',
+    audienceLabel: 'For landowners & individual field mappers',
     tagline: 'Private offline-first land mapping, measurements, and local parcel archive',
     seatLimit: 1,
     parcelLimitLabel: 'Unlimited local parcels',
@@ -136,6 +156,7 @@ export const AUTHORITATIVE_PACKAGES: readonly CommercialPackageDefinition[] = [
       'Offline-first storage with independent local survey drafts & exports',
       'Personal deed summary printouts & GeoJSON / CSV exports',
     ],
+    featured: false,
     active: true,
   },
   {
@@ -143,6 +164,7 @@ export const AUTHORITATIVE_PACKAGES: readonly CommercialPackageDefinition[] = [
     name: 'Solo Surveyor',
     workspaceExperience: 'professional',
     tier: 'professional',
+    audienceLabel: 'For independent licensed surveyors',
     tagline: 'Independent licensed surveyors delivering client projects, COGO & CAD plans',
     seatLimit: 3,
     parcelLimitLabel: 'Up to 250 active parcels',
@@ -171,6 +193,7 @@ export const AUTHORITATIVE_PACKAGES: readonly CommercialPackageDefinition[] = [
       'Independent project surveys, QA approvals & revision history',
       'Cloud PostgreSQL sync with conflict resolution',
     ],
+    featured: false,
     active: true,
   },
   {
@@ -178,6 +201,7 @@ export const AUTHORITATIVE_PACKAGES: readonly CommercialPackageDefinition[] = [
     name: 'Survey Practice',
     workspaceExperience: 'professional',
     tier: 'business',
+    audienceLabel: 'For multi-crew surveying & planning firms',
     tagline: 'Multi-team surveying firms managing clients, projects, QA reviews & deliverables',
     seatLimit: 12,
     parcelLimitLabel: 'Unlimited parcels & projects',
@@ -211,6 +235,7 @@ export const AUTHORITATIVE_PACKAGES: readonly CommercialPackageDefinition[] = [
       'Universal road-access subdivision planner & batch deed-plan booklets',
       'Scoped Developer API keys, signed boundary packages & HMAC webhooks',
     ],
+    featured: true,
     active: true,
   },
   {
@@ -218,6 +243,7 @@ export const AUTHORITATIVE_PACKAGES: readonly CommercialPackageDefinition[] = [
     name: 'Enterprise Geomatics',
     workspaceExperience: 'professional',
     tier: 'enterprise',
+    audienceLabel: 'For cadastral agencies & large developers',
     tagline: 'Cadastral agencies, developers & infrastructure operators at regional scale',
     seatLimit: 50,
     parcelLimitLabel: 'Unlimited multi-workspace estates',
@@ -251,6 +277,7 @@ export const AUTHORITATIVE_PACKAGES: readonly CommercialPackageDefinition[] = [
       'Versioned commercial terms & multi-currency invoicing support',
       'Priority onboarding & operator governance controls',
     ],
+    featured: false,
     active: true,
   },
 ] as const;
@@ -647,8 +674,137 @@ export function createDraftPriceVersion(params: {
   };
 }
 
+export function loadAuthoritativePackages(): CommercialPackageDefinition[] {
+  const defaults = AUTHORITATIVE_PACKAGES.map((p) => ({
+    ...p,
+    entitledModules: [...p.entitledModules],
+    highlights: [...p.highlights],
+  }));
+  try {
+    if (typeof localStorage === 'undefined') return defaults;
+    const raw = localStorage.getItem(STORAGE_KEY_PACKAGES);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as CommercialPackageDefinition[];
+    if (!Array.isArray(parsed) || parsed.length === 0) return defaults;
+    const byCode = new Map(parsed.map((p) => [p.code, p]));
+    return defaults.map((def) => {
+      const override = byCode.get(def.code);
+      if (!override) return def;
+      return {
+        ...def,
+        ...override,
+        code: def.code,
+        tier: def.tier,
+        workspaceExperience: def.workspaceExperience,
+        entitledModules: Array.isArray(override.entitledModules)
+          ? override.entitledModules
+          : def.entitledModules,
+        highlights: Array.isArray(override.highlights) && override.highlights.length > 0
+          ? override.highlights
+          : def.highlights,
+      };
+    });
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveAuthoritativePackages(packages: CommercialPackageDefinition[]): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_PACKAGES, JSON.stringify(packages));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+  emitCommercialCatalogueChanged();
+}
+
+export function updateCommercialPackage(
+  packages: CommercialPackageDefinition[],
+  code: CommercialPackageDefinition['code'],
+  patch: Partial<
+    Pick<
+      CommercialPackageDefinition,
+      | 'name'
+      | 'audienceLabel'
+      | 'tagline'
+      | 'seatLimit'
+      | 'parcelLimitLabel'
+      | 'apiMonthlyQuota'
+      | 'apiQuotaLabel'
+      | 'highlights'
+      | 'entitledModules'
+      | 'featured'
+      | 'active'
+    >
+  >
+): { ok: true; updated: CommercialPackageDefinition; packages: CommercialPackageDefinition[] } | { ok: false; error: string } {
+  const existing = packages.find((p) => p.code === code);
+  if (!existing) return { ok: false, error: `Package "${code}" not found.` };
+  const nextName = (patch.name ?? existing.name).trim();
+  if (nextName.length < 2) {
+    return { ok: false, error: 'Package name must be at least 2 characters.' };
+  }
+  const nextSeatLimit = Number(patch.seatLimit ?? existing.seatLimit);
+  if (!Number.isInteger(nextSeatLimit) || nextSeatLimit < 1 || nextSeatLimit > 10000) {
+    return { ok: false, error: 'Seat limit must be an integer between 1 and 10,000.' };
+  }
+  const nextQuota = Number(patch.apiMonthlyQuota ?? existing.apiMonthlyQuota);
+  if (!Number.isInteger(nextQuota) || nextQuota < 0) {
+    return { ok: false, error: 'API monthly quota must be a non-negative integer.' };
+  }
+  const nextHighlights = (patch.highlights ?? existing.highlights)
+    .map((h) => h.trim())
+    .filter(Boolean);
+  if (nextHighlights.length === 0) {
+    return { ok: false, error: 'At least one package capability highlight is required.' };
+  }
+  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const updated: CommercialPackageDefinition = {
+    ...existing,
+    ...patch,
+    name: nextName,
+    audienceLabel: (patch.audienceLabel ?? existing.audienceLabel ?? '').trim(),
+    tagline: (patch.tagline ?? existing.tagline).trim(),
+    seatLimit: nextSeatLimit,
+    parcelLimitLabel: (patch.parcelLimitLabel ?? existing.parcelLimitLabel).trim() || existing.parcelLimitLabel,
+    apiMonthlyQuota: nextQuota,
+    apiQuotaLabel:
+      (patch.apiQuotaLabel ?? existing.apiQuotaLabel).trim() ||
+      (nextQuota === 0 ? 'Local device & optional sync' : `${nextQuota.toLocaleString()} API calls / mo`),
+    highlights: nextHighlights,
+    entitledModules: patch.entitledModules ?? existing.entitledModules,
+    featured: patch.featured ?? existing.featured ?? false,
+    active: patch.active ?? existing.active,
+    updatedAtUtc: nowIso,
+  };
+  const nextList = packages.map((p) => {
+    if (p.code === code) return updated;
+    if (updated.featured && p.featured) return { ...p, featured: false };
+    return p;
+  });
+  return { ok: true, updated, packages: nextList };
+}
+
+export function subscribeCommercialCatalogue(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY_PACKAGES || e.key === STORAGE_KEY_PRICES) {
+      listener();
+    }
+  };
+  window.addEventListener(COMMERCIAL_CATALOGUE_EVENT, listener);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(COMMERCIAL_CATALOGUE_EVENT, listener);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
 export function loadAuthoritativePriceVersions(): PriceVersionRecord[] {
   try {
+    if (typeof localStorage === 'undefined') return DEFAULT_PRICE_VERSIONS;
     const raw = localStorage.getItem(STORAGE_KEY_PRICES);
     if (!raw) return DEFAULT_PRICE_VERSIONS;
     const parsed = JSON.parse(raw) as PriceVersionRecord[];
@@ -660,10 +816,13 @@ export function loadAuthoritativePriceVersions(): PriceVersionRecord[] {
 
 export function saveAuthoritativePriceVersions(versions: PriceVersionRecord[]): void {
   try {
-    localStorage.setItem(STORAGE_KEY_PRICES, JSON.stringify(versions));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_PRICES, JSON.stringify(versions));
+    }
   } catch {
     // ignore storage quota errors
   }
+  emitCommercialCatalogueChanged();
 }
 
 /**

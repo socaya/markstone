@@ -50,6 +50,7 @@ import type {
 import { ParcelVectorCanvas } from './ParcelVectorCanvas';
 import { SaasOperationsWorkspace } from './SaasOperationsWorkspace';
 import { Button, EmptyState, NoticeBanner, StatusIndicator } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 import { Table } from './ui/Table';
 
 interface ProjectDetailWorkspaceProps {
@@ -468,93 +469,25 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
 
         {feedback && <NoticeBanner tone="info" title={feedback} />}
 
-        {/* Create Project Form */}
-        {showNewProject && canManageProjects && (
-          <form onSubmit={handleCreateProject} className="bg-ms-surface p-4 space-y-3">
-            <div className="text-[13px] font-semibold text-ms-ink">Create Project</div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-              <label className="space-y-1 text-[12px] md:col-span-2">
-                <span className="text-ms-secondary">Project title *</span>
-                <input
-                  required
-                  value={projTitle}
-                  onChange={(e) => {
-                    setProjTitle(e.target.value);
-                    onDirtyChange?.(true);
-                  }}
-                  placeholder="Kira Estate Boundary & Subdivision"
-                  className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
-                />
-              </label>
-              <label className="space-y-1 text-[12px]">
-                <span className="text-ms-secondary">Due date</span>
-                <input
-                  type="date"
-                  value={projDue}
-                  onChange={(e) => setProjDue(e.target.value)}
-                  className="w-full h-8 px-2 text-[13px] text-ms-ink"
-                />
-              </label>
-            </div>
-
-            <div className="space-y-2 pt-1">
-              <div className="flex items-center justify-between text-[12px]">
-                <span className="text-ms-secondary font-medium">Commissioning client *</span>
-                <button
-                  type="button"
-                  onClick={() => setInlineClientMode((m) => !m)}
-                  className="text-ms-link hover:underline text-[12px]"
-                >
-                  {inlineClientMode ? 'Choose existing client' : '+ Create client inline'}
-                </button>
-              </div>
-              {inlineClientMode ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 bg-ms-surface-secondary p-2.5">
-                  <input
-                    value={inlineClientName}
-                    onChange={(e) => setInlineClientName(e.target.value)}
-                    placeholder="New client organisation name *"
-                    className="h-8 px-2.5 text-[13px] text-ms-ink bg-ms-surface!"
-                  />
-                  <input
-                    type="email"
-                    value={inlineClientEmail}
-                    onChange={(e) => setInlineClientEmail(e.target.value)}
-                    placeholder="Primary contact email *"
-                    className="h-8 px-2.5 text-[13px] text-ms-ink bg-ms-surface!"
-                  />
-                </div>
-              ) : (
-                <select
-                  value={projClientId}
-                  onChange={(e) => setProjClientId(e.target.value)}
-                  className="w-full h-8 px-2 text-[13px] text-ms-ink"
-                >
-                  <option value="">Select commissioning client…</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.contactEmail})
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              <label className="space-y-1 text-[12px]">
-                <span className="text-ms-secondary">Lead surveyor</span>
-                <input
-                  value={projLead}
-                  onChange={(e) => setProjLead(e.target.value)}
-                  className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
-                />
-              </label>
-            </div>
-
-            <div className="flex justify-end gap-2">
+        {/* Create Project Modal */}
+        <Dialog
+          open={showNewProject && canManageProjects}
+          onClose={() => {
+            setShowNewProject(false);
+            setInlineClientMode(false);
+            setInlineClientName('');
+            setInlineClientEmail('');
+            setProjTitle('');
+            onDirtyChange?.(false);
+          }}
+          size="lg"
+          title="Create Project"
+          description="Establish a commissioned survey engagement with client linkage and lead surveyor assignment."
+          footer={
+            <>
               <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 type="button"
                 onClick={() => {
                   setShowNewProject(false);
@@ -567,12 +500,93 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               >
                 Cancel
               </Button>
-              <Button size="sm" variant="primary" type="submit">
+              <Button size="sm" variant="primary" type="submit" form="create-project-form">
                 Save Project
               </Button>
+            </>
+          }
+        >
+          <form id="create-project-form" onSubmit={handleCreateProject} className="p-5 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <label className="space-y-1 text-[12px] md:col-span-2">
+                <span className="text-ms-secondary font-medium">Project title *</span>
+                <input
+                  required
+                  value={projTitle}
+                  onChange={(e) => {
+                    setProjTitle(e.target.value);
+                    onDirtyChange?.(true);
+                  }}
+                  placeholder="Kira Estate Boundary & Subdivision"
+                  className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
+                />
+              </label>
+              <label className="space-y-1 text-[12px]">
+                <span className="text-ms-secondary font-medium">Due date</span>
+                <input
+                  type="date"
+                  value={projDue}
+                  onChange={(e) => setProjDue(e.target.value)}
+                  className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-ms-secondary font-medium">Commissioning client *</span>
+                <button
+                  type="button"
+                  onClick={() => setInlineClientMode((m) => !m)}
+                  className="text-ms-link hover:underline text-[12px]"
+                >
+                  {inlineClientMode ? 'Choose existing client' : '+ Create client inline'}
+                </button>
+              </div>
+              {inlineClientMode ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 bg-ms-surface-secondary p-3">
+                  <input
+                    value={inlineClientName}
+                    onChange={(e) => setInlineClientName(e.target.value)}
+                    placeholder="New client organisation name *"
+                    className="h-9 px-2.5 text-[13px] text-ms-ink bg-ms-surface!"
+                  />
+                  <input
+                    type="email"
+                    value={inlineClientEmail}
+                    onChange={(e) => setInlineClientEmail(e.target.value)}
+                    placeholder="Primary contact email *"
+                    className="h-9 px-2.5 text-[13px] text-ms-ink bg-ms-surface!"
+                  />
+                </div>
+              ) : (
+                <select
+                  value={projClientId}
+                  onChange={(e) => setProjClientId(e.target.value)}
+                  className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
+                >
+                  <option value="">Select commissioning client…</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.contactEmail})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="space-y-1 text-[12px]">
+                <span className="text-ms-secondary font-medium">Lead surveyor</span>
+                <input
+                  value={projLead}
+                  onChange={(e) => setProjLead(e.target.value)}
+                  className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
+                />
+              </label>
             </div>
           </form>
-        )}
+        </Dialog>
 
         {/* Saved View: My assignments (N07 — direct one-click without requiring client directory) */}
         {effectiveView === 'assignments' && (
@@ -1385,29 +1399,45 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
       {/* TAB: SURVEYS */}
       {currentTab === 'surveys' && (
         <div className="space-y-3">
-          {showNewSurvey && canCapture && (
-            <form onSubmit={handleCreateSurveyInProject} className="bg-ms-surface p-4 space-y-3">
-              <div className="text-[13px] font-semibold text-ms-ink">
-                New Survey in {selectedProject.code}
-                {projectClient && canReadClients ? ` · Client: ${projectClient.name}` : ''}
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
+          <Dialog
+            open={showNewSurvey && canCapture}
+            onClose={() => setShowNewSurvey(false)}
+            size="lg"
+            title={`New Survey in ${selectedProject.code}`}
+            description={
+              projectClient && canReadClients
+                ? `Commissioned for ${projectClient.name}. Observations, QA sign-off, and deliverables stay linked to this project.`
+                : 'Observations, QA sign-off, and deliverables stay linked to this project.'
+            }
+            footer={
+              <>
+                <Button size="sm" variant="secondary" type="button" onClick={() => setShowNewSurvey(false)}>
+                  Cancel
+                </Button>
+                <Button size="sm" variant="primary" type="submit" form="project-new-survey-form">
+                  Create Survey
+                </Button>
+              </>
+            }
+          >
+            <form id="project-new-survey-form" onSubmit={handleCreateSurveyInProject} className="p-5 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <label className="space-y-1 text-[12px] md:col-span-2">
-                  <span className="text-ms-secondary">Survey title *</span>
+                  <span className="text-ms-secondary font-medium">Survey title *</span>
                   <input
                     required
                     value={survTitle}
                     onChange={(e) => setSurvTitle(e.target.value)}
                     placeholder="Boundary Opening Survey"
-                    className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
+                    className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
                   />
                 </label>
                 <label className="space-y-1 text-[12px]">
-                  <span className="text-ms-secondary">Survey type</span>
+                  <span className="text-ms-secondary font-medium">Survey type</span>
                   <select
                     value={survType}
                     onChange={(e) => setSurvType(e.target.value as SurveyType)}
-                    className="w-full h-8 px-2 text-[13px] text-ms-ink"
+                    className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
                   >
                     <option value="boundary">Boundary Survey</option>
                     <option value="subdivision">Subdivision Design</option>
@@ -1417,11 +1447,11 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                   </select>
                 </label>
                 <label className="space-y-1 text-[12px]">
-                  <span className="text-ms-secondary">Initial parcel (optional)</span>
+                  <span className="text-ms-secondary font-medium">Initial parcel (optional)</span>
                   <select
                     value={survParcelId}
                     onChange={(e) => setSurvParcelId(e.target.value)}
-                    className="w-full h-8 px-2 text-[13px] text-ms-ink"
+                    className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
                   >
                     <option value="">None (reconnaissance)</option>
                     {parcels.map((p) => (
@@ -1431,11 +1461,9 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                     ))}
                   </select>
                 </label>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                 {members.length > 0 ? (
-                  <label className="space-y-1 text-[12px]">
-                    <span className="text-ms-secondary">Assigned Member</span>
+                  <label className="space-y-1 text-[12px] md:col-span-2">
+                    <span className="text-ms-secondary font-medium">Assigned Member</span>
                     <select
                       value={survAssigneeMemberId}
                       onChange={(e) => {
@@ -1443,7 +1471,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                         const m = members.find((x) => x.id === e.target.value);
                         if (m) setSurvAssignee(m.fullName);
                       }}
-                      className="w-full h-8 px-2 text-[13px] text-ms-ink"
+                      className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
                     >
                       <option value="">Unassigned / self ({actorName})</option>
                       {members.map((m) => (
@@ -1454,26 +1482,18 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                     </select>
                   </label>
                 ) : (
-                  <label className="space-y-1 text-[12px]">
-                    <span className="text-ms-secondary">Assignee</span>
+                  <label className="space-y-1 text-[12px] md:col-span-2">
+                    <span className="text-ms-secondary font-medium">Assignee</span>
                     <input
                       value={survAssignee}
                       onChange={(e) => setSurvAssignee(e.target.value)}
-                      className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
+                      className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
                     />
                   </label>
                 )}
               </div>
-              <div className="flex justify-end gap-2">
-                <Button size="sm" variant="outline" type="button" onClick={() => setShowNewSurvey(false)}>
-                  Cancel
-                </Button>
-                <Button size="sm" variant="primary" type="submit">
-                  Create Survey
-                </Button>
-              </div>
             </form>
-          )}
+          </Dialog>
 
           <div className="bg-ms-surface p-4 space-y-2.5">
             <div className="flex items-center justify-between">

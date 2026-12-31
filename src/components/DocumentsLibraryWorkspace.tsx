@@ -27,6 +27,7 @@ import {
   SectionCard,
   StatusIndicator,
 } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 import { Table } from './ui/Table';
 
 interface Props {
@@ -301,9 +302,9 @@ export const DocumentsLibraryWorkspace: React.FC<Props> = ({ platform, onUpdateP
         title="Documents & Evidence Library"
         description="Centralized vault combining property titles, sales agreements, project briefs, and surveyor certificates backed by IndexedDB (up to 20 MB/file)."
         actions={
-          <Button variant="primary" size="sm" onClick={() => setShowUpload((v) => !v)}>
+          <Button variant="primary" size="sm" onClick={() => setShowUpload(true)}>
             <Plus className="w-3.5 h-3.5" />
-            {showUpload ? 'Close' : 'Add Document'}
+            Add Document
           </Button>
         }
       />
@@ -319,143 +320,158 @@ export const DocumentsLibraryWorkspace: React.FC<Props> = ({ platform, onUpdateP
         </NoticeBanner>
       )}
 
-      {showUpload && (
-        <SectionCard title="Upload & File Evidence Record">
-          <form onSubmit={(e) => void handleSaveDocument(e)} className="grid grid-cols-1 md:grid-cols-3 gap-2">
+      <Dialog
+        open={showUpload}
+        onClose={() => setShowUpload(false)}
+        title="Upload & File Evidence Record"
+        description="Store titles, sales agreements, project briefs, and surveyor certificates in the offline-first evidence vault (up to 20 MB per file)."
+        size="xl"
+        footer={
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowUpload(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="upload-document-form" variant="primary" size="sm">
+              Save to Vault
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="upload-document-form"
+          onSubmit={(e) => void handleSaveDocument(e)}
+          className="grid grid-cols-1 md:grid-cols-3 gap-3"
+        >
+          <label className="space-y-1">
+            <span className="text-[11px] text-ms-secondary">Document Title *</span>
+            <input
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Signed Subdivision Mutation Form"
+              className="w-full h-8 px-2.5 text-[12px]"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] text-ms-secondary">Category</span>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value as PropertyDocumentCategory)}
+              className="w-full h-8 px-2 text-[12px]"
+            >
+              {Object.entries(DOC_CATEGORIES).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] text-ms-secondary">Linked Record Type</span>
+            <select
+              value={entityType}
+              onChange={(e) => {
+                setEntityType(e.target.value as WorkspaceDocumentRecord['entityType']);
+                setEntityId('');
+              }}
+              className="w-full h-8 px-2 text-[12px]"
+            >
+              <option value="project">Survey Project</option>
+              <option value="property">Property Dossier</option>
+              <option value="client">Client Account</option>
+              <option value="workspace">Workspace Practice</option>
+            </select>
+          </label>
+          {entityType !== 'workspace' && (
             <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Document Title *</span>
-              <input
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Signed Subdivision Mutation Form"
-                className="w-full h-8 px-2.5 text-[12px]"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Category</span>
+              <span className="text-[11px] text-ms-secondary">Select Linked Record</span>
               <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as PropertyDocumentCategory)}
+                value={entityId}
+                onChange={(e) => setEntityId(e.target.value)}
                 className="w-full h-8 px-2 text-[12px]"
               >
-                {Object.entries(DOC_CATEGORIES).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
+                <option value="">Choose…</option>
+                {entityType === 'property' &&
+                  wsProperties.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                {entityType === 'project' &&
+                  wsProjects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.code} — {p.title}
+                    </option>
+                  ))}
+                {entityType === 'client' &&
+                  wsClients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
               </select>
             </label>
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Linked Record Type</span>
-              <select
-                value={entityType}
-                onChange={(e) => {
-                  setEntityType(e.target.value as WorkspaceDocumentRecord['entityType']);
-                  setEntityId('');
-                }}
-                className="w-full h-8 px-2 text-[12px]"
-              >
-                <option value="project">Survey Project</option>
-                <option value="property">Property Dossier</option>
-                <option value="client">Client Account</option>
-                <option value="workspace">Workspace Practice</option>
-              </select>
-            </label>
-            {entityType !== 'workspace' && (
-              <label className="space-y-1">
-                <span className="text-[11px] text-ms-secondary">Select Linked Record</span>
-                <select
-                  value={entityId}
-                  onChange={(e) => setEntityId(e.target.value)}
-                  className="w-full h-8 px-2 text-[12px]"
-                >
-                  <option value="">Choose…</option>
-                  {entityType === 'property' &&
-                    wsProperties.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title}
-                      </option>
-                    ))}
-                  {entityType === 'project' &&
-                    wsProjects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.code} — {p.title}
-                      </option>
-                    ))}
-                  {entityType === 'client' &&
-                    wsClients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                </select>
+          )}
+          <label className="space-y-1">
+            <span className="text-[11px] text-ms-secondary">Reference / Instrument No.</span>
+            <input
+              value={refNum}
+              onChange={(e) => setRefNum(e.target.value)}
+              placeholder="e.g. KLA-2026-4410"
+              className="w-full h-8 px-2.5 font-mono text-[12px]"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] text-ms-secondary">Issuing Authority</span>
+            <input
+              value={authority}
+              onChange={(e) => setAuthority(e.target.value)}
+              placeholder="e.g. Wakiso MZO / Advocate"
+              className="w-full h-8 px-2.5 text-[12px]"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] text-ms-secondary">Issue Date</span>
+            <input
+              type="date"
+              value={issueDate}
+              onChange={(e) => setIssueDate(e.target.value)}
+              className="w-full h-8 px-2.5 font-mono text-[12px]"
+            />
+          </label>
+          <label className="space-y-1 md:col-span-2">
+            <span className="text-[11px] text-ms-secondary">
+              Attach File (PDF, PNG, JPG — up to 20 MB offline IndexedDB)
+            </span>
+            <div className="flex items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 h-8 px-3 bg-ms-surface-secondary hover:bg-ms-surface-hover cursor-pointer text-[12px] text-ms-ink">
+                <Upload className="w-3.5 h-3.5 text-ms-link" />
+                {selectedFile ? selectedFile.name : 'Choose File…'}
+                <input
+                  type="file"
+                  accept=".pdf,image/*,.csv,.geojson,.txt"
+                  className="hidden"
+                  onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                />
               </label>
-            )}
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Reference / Instrument No.</span>
-              <input
-                value={refNum}
-                onChange={(e) => setRefNum(e.target.value)}
-                placeholder="e.g. KLA-2026-4410"
-                className="w-full h-8 px-2.5 font-mono text-[12px]"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Issuing Authority</span>
-              <input
-                value={authority}
-                onChange={(e) => setAuthority(e.target.value)}
-                placeholder="e.g. Wakiso MZO / Advocate"
-                className="w-full h-8 px-2.5 text-[12px]"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[11px] text-ms-secondary">Issue Date</span>
-              <input
-                type="date"
-                value={issueDate}
-                onChange={(e) => setIssueDate(e.target.value)}
-                className="w-full h-8 px-2.5 font-mono text-[12px]"
-              />
-            </label>
-            <label className="space-y-1 md:col-span-2">
-              <span className="text-[11px] text-ms-secondary">Attach File (PDF, PNG, JPG — up to 20 MB offline IndexedDB)</span>
-              <div className="flex items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 h-8 px-3 bg-ms-surface-secondary hover:bg-ms-surface-hover cursor-pointer text-[12px] text-ms-ink">
-                  <Upload className="w-3.5 h-3.5 text-ms-link" />
-                  {selectedFile ? selectedFile.name : 'Choose File…'}
-                  <input
-                    type="file"
-                    accept=".pdf,image/*,.csv,.geojson,.txt"
-                    className="hidden"
-                    onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                  />
-                </label>
-                {selectedFile && (
-                  <span className="text-[11px] font-mono text-ms-muted">
-                    {(selectedFile.size / 1024).toFixed(1)} KB
-                  </span>
-                )}
-              </div>
-            </label>
-            <label className="space-y-1 md:col-span-2">
-              <span className="text-[11px] text-ms-secondary">Verification Notes</span>
-              <input
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Chain-of-custody remarks…"
-                className="w-full h-8 px-2.5 text-[12px]"
-              />
-            </label>
-            <div className="flex items-end">
-              <Button type="submit" variant="primary" size="sm" className="w-full">
-                Save to Vault
-              </Button>
+              {selectedFile && (
+                <span className="text-[11px] font-mono text-ms-muted">
+                  {(selectedFile.size / 1024).toFixed(1)} KB
+                </span>
+              )}
             </div>
-          </form>
-        </SectionCard>
-      )}
+          </label>
+          <label className="space-y-1 md:col-span-3">
+            <span className="text-[11px] text-ms-secondary">Verification Notes</span>
+            <input
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Chain-of-custody remarks…"
+              className="w-full h-8 px-2.5 text-[12px]"
+            />
+          </label>
+        </form>
+      </Dialog>
 
       <SectionCard
         title={`Evidence Vault (${filtered.length} records)`}

@@ -69,7 +69,14 @@ import {
   pullWorkspaceSnapshot,
   pushWorkspaceSnapshot,
 } from './engine/cloudSyncClient';
+import {
+  getActivePriceVersion,
+  loadAuthoritativePackages,
+  loadAuthoritativePriceVersions,
+  type PlanLaunchSelection,
+} from './engine/commercialCatalogue';
 import { detectPortfolioOverlaps } from './engine/geodesyTools';
+import { loadSubscription, saveSubscription } from './engine/saasStore';
 import {
   stageLocalFileImport,
   stageShapefileZipImport,
@@ -740,14 +747,82 @@ export function App() {
   );
 
   const handleEnterWorkspaceFromPublic = useCallback(
-    (requestedExperience?: WorkspaceExperience) => {
+    (selection?: WorkspaceExperience | PlanLaunchSelection) => {
+      const requestedExperience: WorkspaceExperience | undefined =
+        typeof selection === 'string' ? selection : selection?.workspaceExperience;
       const targetWs = requestedExperience
         ? (platformState.workspaces.find((w) => w.experience === requestedExperience) ??
           activeWorkspace)
         : activeWorkspace;
-      if (targetWs.id !== activeWorkspace.id) {
+
+      if (selection && typeof selection !== 'string') {
+        const packages = loadAuthoritativePackages();
+        const prices = loadAuthoritativePriceVersions();
+        const chosenPkg = packages.find((p) => p.code === selection.packageCode);
+        const cleanOrgName = selection.workspaceName?.trim();
+
+        setPlatformState((prev) => ({
+          ...prev,
+          activeWorkspaceId: targetWs.id,
+          workspaces: prev.workspaces.map((w) =>
+            w.id === targetWs.id
+              ? {
+                  ...w,
+                  name: cleanOrgName && cleanOrgName.length >= 2 ? cleanOrgName : w.name,
+                  tier: chosenPkg?.tier ?? w.tier,
+                  seatLimit: chosenPkg?.seatLimit ?? w.seatLimit,
+                }
+              : w
+          ),
+        }));
+
+        if (chosenPkg) {
+          const existingSub = loadSubscription(targetWs.id);
+          const mappedPlanId: 'solo' | 'practice' | 'enterprise' =
+            chosenPkg.code === 'enterprise'
+              ? 'enterprise'
+              : chosenPkg.code === 'practice'
+                ? 'practice'
+                : 'solo';
+          const pvUsd = getActivePriceVersion(prices, chosenPkg.code, 'USD');
+          const amountUsd = pvUsd
+            ? Math.round(
+                (selection.billingCycle === 'annual'
+                  ? pvUsd.annualTotalMinorUnits
+                  : pvUsd.monthlyMinorUnits) / 100
+              )
+            : 0;
+          saveSubscription(
+            {
+              ...existingSub,
+              planId: mappedPlanId,
+              billingCycle: selection.billingCycle,
+              organizationName:
+                cleanOrgName && cleanOrgName.length >= 2
+                  ? cleanOrgName
+                  : existingSub.organizationName,
+              billingHistory: [
+                {
+                  id: `bh-launch-${Date.now().toString(36)}`,
+                  date: new Date().toISOString().slice(0, 10),
+                  description: `Activated ${chosenPkg.name} (${selection.billingCycle}) from Markstone SaaS`,
+                  amountUsd,
+                  status: amountUsd === 0 ? 'paid' : 'upcoming',
+                },
+                ...existingSub.billingHistory,
+              ],
+            },
+            targetWs.id
+          );
+          setNotice({
+            tone: 'success',
+            text: `Workspace configured on ${chosenPkg.name} (${selection.billingCycle}) — ready for field capture and parcel analysis.`,
+          });
+        }
+      } else if (targetWs.id !== activeWorkspace.id) {
         setPlatformState((prev) => ({ ...prev, activeWorkspaceId: targetWs.id }));
       }
+
       navigateCanonical({
         surface: 'workspace',
         workspaceId: targetWs.id,
