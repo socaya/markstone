@@ -88,7 +88,9 @@ describe('Markstone Brand Identity v2.1 System', () => {
     }
   });
 
-  it('ships required web icons, manifest, self-hosted fonts, and OFL notices', () => {
+  it('ships required web icons, manifest, and brand styles', () => {
+    // Self-hosted web fonts were removed on 2026-12-31 — the product uses
+    // Arial / system sans-serif only. Keep the icon + manifest checks.
     const requiredFiles = [
       'public/favicon.ico',
       'public/favicon.svg',
@@ -97,13 +99,6 @@ describe('Markstone Brand Identity v2.1 System', () => {
       'public/safari-pinned-tab.svg',
       'public/site.webmanifest',
       'src/styles/markstone.css',
-      'src/assets/brand/fonts/Manrope_700Bold.ttf',
-      'src/assets/brand/fonts/Inter_400Regular.ttf',
-      'src/assets/brand/fonts/Inter_700Bold.ttf',
-      'src/assets/brand/fonts/DMMono_400Regular.ttf',
-      'public/licenses/fonts/manrope-OFL.txt',
-      'public/licenses/fonts/inter-OFL.txt',
-      'public/licenses/fonts/dm-mono-OFL.txt',
     ];
     for (const rel of requiredFiles) {
       expect(fs.existsSync(path.join(REPO_ROOT, rel)), `Missing ${rel}`).toBe(true);

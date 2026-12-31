@@ -367,6 +367,8 @@ function buildOpenApiSpec(baseUrl: string) {
 
 export async function createMarkstoneApp(options: { attachFrontend?: boolean } = {}) {
   const app = express();
+  // Don't fingerprint the server to callers.
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '12mb' }));
 
@@ -578,6 +580,35 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
       publishedParcels: parcelStore.size,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Deep readiness probe — nginx + external uptime checks hit this. Returns 503
+  // if the Postgres pool can't answer `SELECT 1` within 2 seconds, which is the
+  // signal to drain traffic. `/api/v1/health` stays liveness-only (always 200
+  // if the process is up) so systemd / nginx can distinguish the two.
+  app.get('/ready', async (_req, res) => {
+    const started = Date.now();
+    if (!isPostgresConfigured()) {
+      return res.json({ ready: true, backend: 'in-memory', elapsedMs: 0 });
+    }
+    try {
+      const { createPool } = await import('./src/db/index.ts');
+      const pool = createPool();
+      await Promise.race([
+        pool.query('SELECT 1'),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('db probe timeout')), 2000),
+        ),
+      ]);
+      res.json({ ready: true, backend: 'postgres', elapsedMs: Date.now() - started });
+    } catch (err) {
+      res.status(503).json({
+        ready: false,
+        backend: 'postgres',
+        error: err instanceof Error ? err.message : 'unknown',
+        elapsedMs: Date.now() - started,
+      });
+    }
   });
 
   app.get('/api/v1/openapi.json', (req, res) => {
@@ -3368,8 +3399,28 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
       app.use(vite.middlewares);
     } else {
       const distDir = path.resolve(__dirname, 'dist');
-      app.use(express.static(distDir));
+      // Vite emits hashed filenames under /assets, so they are safe to cache
+      // for a year; the SPA entry (index.html) must never be cached so new
+      // deploys are picked up instantly.
+      app.use(
+        '/assets',
+        express.static(path.join(distDir, 'assets'), {
+          maxAge: '1y',
+          immutable: true,
+          fallthrough: true,
+        }),
+      );
+      app.use(
+        express.static(distDir, {
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith('index.html')) {
+              res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            }
+          },
+        }),
+      );
       app.get('/{*splat}', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.sendFile(path.join(distDir, 'index.html'));
       });
     }
