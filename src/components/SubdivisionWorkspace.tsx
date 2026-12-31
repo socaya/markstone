@@ -34,6 +34,7 @@ import type {
   PropertyRecord,
 } from '../types/parcel';
 import { SatelliteGisMap } from './SatelliteGisMap';
+import { GuidedSubdivisionPanel } from './GuidedSubdivisionPanel';
 import { Table } from './ui/Table';
 
 interface SubdivisionWorkspaceProps {
@@ -67,6 +68,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
   const activeParcel =
     parcels.find((p) => p.id === selectedParcelId) ?? parcels[0] ?? null;
 
+  const [plannerTab, setPlannerTab] = useState<'guided' | 'cad'>('guided');
   const [viewMode, setViewMode] = useState<'diagram' | 'satellite'>('diagram');
   const [mode, setMode] = useState<'rectangular' | 'equal-area'>('rectangular');
   const [roadNetworkMode, setRoadNetworkMode] = useState<'auto-network' | 'perimeter-only'>(
@@ -336,8 +338,57 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
   const roadLots = result.lots.filter((l) => l.kind === 'road');
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-3 h-full">
-      {/* Left: Road-Access Controls & Reconciliation Audit */}
+    <div className="space-y-3 h-full">
+      <div className="bg-ms-surface border border-ms-border rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5" role="tablist" aria-label="Subdivision planner mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={plannerTab === 'guided'}
+            onClick={() => setPlannerTab('guided')}
+            className={`px-3 py-1.5 rounded text-xs font-semibold cursor-pointer ${
+              plannerTab === 'guided'
+                ? 'bg-ms-brand text-ms-brand-on border border-ms-brand-edge'
+                : 'bg-ms-subtle text-ms-text-secondary hover:text-ms-text'
+            }`}
+          >
+            Guided Subdivision &amp; Road Access (L01–L08)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={plannerTab === 'cad'}
+            onClick={() => setPlannerTab('cad')}
+            className={`px-3 py-1.5 rounded text-xs font-semibold cursor-pointer ${
+              plannerTab === 'cad'
+                ? 'bg-ms-brand text-ms-brand-on border border-ms-brand-edge'
+                : 'bg-ms-subtle text-ms-text-secondary hover:text-ms-text'
+            }`}
+          >
+            CAD / DXF / Shapefile Studio
+          </button>
+        </div>
+        <span className="text-[11px] text-ms-text-secondary">
+          Connected-graph access validation · Parent holding preserved without area double-counting
+        </span>
+      </div>
+
+      {plannerTab === 'guided' ? (
+        <GuidedSubdivisionPanel
+          parcels={parcels}
+          selectedParcelId={selectedParcelId}
+          areaUnit={areaUnit}
+          lengthUnit={lengthUnit}
+          onSelectParcel={onSelectParcel}
+          onCommitLotsToPortfolio={
+            onCommitLotsToPortfolio
+              ? (recs, sum) => onCommitLotsToPortfolio(recs, sum, parentProperty?.id)
+              : undefined
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-3 h-full">
+          {/* Left: Road-Access Controls & Reconciliation Audit */}
       <div className="flex flex-col bg-ms-surface overflow-hidden">
         <div className="px-3.5 py-2.5 bg-ms-surface-secondary">
           <h2 className="text-[14px] font-semibold text-ms-ink">
@@ -1059,7 +1110,9 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
             ]}
           />
         </div>
+        </div>
       </div>
+      )}
     </div>
   );
 };

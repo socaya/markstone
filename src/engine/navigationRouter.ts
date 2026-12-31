@@ -121,6 +121,7 @@ export type LandParcelTab =
 
 export type SettingsSection =
   | 'general'
+  | 'surveying-planning'
   | 'survey-defaults'
   | 'units-crs'
   | 'maps'
@@ -199,6 +200,7 @@ export const ALL_LAND_PARCEL_TABS: readonly LandParcelTab[] = [
 
 export const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
   'general',
+  'surveying-planning',
   'survey-defaults',
   'units-crs',
   'maps',
@@ -415,7 +417,7 @@ export const ROUTE_REQUIRED_PERMISSION: Partial<Record<NavRoute, PermissionKey>>
   'sync-audit': 'audit.read',
   team: 'team.manage',
   field: 'survey.edit',
-  subdivision: 'survey.edit',
+  // Section 1G: Local subdivision planning is available to all user types; shared writes remain guarded at commit boundary.
   'ops-invoicing': 'financials.read',
 };
 

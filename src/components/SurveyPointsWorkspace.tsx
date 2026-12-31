@@ -680,8 +680,8 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
   return (
     <div className="space-y-2.5">
       <PageHeader
-        title="Primary Markstones, Beacons & Control Stations"
-        description="Manage official Primary Markstone reference points, Arc 1960 / WGS84 control benchmarks, concrete markstones, corner photo evidence, and field stakeout vectors."
+        title="Survey Control Register & Boundary Monuments"
+        description="Manage Survey Control Points (geodetic stations, horizontal/vertical benchmarks, CORS, and legacy Primary Markstone aliases), coordinate revisions, field verification, and Tie to Control Point calculations."
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
             <Button variant="secondary" size="sm" onClick={handleLoadUgandaPrimaryCatalog}>
@@ -714,7 +714,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
               }}
             >
               <Plus className="w-3.5 h-3.5" />
-              {showCreate ? 'Close' : 'New Primary Markstone / Point'}
+              {showCreate ? 'Close' : 'New Survey Control Point'}
             </Button>
           </div>
         }

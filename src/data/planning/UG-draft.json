@@ -1,0 +1,16 @@
+{
+  "profileId": "UG-draft-01",
+  "version": 1,
+  "label": "Uganda",
+  "countryCode": "UG",
+  "fixture": false,
+  "status": "draft",
+  "allowActivation": false,
+  "authority": null,
+  "areaOfApplication": null,
+  "effectiveFrom": null,
+  "effectiveTo": null,
+  "displayUnit": "m",
+  "controlRegister": [],
+  "rules": []
+}

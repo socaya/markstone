@@ -1355,6 +1355,23 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                     <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>View report</span>
                   </button>
+
+                  <button
+                    type="button"
+                    data-testid="explorer-divide-land-btn"
+                    onClick={() =>
+                      onNavigateCanonical({
+                        surface: 'workspace',
+                        workspaceId: activeWorkspace.id,
+                        destination: 'tools',
+                        tab: 'subdivision',
+                        parcelId: selectedParcel.id,
+                      })
+                    }
+                    className="w-full h-10 px-4 rounded-[6px] text-[13px] font-semibold bg-[var(--msb-subtle)] text-[var(--msb-text)] border border-[var(--msb-outline)] hover:bg-[var(--msb-selected)] inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>Divide land &amp; plan roads</span>
+                  </button>
                 </div>
 
                 {/* Full Advanced Technical Inspector Accordion (zero feature loss) */}
@@ -1402,8 +1419,8 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                           onNavigateCanonical({
                             surface: 'workspace',
                             workspaceId: activeWorkspace.id,
-                            destination: 'surveys',
-                            view: 'points',
+                            destination: 'tools',
+                            tab: 'control-points',
                           })
                         }
                       />

@@ -211,6 +211,11 @@ struct Review: View {
           }
         }
         Button("Undo last edit") { book.step(back: true) }.disabled(!book.canUndo)
+        Section("Guided subdivision (L01–L08)") {
+          NavigationLink("Divide land & plan roads") {
+            GuidedSubdivisionView(parcelName: book.plot.name.isEmpty ? "Current holding" : book.plot.name)
+          }
+        }
         Section {
           Text(
             "Indicative measurements. Verify legal boundaries independently. Export includes exact coordinates."
@@ -274,6 +279,14 @@ struct Preferences: View {
             .font(BrandFont.body(12.5, relativeTo: .footnote))
             .foregroundStyle(MSBrand.secondary)
         }
+        Section("Surveying & Land Planning") {
+          NavigationLink("Country, Control & Zoning Settings") {
+            SurveyingPlanningSettingsView()
+          }
+          NavigationLink("Divide land & road access planner") {
+            GuidedSubdivisionView(parcelName: "Local planning scenario")
+          }
+        }
         Section("Privacy and storage") {
           Text(
             "Plots and drafts stay on this device and are excluded from cloud backup. Deleting the app removes them. Export boundaries to keep a separate copy."
@@ -302,5 +315,89 @@ struct Preferences: View {
       }
       .navigationTitle("Settings")
     }
+  }
+}
+
+struct SurveyingPlanningSettingsView: View {
+  private let profile = CountryPlanningProfile.ugandaDraft
+  @State private var selectedUseCode = "LU01"
+  @State private var selectedRoadCode = "RC04"
+
+  var body: some View {
+    List {
+      Section("Country & Jurisdiction") {
+        LabeledContent("Profile", value: "\(profile.label) (\(profile.profileId))")
+        LabeledContent("Version & Status", value: "v\(profile.version) · \(profile.status.rawValue)")
+        Text("Unverified statutory values remain unknown. Activating an internal profile never constitutes governmental approval.")
+          .font(BrandFont.body(12.5, relativeTo: .footnote))
+          .foregroundStyle(MSBrand.secondary)
+      }
+      Section("Survey Control Register (\(PlanningCatalogue.controlDescriptors.count) types)") {
+        Text("Retains Primary Markstone as a searchable legacy alias. Synthetic stations and non-visitable CORS antennas are excluded from verified ground ties.")
+          .font(BrandFont.body(12.5, relativeTo: .footnote))
+          .foregroundStyle(MSBrand.secondary)
+        ForEach(PlanningCatalogue.controlDescriptors, id: \.code) { item in
+          LabeledContent(item.code, value: item.label)
+        }
+      }
+      Section("Land Use & Zoning (\(PlanningCatalogue.landUseCategories.count) categories)") {
+        Picker("Intended land use", selection: $selectedUseCode) {
+          ForEach(PlanningCatalogue.landUseCategories, id: \.code) { item in
+            Text("\(item.code) · \(item.label)").tag(item.code)
+          }
+        }
+      }
+      Section("Roads & Access (\(PlanningCatalogue.roadClasses.count) classes)") {
+        Picker("Road class", selection: $selectedRoadCode) {
+          ForEach(PlanningCatalogue.roadClasses, id: \.code) { item in
+            Text("\(item.code) · \(item.label)").tag(item.code)
+          }
+        }
+      }
+    }
+    .navigationTitle("Surveying & Planning")
+  }
+}
+
+struct GuidedSubdivisionView: View {
+  let parcelName: String
+  @State private var commercialMode = false
+  @State private var disconnectRearLane = false
+
+  private var plan: SubdivisionPlanOutcome {
+    if commercialMode {
+      return ConnectedSubdivisionPlanner.planCommercialRearServiceLane(
+        extentW: 80, extentH: 40, lotW: 15, serviceLaneW: 6, minFrontageM: 10,
+        disconnectRearLane: disconnectRearLane
+      )
+    }
+    return ConnectedSubdivisionPlanner.planMultiSpine(
+      extentW: 140, extentH: 150, lotW: 15, lotD: 31, roadW: 8, minFrontageM: 12
+    )
+  }
+
+  var body: some View {
+    List {
+      Section("L01–L03 · Holding & Access") {
+        LabeledContent("Holding", value: parcelName)
+        LabeledContent("Pinned profile", value: "Uganda (UG-draft-01 v1 · draft)")
+        Toggle("Commercial + Rear Service Lane (RC07)", isOn: $commercialMode)
+        if commercialMode {
+          Toggle("Simulate disconnected rear lane", isOn: $disconnectRearLane)
+        }
+      }
+      Section("L04–L08 · Connected Network & Area Balance") {
+        LabeledContent("Layout", value: plan.label)
+        LabeledContent("Proposed plots", value: "\(plan.lots.count)")
+        LabeledContent("Connected in model", value: "\(plan.connectedCount) / \(plan.lots.count)")
+        LabeledContent("Road reserve", value: String(format: "%.1f m²", plan.roadReserveAreaM2))
+        LabeledContent("Area reconciled", value: plan.reconciled ? "PASS" : "FAIL")
+        LabeledContent("Batch commit", value: plan.eligibleForBatchCommit ? "Eligible" : "Blocked")
+        Text("Indicative simulation only. Connected geometry does not establish legal road access or statutory approval.")
+          .font(BrandFont.body(12.5, relativeTo: .footnote))
+          .foregroundStyle(MSBrand.secondary)
+      }
+    }
+    .navigationTitle("Divide Land")
   }
 }
