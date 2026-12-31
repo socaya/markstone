@@ -423,7 +423,7 @@ export const DocumentsLibraryWorkspace: React.FC<Props> = ({ platform, onUpdateP
               <span className="text-[11px] text-ms-secondary">Attach File (PDF, PNG, JPG — up to 20 MB offline IndexedDB)</span>
               <div className="flex items-center gap-2">
                 <label className="inline-flex items-center gap-1.5 h-8 px-3 bg-ms-surface-secondary hover:bg-ms-surface-hover cursor-pointer text-[12px] text-ms-ink">
-                  <Upload className="w-3.5 h-3.5 text-ms-brand" />
+                  <Upload className="w-3.5 h-3.5 text-ms-link" />
                   {selectedFile ? selectedFile.name : 'Choose File…'}
                   <input
                     type="file"
@@ -524,7 +524,7 @@ export const DocumentsLibraryWorkspace: React.FC<Props> = ({ platform, onUpdateP
                 cell: (doc) => (
                   <>
                     <div className="font-semibold text-ms-ink flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-ms-brand shrink-0" />
+                      <FileText className="w-3.5 h-3.5 text-ms-link shrink-0" />
                       {doc.title}
                     </div>
                     <div className="text-[11px] font-mono text-ms-muted">
@@ -593,7 +593,7 @@ export const DocumentsLibraryWorkspace: React.FC<Props> = ({ platform, onUpdateP
                         variant="secondary"
                         onClick={() => void openDocumentPreview(doc)}
                       >
-                        <Eye className="w-3.5 h-3.5 text-ms-brand" />
+                        <Eye className="w-3.5 h-3.5 text-ms-link" />
                         Preview
                       </Button>
                     )}
@@ -636,7 +636,7 @@ export const DocumentsLibraryWorkspace: React.FC<Props> = ({ platform, onUpdateP
                 <a
                   href={previewDoc.dataUrl}
                   download={previewDoc.fileName}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 bg-ms-brand text-white text-[11px] font-medium"
+                  className="inline-flex items-center gap-1 h-7 px-2.5 bg-ms-brand text-ms-brand-fg font-semibold text-[11px] font-medium"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Download
@@ -661,7 +661,7 @@ export const DocumentsLibraryWorkspace: React.FC<Props> = ({ platform, onUpdateP
                 />
               ) : (
                 <div className="bg-ms-surface p-6 text-center space-y-2">
-                  <CheckCircle2 className="w-6 h-6 text-ms-brand mx-auto" />
+                  <CheckCircle2 className="w-6 h-6 text-ms-link mx-auto" />
                   <div className="text-[13px] font-semibold text-ms-ink">{previewDoc.fileName}</div>
                   <div className="text-[12px] text-ms-secondary">
                     Binary attachment verified in IndexedDB. Click Download above to open locally.

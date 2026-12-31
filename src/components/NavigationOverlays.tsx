@@ -1,14 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Bell,
   Briefcase,
   Building,
   Compass,
   FileOutput,
   Globe,
   HelpCircle,
-  Keyboard,
   MapPin,
   Search,
   Shield,
@@ -41,6 +39,7 @@ import type {
   WorkspaceTenant,
 } from '../types/parcel';
 import { Badge, Button } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 
 export interface CommandItem {
   id: string;
@@ -569,9 +568,9 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
     switch (group) {
       case 'Parcels & Land':
       case 'Beacons & Points':
-        return <MapPin className="w-3.5 h-3.5 text-ms-brand shrink-0" />;
+        return <MapPin className="w-3.5 h-3.5 text-ms-link shrink-0" />;
       case 'Properties & Titles':
-        return <Building className="w-3.5 h-3.5 text-ms-brand shrink-0" />;
+        return <Building className="w-3.5 h-3.5 text-ms-link shrink-0" />;
       case 'Projects':
       case 'Clients':
         return <Briefcase className="w-3.5 h-3.5 text-ms-secondary shrink-0" />;
@@ -694,42 +693,31 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
   onStay,
   onDiscard,
 }) => {
-  if (!open) return null;
-
   return (
-    <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-ms-ink/40 px-3"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="unsaved-modal-title"
-      onClick={onStay}
-    >
-      <div
-        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-md p-4 space-y-3"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-ms-warning shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <h2 id="unsaved-modal-title" className="text-[15px] font-semibold text-ms-ink">
-              Leave with unsaved changes?
-            </h2>
-            <p className="text-[12.5px] text-ms-secondary leading-snug">
-              You have unsaved edits in <strong className="text-ms-ink">{contextLabel}</strong>. Leaving
-              now will discard unsaved form edits unless you save first.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center justify-end gap-1.5 pt-1">
+    <Dialog
+      open={open}
+      onClose={onStay}
+      title="Leave with unsaved changes?"
+      size="md"
+      footer={
+        <>
           <Button variant="outline" size="sm" onClick={onStay}>
             Keep Editing
           </Button>
           <Button variant="destructive" size="sm" onClick={onDiscard}>
             Discard &amp; Leave
           </Button>
-        </div>
+        </>
+      }
+    >
+      <div className="p-4 flex items-start gap-2.5">
+        <AlertTriangle className="w-4 h-4 text-ms-warning shrink-0 mt-0.5" aria-hidden="true" />
+        <p className="text-[12.5px] text-ms-secondary leading-snug">
+          You have unsaved edits in <strong className="text-ms-ink">{contextLabel}</strong>. Leaving
+          now will discard unsaved form edits unless you save first.
+        </p>
       </div>
-    </div>
+    </Dialog>
   );
 };
 
@@ -764,167 +752,145 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
   onChangeLengthUnit,
   onClose,
 }) => {
-  if (!open) return null;
-
   return (
-    <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-ms-ink/40 px-3"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Workspace, role, and surface controls"
-      onClick={onClose}
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Switch Workspace & View Context"
+      size="md"
     >
-      <div
-        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-md overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-3.5 py-2.5 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between">
-          <h2 className="text-[13.5px] font-semibold text-ms-ink">
-            Switch Workspace &amp; View Context
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close workspace controls"
-            className="p-1 text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="p-3.5 space-y-3 text-[12.5px]">
-          <div className="space-y-1.5">
-            <span className="text-[11.5px] font-medium text-ms-secondary block">Workspaces</span>
-            <div className="space-y-1">
-              {workspaces.map((ws) => {
-                const active = ws.id === activeWorkspaceId;
-                return (
-                  <button
-                    key={ws.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectWorkspace(ws.id);
-                      onClose();
-                    }}
-                    className={`w-full text-left px-2.5 py-2 border flex items-center justify-between gap-2 ${
-                      active
-                        ? 'border-ms-brand bg-ms-brand-subtle text-ms-ink'
-                        : 'border-ms-border bg-ms-surface hover:bg-ms-surface-hover text-ms-ink'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="font-semibold truncate">{ws.name}</div>
-                      <div className="text-[11px] text-ms-secondary">
-                        {ws.country} · {ws.tier}
-                      </div>
-                    </div>
-                    <Badge tone={ws.experience === 'personal' ? 'neutral' : 'brand'}>
-                      {ws.experience === 'personal' ? 'Personal' : 'Professional'}
-                    </Badge>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <label className="block space-y-1">
-            <span className="text-[11.5px] font-medium text-ms-secondary">Active RBAC Role</span>
-            <select
-              value={currentRole}
-              onChange={(e) => onSelectRole(e.target.value as WorkspaceRole)}
-              className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
-            >
-              {(Object.keys(ROLE_LABELS) as WorkspaceRole[]).map((roleKey) => (
-                <option key={roleKey} value={roleKey}>
-                  {ROLE_LABELS[roleKey]}
-                </option>
-              ))}
-            </select>
-          </label>
-
+      <div className="p-4 space-y-3 text-[12.5px]">
+        <div className="space-y-1.5">
+          <span className="text-[11.5px] font-medium text-ms-secondary block">Workspaces</span>
           <div className="space-y-1">
-            <span className="text-[11.5px] font-medium text-ms-secondary block">Active Surface</span>
-            <div className="grid grid-cols-2 gap-1.5">
-              <Button
-                variant={surface === 'workspace' ? 'primary' : 'outline'}
-                size="sm"
-                onClick={() => {
-                  onSelectSurface('workspace');
-                  onClose();
-                }}
-              >
-                Workspace
-              </Button>
-              <Button
-                variant={surface === 'client-portal' ? 'primary' : 'outline'}
-                size="sm"
-                onClick={() => {
-                  onSelectSurface('client-portal');
-                  onClose();
-                }}
-              >
-                <Users className="w-3.5 h-3.5" />
-                Client Portal
-              </Button>
-              <Button
-                variant={surface === 'public' ? 'primary' : 'outline'}
-                size="sm"
-                onClick={() => {
-                  onSelectSurface('public');
-                  onClose();
-                }}
-              >
-                <Globe className="w-3.5 h-3.5" />
-                Public Overview
-              </Button>
-              {isPlatformOperator(currentRole) && (
-                <Button
-                  variant={surface === 'platform-operator' ? 'primary' : 'outline'}
-                  size="sm"
+            {workspaces.map((ws) => {
+              const active = ws.id === activeWorkspaceId;
+              return (
+                <button
+                  key={ws.id}
+                  type="button"
                   onClick={() => {
-                    onSelectSurface('platform-operator');
+                    onSelectWorkspace(ws.id);
                     onClose();
                   }}
+                  className={`w-full text-left px-2.5 py-2 rounded-[6px] border flex items-center justify-between gap-2 cursor-pointer ${
+                    active
+                      ? 'border-ms-brand bg-ms-brand-subtle text-ms-ink'
+                      : 'border-ms-border bg-ms-surface hover:bg-ms-surface-hover text-ms-ink'
+                  }`}
                 >
-                  <Shield className="w-3.5 h-3.5" />
-                  Operator Console
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 pt-2 bg-ms-surface-secondary/50 -mx-3.5 -mb-3.5 px-3.5 py-2.5 border-t border-ms-border">
-            <label className="space-y-1">
-              <span className="block text-[11px] font-medium text-ms-secondary">Area Unit</span>
-              <select
-                value={areaUnit}
-                onChange={(e) => onChangeAreaUnit(e.target.value as AreaUnit)}
-                className="w-full h-7 px-2 text-[12px] text-ms-ink bg-ms-surface!"
-              >
-                <option value="ha">Hectares (ha)</option>
-                <option value="acres">Acres (ac)</option>
-                <option value="m2">Square Metres (m²)</option>
-                <option value="decimals">Decimals (dec)</option>
-                <option value="ft2">Square Feet (ft²)</option>
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="block text-[11px] font-medium text-ms-secondary">Length Unit</span>
-              <select
-                value={lengthUnit}
-                onChange={(e) => onChangeLengthUnit(e.target.value as LengthUnit)}
-                className="w-full h-7 px-2 text-[12px] text-ms-ink bg-ms-surface!"
-              >
-                <option value="m">Metres (m)</option>
-                <option value="ft">Feet (ft)</option>
-                <option value="yd">Yards (yd)</option>
-                <option value="km">Kilometres (km)</option>
-              </select>
-            </label>
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate">{ws.name}</div>
+                    <div className="text-[11px] text-ms-secondary">
+                      {ws.country} · {ws.tier}
+                    </div>
+                  </div>
+                  <Badge tone={ws.experience === 'personal' ? 'neutral' : 'brand'}>
+                    {ws.experience === 'personal' ? 'Personal' : 'Professional'}
+                  </Badge>
+                </button>
+              );
+            })}
           </div>
         </div>
+
+        <label className="block space-y-1">
+          <span className="text-[11.5px] font-medium text-ms-secondary">Active RBAC Role</span>
+          <select
+            value={currentRole}
+            onChange={(e) => onSelectRole(e.target.value as WorkspaceRole)}
+            className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+          >
+            {(Object.keys(ROLE_LABELS) as WorkspaceRole[]).map((roleKey) => (
+              <option key={roleKey} value={roleKey}>
+                {ROLE_LABELS[roleKey]}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="space-y-1">
+          <span className="text-[11.5px] font-medium text-ms-secondary block">Active Surface</span>
+          <div className="grid grid-cols-2 gap-1.5">
+            <Button
+              variant={surface === 'workspace' ? 'primary' : 'outline'}
+              size="sm"
+              onClick={() => {
+                onSelectSurface('workspace');
+                onClose();
+              }}
+            >
+              Workspace
+            </Button>
+            <Button
+              variant={surface === 'client-portal' ? 'primary' : 'outline'}
+              size="sm"
+              onClick={() => {
+                onSelectSurface('client-portal');
+                onClose();
+              }}
+            >
+              <Users className="w-3.5 h-3.5" />
+              Client Portal
+            </Button>
+            <Button
+              variant={surface === 'public' ? 'primary' : 'outline'}
+              size="sm"
+              onClick={() => {
+                onSelectSurface('public');
+                onClose();
+              }}
+            >
+              <Globe className="w-3.5 h-3.5" />
+              Public Overview
+            </Button>
+            {isPlatformOperator(currentRole) && (
+              <Button
+                variant={surface === 'platform-operator' ? 'primary' : 'outline'}
+                size="sm"
+                onClick={() => {
+                  onSelectSurface('platform-operator');
+                  onClose();
+                }}
+              >
+                <Shield className="w-3.5 h-3.5" />
+                Operator Console
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-ms-border">
+          <label className="space-y-1">
+            <span className="block text-[11px] font-medium text-ms-secondary">Area Unit</span>
+            <select
+              value={areaUnit}
+              onChange={(e) => onChangeAreaUnit(e.target.value as AreaUnit)}
+              className="w-full h-8 px-2 text-[12px] text-ms-ink"
+            >
+              <option value="ha">Hectares (ha)</option>
+              <option value="acres">Acres (ac)</option>
+              <option value="m2">Square Metres (m²)</option>
+              <option value="decimals">Decimals (dec)</option>
+              <option value="ft2">Square Feet (ft²)</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="block text-[11px] font-medium text-ms-secondary">Length Unit</span>
+            <select
+              value={lengthUnit}
+              onChange={(e) => onChangeLengthUnit(e.target.value as LengthUnit)}
+              className="w-full h-8 px-2 text-[12px] text-ms-ink"
+            >
+              <option value="m">Metres (m)</option>
+              <option value="ft">Feet (ft)</option>
+              <option value="yd">Yards (yd)</option>
+              <option value="km">Kilometres (km)</option>
+            </select>
+          </label>
+        </div>
       </div>
-    </div>
+    </Dialog>
   );
 };
 
@@ -941,78 +907,56 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   onClose,
   onNavigateRoute,
 }) => {
-  if (!open) return null;
-
   return (
-    <div
-      className="no-print fixed inset-0 z-50 flex justify-end bg-ms-ink/40"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Workspace notifications"
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`Workspace Alerts (${notifications.length})`}
+      size="sm"
+      variant="drawer-right"
     >
-      <div
-        className="w-full max-w-sm bg-ms-surface h-full flex flex-col shadow-md"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-3.5 py-2.5 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between">
-          <div className="text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
-            <Bell className="w-3.5 h-3.5 text-ms-brand" />
-            Workspace Alerts ({notifications.length})
+      <div className="divide-y divide-ms-border">
+        {notifications.length === 0 ? (
+          <div className="p-8 text-center text-xs text-ms-muted">
+            All clear — no pending reviews, overlap warnings, or sync conflicts.
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close notifications"
-            className="p-1 text-ms-secondary hover:text-ms-ink"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto divide-y divide-ms-border">
-          {notifications.length === 0 ? (
-            <div className="p-8 text-center text-xs text-ms-muted">
-              All clear — no pending reviews, overlap warnings, or sync conflicts.
-            </div>
-          ) : (
-            notifications.map((n) => (
-              <div key={n.id} className="p-3 space-y-1 text-xs hover:bg-ms-surface-hover">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-ms-ink">{n.title}</span>
-                  <Badge
-                    tone={
-                      n.tone === 'error'
-                        ? 'error'
-                        : n.tone === 'warning'
-                          ? 'warning'
-                          : n.tone === 'success'
-                            ? 'success'
-                            : 'brand'
-                    }
-                  >
-                    {n.tone}
-                  </Badge>
-                </div>
-                <p className="text-ms-secondary leading-snug">{n.detail}</p>
-                {n.route && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onNavigateRoute(n.route as NavRoute);
-                      onClose();
-                    }}
-                    className="text-ms-brand font-medium hover:underline pt-0.5"
-                  >
-                    Open →
-                  </button>
-                )}
+        ) : (
+          notifications.map((n) => (
+            <div key={n.id} className="p-3.5 space-y-1 text-xs hover:bg-ms-surface-hover">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-ms-ink">{n.title}</span>
+                <Badge
+                  tone={
+                    n.tone === 'error'
+                      ? 'error'
+                      : n.tone === 'warning'
+                        ? 'warning'
+                        : n.tone === 'success'
+                          ? 'success'
+                          : 'brand'
+                  }
+                >
+                  {n.tone}
+                </Badge>
               </div>
-            ))
-          )}
-        </div>
+              <p className="text-ms-secondary leading-snug">{n.detail}</p>
+              {n.route && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigateRoute(n.route as NavRoute);
+                    onClose();
+                  }}
+                  className="text-ms-link font-semibold hover:underline pt-0.5 cursor-pointer"
+                >
+                  Open →
+                </button>
+              )}
+            </div>
+          ))
+        )}
       </div>
-    </div>
+    </Dialog>
   );
 };
 
@@ -1022,64 +966,37 @@ interface KeyboardShortcutsModalProps {
 }
 
 export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ open, onClose }) => {
-  if (!open) return null;
-
   const shortcuts = [
     { keys: 'Ctrl / ⌘ + K', desc: 'Open global workspace search & quick jump' },
     { keys: '?', desc: 'Toggle keyboard shortcuts & field guide modal' },
-    { keys: 'Esc', desc: 'Close active modal, command palette, or drawer' },
+    { keys: 'Esc', desc: 'Close active modal, command palette, focus mode, or drawer' },
     { keys: '↑ / ↓ + Enter', desc: 'Navigate and select results inside quick search' },
   ];
 
   return (
-    <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-ms-ink/40 px-3"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Keyboard shortcuts and field help"
-    >
-      <div
-        className="w-full max-w-md bg-ms-surface border border-ms-border shadow-md overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-3.5 py-2.5 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between">
-          <h2 className="text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
-            <Keyboard className="w-4 h-4 text-ms-brand" />
-            Keyboard Shortcuts &amp; Quick Guide
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close help"
-            className="p-1 text-ms-secondary hover:text-ms-ink"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-        <div className="p-3.5 space-y-3 text-xs">
-          <div className="divide-y divide-ms-border">
-            {shortcuts.map((s) => (
-              <div key={s.keys} className="py-2 flex items-center justify-between gap-3">
-                <span className="text-ms-secondary">{s.desc}</span>
-                <kbd className="font-mono text-[11px] bg-ms-surface-secondary px-2 py-0.5 text-ms-ink shrink-0">
-                  {s.keys}
-                </kbd>
-              </div>
-            ))}
-          </div>
-          <div className="bg-ms-surface-secondary p-2.5 text-[11.5px] text-ms-secondary space-y-1">
-            <div className="font-semibold text-ms-ink flex items-center gap-1">
-              <HelpCircle className="w-3.5 h-3.5 text-ms-brand" />
-              Offline-First &amp; Cloud Sync Posture
+    <Dialog open={open} onClose={onClose} title="Keyboard Shortcuts & Quick Guide" size="md">
+      <div className="p-4 space-y-3 text-xs">
+        <div className="divide-y divide-ms-border">
+          {shortcuts.map((s) => (
+            <div key={s.keys} className="py-2 flex items-center justify-between gap-3">
+              <span className="text-ms-secondary">{s.desc}</span>
+              <kbd className="font-mono text-[11px] bg-ms-surface-secondary px-2 py-0.5 rounded text-ms-ink shrink-0">
+                {s.keys}
+              </kbd>
             </div>
-            <p>
-              All surveys, parcels, beacons, and evidence are saved locally on this device first with
-              zero login required. Sign in via Account to push/pull across devices.
-            </p>
+          ))}
+        </div>
+        <div className="bg-ms-surface-secondary rounded-[6px] p-3 text-[11.5px] text-ms-secondary space-y-1">
+          <div className="font-semibold text-ms-ink flex items-center gap-1">
+            <HelpCircle className="w-3.5 h-3.5 text-ms-link" />
+            Offline-First &amp; Cloud Sync Posture
           </div>
+          <p>
+            All surveys, parcels, beacons, and evidence are saved locally on this device first with
+            zero login required. Sign in via Account to push/pull across devices.
+          </p>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

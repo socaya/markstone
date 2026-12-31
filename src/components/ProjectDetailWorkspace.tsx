@@ -359,7 +359,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               }
               className={`px-3 py-1 text-[12px] ${
                 effectiveView === 'all'
-                  ? 'bg-ms-brand text-white font-medium'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
                   : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -378,7 +378,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
             }
             className={`px-3 py-1 text-[12px] ${
               effectiveView === 'assignments'
-                ? 'bg-ms-brand text-white font-medium'
+                ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
                 : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
             }`}
           >
@@ -397,7 +397,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               }
               className={`px-3 py-1 text-[12px] ${
                 effectiveView === 'review'
-                  ? 'bg-ms-brand text-white font-medium'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
                   : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -417,7 +417,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               }
               className={`px-3 py-1 text-[12px] ${
                 effectiveView === 'needs-linking'
-                  ? 'bg-ms-brand text-white font-medium'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
                   : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -437,7 +437,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               }
               className={`px-3 py-1 text-[12px] ${
                 effectiveView === 'financials'
-                  ? 'bg-ms-brand text-white font-medium'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
                   : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -457,7 +457,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               }
               className={`px-3 py-1 text-[12px] ${
                 effectiveView === 'planning'
-                  ? 'bg-ms-brand text-white font-medium'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
                   : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -503,7 +503,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setInlineClientMode((m) => !m)}
-                  className="text-ms-brand hover:underline text-[11.5px]"
+                  className="text-ms-link hover:underline text-[11.5px]"
                 >
                   {inlineClientMode ? 'Choose existing client' : '+ Create client inline'}
                 </button>
@@ -851,7 +851,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                             tab: 'overview',
                           })
                         }
-                        className="font-semibold text-ms-ink hover:text-ms-brand text-left"
+                        className="font-semibold text-ms-ink hover:text-ms-link text-left"
                       >
                         {p.title}
                       </button>
@@ -883,7 +883,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                                   tab: 'overview',
                                 })
                               }
-                              className="text-ms-secondary hover:text-ms-brand hover:underline text-left"
+                              className="text-ms-secondary hover:text-ms-link hover:underline text-left"
                             >
                               {cli.name}
                             </button>
@@ -1076,7 +1076,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               onClick={() =>
                 onNavigate({ surface: 'workspace', workspaceId: wsId, destination: 'projects' })
               }
-              className="inline-flex items-center gap-1 text-[11.5px] text-ms-secondary hover:text-ms-brand"
+              className="inline-flex items-center gap-1 text-[11.5px] text-ms-secondary hover:text-ms-link"
             >
               <ArrowLeft className="w-3 h-3" />
               All Projects
@@ -1098,7 +1098,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                       tab: 'overview',
                     })
                   }
-                  className="hover:text-ms-brand hover:underline"
+                  className="hover:text-ms-link hover:underline"
                 >
                   Client: {projectClient.name}
                 </button>
@@ -1138,7 +1138,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                 onClick={() => setTab(t)}
                 className={`px-3 py-1.5 text-[12.5px] transition-colors ${
                   active
-                    ? 'bg-ms-brand-subtle text-ms-brand font-semibold border-b-2 border-ms-brand'
+                    ? 'bg-ms-brand-subtle text-ms-link font-semibold border-b-2 border-ms-brand'
                     : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-secondary'
                 }`}
               >
@@ -1153,7 +1153,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                 onClick={() => setMoreOpen((o) => !o)}
                 className={`px-3 py-1.5 text-[12.5px] inline-flex items-center gap-1 transition-colors ${
                   overflowSelected
-                    ? 'bg-ms-brand-subtle text-ms-brand font-semibold border-b-2 border-ms-brand'
+                    ? 'bg-ms-brand-subtle text-ms-link font-semibold border-b-2 border-ms-brand'
                     : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-secondary'
                 }`}
               >
@@ -1169,7 +1169,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                       onClick={() => setTab(t)}
                       className={`w-full text-left px-3 py-1.5 text-[12px] ${
                         currentTab === t
-                          ? 'bg-ms-brand-subtle text-ms-brand font-semibold'
+                          ? 'bg-ms-brand-subtle text-ms-link font-semibold'
                           : 'text-ms-ink hover:bg-ms-surface-secondary'
                       }`}
                     >
@@ -1512,7 +1512,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                             tab: 'overview',
                           })
                         }
-                        className="text-[13px] font-semibold text-ms-ink hover:text-ms-brand text-left"
+                        className="text-[13px] font-semibold text-ms-ink hover:text-ms-link text-left"
                       >
                         {s.title}
                       </button>

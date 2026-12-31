@@ -188,10 +188,36 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
         </NoticeBanner>
       )}
 
+      {/* Narrow-screen single-column section picker (v3.0 Beyond the mock-ups) */}
+      <div className="lg:hidden bg-ms-surface border border-ms-border rounded-[6px] p-2.5">
+        <label className="block space-y-1">
+          <span className="text-[11.5px] font-semibold text-ms-secondary">Settings section</span>
+          <select
+            aria-label="Select settings section"
+            value={currentSection}
+            onChange={(e) =>
+              onNavigate({
+                surface: 'workspace',
+                workspaceId: workspace.id,
+                destination: 'settings',
+                settingsSection: e.target.value as SettingsSection,
+              })
+            }
+            className="w-full h-9 px-2.5 text-[13px] text-ms-ink"
+          >
+            {visibleSections.map((sec) => (
+              <option key={sec} value={sec}>
+                {SECTION_META[sec].label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-[210px_minmax(0,1fr)] gap-3 items-start">
         <nav
           aria-label="Settings sections"
-          className="bg-ms-surface border border-ms-border p-1.5 flex lg:flex-col gap-0.5 overflow-x-auto"
+          className="hidden lg:flex bg-ms-surface border border-ms-border rounded-[6px] p-1.5 flex-col gap-0.5"
         >
           {visibleSections.map((sec) => {
             const meta = SECTION_META[sec];
@@ -201,6 +227,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
               <button
                 key={sec}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() =>
                   onNavigate({
                     surface: 'workspace',
@@ -209,10 +236,10 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
                     settingsSection: sec,
                   })
                 }
-                className={`flex items-center gap-2 px-2.5 py-1.5 text-[12.5px] font-medium whitespace-nowrap text-left ${
+                className={`flex items-center gap-2 px-2.5 py-2 text-[12.5px] whitespace-nowrap text-left border-l-[3px] cursor-pointer ${
                   active
-                    ? 'bg-ms-brand-subtle text-ms-brand'
-                    : 'text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink'
+                    ? 'bg-ms-brand-subtle text-ms-ink border-l-[var(--msb-action)] font-bold'
+                    : 'text-ms-secondary border-l-transparent font-medium hover:bg-ms-surface-hover hover:text-ms-ink'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />

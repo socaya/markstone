@@ -44,6 +44,7 @@ import { CogoToolsWorkspace } from './components/CogoToolsWorkspace';
 import { DeveloperWorkspace } from './components/DeveloperWorkspace';
 import { ImportPreviewModal } from './components/ImportPreviewModal';
 import { LandRegisterWorkspace } from './components/LandRegisterWorkspace';
+import { MapExplorerWorkspace } from './components/MapExplorerWorkspace';
 import { MapLayersWorkspace } from './components/MapLayersWorkspace';
 import {
   KeyboardShortcutsModal,
@@ -305,7 +306,13 @@ export function App() {
   const [stagedImport, setStagedImport] = useState<StagedImportResult | null>(null);
 
   // Independent Survey Tools commit target (explicit selection required — never implicit overwrite N24!)
-  const [toolsTab, setToolsTab] = useState<'cogo' | 'control-points'>('cogo');
+  const [toolsTab, setToolsTab] = useState<'cogo' | 'control-points'>(() =>
+    initialBootstrap.initialLocation.destination === 'tools' &&
+    (initialBootstrap.initialLocation.tab === 'control-points' ||
+      initialBootstrap.initialLocation.tab === 'points')
+      ? 'control-points'
+      : 'cogo'
+  );
   const [toolsTargetSurveyId, setToolsTargetSurveyId] = useState<string>('');
   const [toolsTargetRevisionId, setToolsTargetRevisionId] = useState<string>('');
 
@@ -347,8 +354,7 @@ export function App() {
   // Theme & Sidebar persistence
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      if (darkTheme) document.documentElement.dataset.theme = 'dark';
-      else delete document.documentElement.dataset.theme;
+      document.documentElement.dataset.theme = darkTheme ? 'dark' : 'light';
     }
     try {
       window.localStorage.setItem('markstone_theme', darkTheme ? 'dark' : 'light');
@@ -426,6 +432,14 @@ export function App() {
         setPlatformState((prev) => ({ ...prev, activeWorkspaceId: targetWs.id }));
       }
       setLocation(parsed);
+      if (parsed.destination === 'tools') {
+        setToolsTab(
+          parsed.tab === 'control-points' || parsed.tab === 'points' ? 'control-points' : 'cogo'
+        );
+      }
+      if (parsed.destination === 'map') {
+        setMapExplorerTab(parsed.tab === 'layers' ? 'layers' : 'map');
+      }
       if (parsed.isLegacyAlias) {
         const canonical = buildCanonicalHash(parsed, activeWorkspace.id);
         window.history.replaceState(null, '', canonical);
@@ -635,7 +649,10 @@ export function App() {
         } else if (normalized.destination === 'map') {
           setMapExplorerTab('map');
         }
-        if (normalized.destination === 'tools' && normalized.tab === 'control-points') {
+        if (
+          normalized.destination === 'tools' &&
+          (normalized.tab === 'control-points' || normalized.tab === 'points')
+        ) {
           setToolsTab('control-points');
         } else if (normalized.destination === 'tools') {
           setToolsTab('cogo');
@@ -1449,8 +1466,93 @@ export function App() {
         assignedSurveyIds.has(s.id))
   );
 
+  const buildParcelContextItems = (p: LocalParcelRecord): ContextMenuItem[] => [
+    {
+      id: 'center-map',
+      label: 'Center & Inspect on Map',
+      icon: <MapIcon className="w-3.5 h-3.5" />,
+      onSelect: () => {
+        handleSelectParcel(p.id);
+        setMobilePlotsPane('map');
+      },
+    },
+    {
+      id: 'edit-in-field',
+      label: 'Edit / Survey in Field Studio',
+      icon: <Edit3 className="w-3.5 h-3.5" />,
+      onSelect: () => handleStartNewSurvey(p.id),
+    },
+    {
+      id: 'primary-markstone',
+      label: 'Primary Markstone & Land Board',
+      icon: <Landmark className="w-3.5 h-3.5" />,
+      onSelect: () => {
+        handleSelectParcel(p.id);
+        setShowInspectorDrawer(true);
+        setMobilePlotsPane('inspector');
+      },
+    },
+    {
+      id: 'print-plan',
+      label: 'Print Deed Plan',
+      icon: <Printer className="w-3.5 h-3.5" />,
+      onSelect: () => {
+        handleSelectParcel(p.id);
+        navigateCanonical({
+          surface: 'workspace',
+          workspaceId: activeWorkspace.id,
+          destination: 'reports',
+          tab: 'print',
+        });
+      },
+    },
+    {
+      id: 'share-plot',
+      label: 'Share / Client Portal Access',
+      icon: <Share2 className="w-3.5 h-3.5" />,
+      dividerBefore: true,
+      onSelect: () => {
+        handleSelectParcel(p.id);
+        const url = `${window.location.origin}${window.location.pathname}#/w/${encodeURIComponent(activeWorkspace.id)}/map?parcel=${encodeURIComponent(p.id)}`;
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(url).catch(() => {});
+        }
+        setNotice({
+          tone: 'success',
+          text: `Copied direct link for "${p.revision.alias}".`,
+        });
+      },
+    },
+    {
+      id: 'duplicate',
+      label: 'Duplicate Plot',
+      icon: <Copy className="w-3.5 h-3.5" />,
+      onSelect: () => handleDuplicateParcel(p),
+    },
+    {
+      id: 'archive',
+      label: p.metadata?.archived ? 'Restore from Archive' : 'Archive Plot',
+      icon: p.metadata?.archived ? <RotateCcw className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />,
+      onSelect: () => handleToggleArchive(p.id),
+    },
+    ...(p.origin !== 'synthetic-fixture' && canEditSurvey
+      ? [
+          {
+            id: 'delete',
+            label: 'Delete Plot',
+            icon: <Trash2 className="w-3.5 h-3.5" />,
+            danger: true,
+            dividerBefore: true,
+            onSelect: () => setConfirmDeleteId(p.id),
+          },
+        ]
+      : []),
+  ];
+
+  const isMapExplorerFullBleed = location.destination === 'map' && scopedValidation.valid;
+
   return (
-    <div className="min-h-screen flex bg-ms-canvas text-ms-ink">
+    <div className={isMapExplorerFullBleed ? 'min-h-screen bg-ms-canvas text-ms-ink' : 'min-h-screen flex bg-ms-canvas text-ms-ink'}>
       <input
         ref={importInputRef}
         type="file"
@@ -1458,6 +1560,104 @@ export function App() {
         className="hidden"
         onChange={handleLocalFileSelected}
       />
+
+      {isMapExplorerFullBleed ? (
+        <MapExplorerWorkspace
+          activeWorkspace={activeWorkspace}
+          platformState={platformState}
+          setPlatformState={setPlatformState}
+          authUser={authUser}
+          darkTheme={darkTheme}
+          onToggleTheme={() => setDarkTheme((d) => !d)}
+          onOpenWorkspaceModal={() => setWorkspaceModalOpen(true)}
+          onOpenAccountModal={() => setAccountOpen(true)}
+          onOpenCommandModal={() => setCommandOpen(true)}
+          onOpenNotifications={() => setNotificationsOpen(true)}
+          notificationCount={workspaceNotifications.length}
+          allowedDestinations={[...sidebarPrimary, ...sidebarFooter].map((item) => ({
+            id: item.id,
+            label: item.label,
+          }))}
+          onNavigateCanonical={navigateCanonical}
+          pendingSyncCount={wsSyncQueue.filter((q) => q.status === 'pending' || q.status === 'failed').length}
+          lastCloudSyncUtc={platformState.lastCloudSyncUtc}
+          workspaceParcels={workspaceParcels}
+          filteredParcels={filteredParcels}
+          selectedParcel={selectedParcel}
+          activeRevision={activeRevision}
+          selectedAnalysis={selectedAnalysis}
+          compareRevision={compareRevision}
+          compareRevisionId={compareRevisionId}
+          wsMapLayers={wsMapLayers}
+          wsSurveyPoints={wsSurveyPoints}
+          linkedPropertyForSelected={linkedPropertyForSelected}
+          areaUnit={areaUnit}
+          lengthUnit={lengthUnit}
+          coordFormat={preferences.coordFormat}
+          selectedEdgeId={selectedEdgeId}
+          focusPartIndex={focusPartIndex}
+          mapsQuotaExceeded={mapsQuotaExceeded}
+          canEditSurvey={canEditSurvey}
+          hasExplicitTarget={Boolean(location.parcelId)}
+          hasOverlap={
+            selectedParcel
+              ? detectPortfolioOverlaps(workspaceParcels).some(
+                  (f) => f.parcelAId === selectedParcel.id || f.parcelBId === selectedParcel.id,
+                )
+              : false
+          }
+          overlapAreaM2={
+            selectedParcel
+              ? detectPortfolioOverlaps(workspaceParcels)
+                  .filter(
+                    (f) => f.parcelAId === selectedParcel.id || f.parcelBId === selectedParcel.id,
+                  )
+                  .reduce((sum, f) => sum + f.sharedAreaM2, 0)
+              : 0
+          }
+          onSelectParcel={handleSelectParcel}
+          onAreaUnitChange={setAreaUnit}
+          onLengthUnitChange={setLengthUnit}
+          onSelectEdge={setSelectedEdgeId}
+          onFocusPart={setFocusPartIndex}
+          onSelectRevision={setSelectedRevisionId}
+          onToggleCompareRevision={setCompareRevisionId}
+          onStartNewSurvey={(pid) => handleStartNewSurvey(pid)}
+          onOpenPrintPlan={(p) => {
+            handleSelectParcel(p.id);
+            navigateCanonical({
+              surface: 'workspace',
+              workspaceId: activeWorkspace.id,
+              destination: 'reports',
+              tab: 'print',
+            });
+          }}
+          onUpdateParcelMetadata={canEditSurvey ? handleUpdateParcelMetadata : undefined}
+          onCreateDrawnParcel={canEditSurvey ? handleCreateDrawnParcel : undefined}
+          onSaveRoadLayer={canEditSurvey ? handleSaveRoadLayer : undefined}
+          onSaveEditedParcel={canEditSurvey ? handleSaveEditedParcel : undefined}
+          onShareParcel={(p) => {
+            const url = `${window.location.origin}${window.location.pathname}#/w/${encodeURIComponent(activeWorkspace.id)}/map?parcel=${encodeURIComponent(p.id)}`;
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(url).catch(() => {});
+            }
+            setNotice({
+              tone: 'success',
+              text: `Copied shareable parcel link for "${p.revision.alias}".`,
+            });
+          }}
+          onDeleteParcel={
+            selectedParcel && selectedParcel.origin !== 'synthetic-fixture' && canEditSurvey
+              ? (id) => setConfirmDeleteId(id)
+              : undefined
+          }
+          onImportFile={() => importInputRef.current?.click()}
+          onBuildParcelContextItems={buildParcelContextItems}
+          onOpenContextMenu={openPortfolioContextMenu}
+          onNotice={(tone, text) => setNotice({ tone, text })}
+        />
+      ) : (
+        <>
 
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
@@ -1484,7 +1684,7 @@ export function App() {
         } ${sidebarCollapsed ? 'w-[60px]' : 'w-[240px]'}`}
       >
         {/* Rail Brand & Collapse */}
-        <div className="h-11 px-2.5 flex items-center justify-between bg-[#131922] shrink-0">
+        <div className="h-12 px-3 flex items-center justify-between bg-[var(--msb-navigation)] border-b border-white/10 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -1494,9 +1694,15 @@ export function App() {
                 destination: 'dashboard',
               })
             }
-            className="flex items-center gap-2 min-w-0 text-left"
+            aria-label="Markstone home"
+            className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
           >
-            <MarkstoneLogo size="sm" compact={sidebarCollapsed} />
+            <MarkstoneLogo
+              layout={sidebarCollapsed ? 'micro' : 'compact'}
+              treatment="reverse"
+              size="sm"
+              accessibilityLabel="Markstone home"
+            />
           </button>
           <button
             type="button"
@@ -1555,7 +1761,7 @@ export function App() {
               type="button"
               onClick={sidebarPrimaryCta.onClick}
               title={sidebarPrimaryCta.label}
-              className={`w-full flex items-center justify-center gap-1.5 h-8 text-[12px] font-semibold bg-ms-brand text-white hover:opacity-95 transition-opacity ${
+              className={`ms-btn-action w-full flex items-center justify-center gap-1.5 h-8 text-[12.5px] font-bold transition-colors cursor-pointer ${
                 sidebarCollapsed ? 'px-0' : 'px-2.5'
               }`}
             >
@@ -1591,8 +1797,8 @@ export function App() {
                       sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
                     } py-2 text-[12.5px] font-medium transition-colors ${
                       active
-                        ? 'bg-ms-brand text-white'
-                        : 'text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white'
+                        ? 'bg-ms-rail-surface text-white border-l-[3px] border-l-[var(--msb-action)] font-bold'
+                        : 'text-ms-rail-text/85 border-l-[3px] border-l-transparent hover:bg-ms-rail-hover hover:text-white'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
@@ -1685,8 +1891,8 @@ export function App() {
                   sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
                 } py-2 text-[12.5px] font-medium transition-colors ${
                   active
-                    ? 'bg-ms-brand text-white'
-                    : 'text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white'
+                    ? 'bg-ms-rail-surface text-white border-l-[3px] border-l-[var(--msb-action)] font-bold'
+                    : 'text-ms-rail-text/85 border-l-[3px] border-l-transparent hover:bg-ms-rail-hover hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -1796,7 +2002,7 @@ export function App() {
               title="Account & sync status"
               className="inline-flex items-center gap-1.5 h-7 px-2 text-[12px] bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover border border-ms-border"
             >
-              <UserIcon className="w-3.5 h-3.5 text-ms-brand" />
+              <UserIcon className="w-3.5 h-3.5 text-ms-link" />
               <span className="hidden md:inline max-w-[120px] truncate">
                 {authUser ? authUser.displayName || authUser.email : 'Local Device'}
               </span>
@@ -1898,7 +2104,7 @@ export function App() {
                         onClick={() => setMapExplorerTab('map')}
                         className={`px-3 py-1 text-[12px] font-medium border-b-2 ${
                           mapExplorerTab === 'map'
-                            ? 'border-ms-brand text-ms-brand'
+                            ? 'border-ms-brand text-ms-link'
                             : 'border-transparent text-ms-secondary hover:text-ms-ink'
                         }`}
                       >
@@ -1911,7 +2117,7 @@ export function App() {
                         onClick={() => setMapExplorerTab('layers')}
                         className={`px-3 py-1 text-[12px] font-medium border-b-2 ${
                           mapExplorerTab === 'layers'
-                            ? 'border-ms-brand text-ms-brand'
+                            ? 'border-ms-brand text-ms-link'
                             : 'border-transparent text-ms-secondary hover:text-ms-ink'
                         }`}
                       >
@@ -1927,7 +2133,7 @@ export function App() {
                               type="button"
                               onClick={() => setPlotsMapView('satellite')}
                               className={`px-2 py-0.5 text-[11.5px] font-medium ${
-                                plotsMapView === 'satellite' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                                plotsMapView === 'satellite' ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                               }`}
                             >
                               Satellite GIS
@@ -1936,7 +2142,7 @@ export function App() {
                               type="button"
                               onClick={() => setPlotsMapView('vector')}
                               className={`px-2 py-0.5 text-[11.5px] font-medium ${
-                                plotsMapView === 'vector' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                                plotsMapView === 'vector' ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                               }`}
                             >
                               CAD Vector
@@ -2009,7 +2215,7 @@ export function App() {
                             onClick={() => setMobilePlotsPane(pane)}
                             className={`flex-1 py-1 text-[11.5px] font-medium capitalize ${
                               mobilePlotsPane === pane
-                                ? 'bg-ms-brand text-white'
+                                ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                                 : 'bg-ms-surface-secondary text-ms-secondary'
                             }`}
                           >
@@ -2052,7 +2258,7 @@ export function App() {
                                 type="button"
                                 onClick={() => setShowArchived((a) => !a)}
                                 className={`h-7 px-2 text-[11px] flex items-center gap-1 ${
-                                  showArchived ? 'bg-ms-brand text-white' : 'bg-ms-surface-secondary text-ms-secondary'
+                                  showArchived ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'bg-ms-surface-secondary text-ms-secondary'
                                 }`}
                               >
                                 <Archive className="w-3 h-3" />
@@ -2179,7 +2385,7 @@ export function App() {
                                         <span className="text-[12px] font-semibold text-ms-ink truncate">
                                           {p.revision.alias}
                                         </span>
-                                        <span className="font-mono text-[10.5px] font-semibold text-ms-brand shrink-0">
+                                        <span className="font-mono text-[10.5px] font-semibold text-ms-link shrink-0">
                                           {formatArea(p.revision.metrics.netM2, areaUnit)}
                                         </span>
                                       </div>
@@ -2683,7 +2889,7 @@ export function App() {
                         onClick={() => setToolsTab('cogo')}
                         className={`px-3 py-1 text-[12.5px] font-medium border-b-2 ${
                           toolsTab === 'cogo'
-                            ? 'border-ms-brand text-ms-brand'
+                            ? 'border-ms-brand text-ms-link'
                             : 'border-transparent text-ms-secondary hover:text-ms-ink'
                         }`}
                       >
@@ -2696,7 +2902,7 @@ export function App() {
                         onClick={() => setToolsTab('control-points')}
                         className={`px-3 py-1 text-[12.5px] font-medium border-b-2 ${
                           toolsTab === 'control-points'
-                            ? 'border-ms-brand text-ms-brand'
+                            ? 'border-ms-brand text-ms-link'
                             : 'border-transparent text-ms-secondary hover:text-ms-ink'
                         }`}
                       >
@@ -2927,6 +3133,8 @@ export function App() {
           )}
         </main>
       </div>
+        </>
+      )}
 
       {/* Overlays & Modals */}
       <QuickCommandModal

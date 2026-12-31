@@ -315,7 +315,7 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
                 onClick={() => onSelectSection(item.id)}
                 className={`w-full flex items-center gap-2 px-2.5 py-2 text-[12.5px] text-left transition-colors ${
                   active
-                    ? 'bg-ms-brand-subtle text-ms-brand font-semibold'
+                    ? 'bg-ms-brand-subtle text-ms-link font-semibold'
                     : 'text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink'
                 }`}
               >
@@ -372,7 +372,7 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
                 </div>
                 <div className="bg-ms-surface border border-ms-border p-3.5">
                   <div className="text-ms-muted">Monthly Quota Usage</div>
-                  <div className="text-lg font-mono font-bold text-ms-brand mt-0.5">
+                  <div className="text-lg font-mono font-bold text-ms-link mt-0.5">
                     {usage ? `${usage.requestsRecorded} / ${usage.monthlyRequestLimit.toLocaleString()}` : '—'}
                   </div>
                 </div>

@@ -1400,7 +1400,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
               Property Register ({filteredProperties.length}
               {filteredProperties.length !== properties.length ? ` of ${properties.length}` : ''})
             </span>
-            <Building className="w-3.5 h-3.5 text-ms-brand" />
+            <Building className="w-3.5 h-3.5 text-ms-link" />
           </div>
 
           <div className="p-2 bg-ms-surface-secondary/50 flex items-center gap-1.5">
@@ -1457,7 +1457,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2 text-[12.5px]">
                       <span className="font-semibold text-ms-ink truncate">{prop.title}</span>
-                      <span className="font-mono text-[11.5px] tabular-nums font-semibold text-ms-brand shrink-0">
+                      <span className="font-mono text-[11.5px] tabular-nums font-semibold text-ms-link shrink-0">
                         {formatArea(totalM2, areaUnit)}
                       </span>
                     </div>
@@ -1552,7 +1552,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-[11.5px]">
                   <div className="bg-ms-surface px-2.5 py-1.5">
                     <div className="text-[10.5px] text-ms-muted">Measured WGS84 Area</div>
-                    <div className="font-mono font-semibold text-[13px] tabular-nums text-ms-brand mt-0.5">
+                    <div className="font-mono font-semibold text-[13px] tabular-nums text-ms-link mt-0.5">
                       {formatArea(computeLinkedAreaM2(selectedProp), areaUnit)}
                     </div>
                   </div>
@@ -1607,7 +1607,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                         onClick={() => setDetailTab(t.id)}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors ${
                           detailTab === t.id
-                            ? 'bg-ms-brand text-white'
+                            ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                             : 'text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink'
                         }`}
                       >
@@ -1891,7 +1891,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                       </div>
                       <div>
                         <dt className="text-ms-muted">Declared Consideration</dt>
-                        <dd className="font-mono font-semibold tabular-nums text-ms-brand mt-0.5">
+                        <dd className="font-mono font-semibold tabular-nums text-ms-link mt-0.5">
                           {typeof selectedProp.purchasePriceAmount === 'number'
                             ? `${selectedProp.purchasePriceCurrency ?? 'UGX'} ${selectedProp.purchasePriceAmount.toLocaleString()}`
                             : '—'}
@@ -1910,7 +1910,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                   <section className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-display text-[13px] font-semibold text-ms-ink flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-ms-brand" />
+                        <Clock className="w-3.5 h-3.5 text-ms-link" />
                         Ownership Transfer &amp; Mutation Timeline ({(selectedProp.mutationHistory ?? []).length})
                       </h3>
                       {canManage && (
@@ -2019,7 +2019,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                           <div key={m.id} className="p-2.5 bg-ms-surface-secondary text-xs flex flex-wrap items-start justify-between gap-2">
                             <div className="space-y-0.5">
                               <div className="font-semibold text-ms-ink">
-                                <span className="uppercase text-[10px] font-mono text-ms-brand mr-1.5">
+                                <span className="uppercase text-[10px] font-mono text-ms-link mr-1.5">
                                   {m.eventType.replace(/_/g, ' ')}
                                 </span>
                                 {m.notes}
@@ -2274,7 +2274,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                           cell: (doc) => (
                             <>
                               <div className="font-semibold text-ms-ink">{doc.title}</div>
-                              <div className="text-[11px] text-ms-brand font-medium">
+                              <div className="text-[11px] text-ms-link font-medium">
                                 {labelFor(DOC_CATEGORY_OPTIONS, doc.category)}
                               </div>
                               {doc.notes && (
@@ -2368,7 +2368,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handlePreviewDocument(doc)}
-                                    className="inline-flex items-center gap-1 text-ms-ink font-medium hover:text-ms-brand"
+                                    className="inline-flex items-center gap-1 text-ms-ink font-medium hover:text-ms-link"
                                     title="Preview attached document"
                                     aria-label={`Preview ${doc.title}`}
                                   >
@@ -2378,7 +2378,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleDownloadDocument(doc)}
-                                    className="inline-flex items-center gap-1 text-ms-brand font-medium hover:underline"
+                                    className="inline-flex items-center gap-1 text-ms-link font-medium hover:underline"
                                     aria-label={`Download ${doc.title}`}
                                   >
                                     <Download className="w-3.5 h-3.5" />
@@ -2411,7 +2411,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                 <div className="p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <h3 className="font-display text-[13px] font-semibold text-ms-ink flex items-center gap-1.5">
-                      <Link2 className="w-3.5 h-3.5 text-ms-brand" />
+                      <Link2 className="w-3.5 h-3.5 text-ms-link" />
                       Linked Measured WGS84 Parcels ({selectedProp.linkedParcelIds.length})
                     </h3>
                     {!canManage && (
@@ -2453,7 +2453,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                             <button
                               type="button"
                               onClick={() => onOpenParcel(p.id)}
-                              className="inline-flex items-center gap-1 text-xs text-ms-brand hover:underline font-medium"
+                              className="inline-flex items-center gap-1 text-xs text-ms-link hover:underline font-medium"
                             >
                               <MapPin className="w-3.5 h-3.5" />
                               GIS Map
@@ -2523,7 +2523,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                   <a
                     href={previewDoc.url}
                     download={previewDoc.fileName || 'document'}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-ms-brand text-white font-medium"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-ms-brand text-ms-brand-fg font-semibold font-medium"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download File

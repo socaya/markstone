@@ -373,7 +373,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
           <>
             {onSyncNow && (
               <Button variant="secondary" size="sm" disabled={syncBusy} onClick={() => void onSyncNow()}>
-                <CloudUpload className="w-3.5 h-3.5 text-ms-brand" />
+                <CloudUpload className="w-3.5 h-3.5 text-ms-link" />
                 {syncBusy ? 'Syncing…' : lastCloudSyncUtc ? 'Synced' : 'Sync Now'}
               </Button>
             )}
@@ -418,7 +418,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             <span>{isPersonal ? 'My Land Portfolio' : 'Land & Properties'}</span>
             <ArrowUpRight className="w-3.5 h-3.5 text-ms-muted opacity-0 group-hover:opacity-100" />
           </div>
-          <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-brand">
+          <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-link">
             {formatArea(totalNetAreaM2, areaUnit)}
           </div>
           <div className="text-[11.5px] text-ms-muted">
@@ -606,7 +606,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
         <div className="flex flex-wrap items-center gap-1.5">
           {canEdit && (
             <Button variant="outline" size="sm" onClick={onStartNewSurvey}>
-              <Compass className="w-3.5 h-3.5 text-ms-brand" />
+              <Compass className="w-3.5 h-3.5 text-ms-link" />
               New Survey
             </Button>
           )}
@@ -623,7 +623,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                 })
               }
             >
-              <Briefcase className="w-3.5 h-3.5 text-ms-brand" />
+              <Briefcase className="w-3.5 h-3.5 text-ms-link" />
               My Assignments ({visibleSurveys.filter((s) => assignedSurveyIds.has(s.id)).length})
             </Button>
           )}
@@ -640,7 +640,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                 })
               }
             >
-              <ClipboardCheck className="w-3.5 h-3.5 text-ms-brand" />
+              <ClipboardCheck className="w-3.5 h-3.5 text-ms-link" />
               Review Queue ({reviewQueueSurveys.length})
             </Button>
           )}
@@ -655,7 +655,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
               })
             }
           >
-            <Calculator className="w-3.5 h-3.5 text-ms-brand" />
+            <Calculator className="w-3.5 h-3.5 text-ms-link" />
             Survey Tools (COGO &amp; CRS)
           </Button>
           <Button
@@ -669,7 +669,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
               })
             }
           >
-            <FileOutput className="w-3.5 h-3.5 text-ms-brand" />
+            <FileOutput className="w-3.5 h-3.5 text-ms-link" />
             Reports &amp; Exports
           </Button>
         </div>
@@ -727,7 +727,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <StatusIndicator status={st.key} label={st.label} />
-                      <span className="text-[11.5px] font-medium text-ms-brand">
+                      <span className="text-[11.5px] font-medium text-ms-link">
                         {s.status === 'draft' || s.status === 'changes_requested' ? 'Resume' : 'Open'}
                       </span>
                     </div>
@@ -878,7 +878,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                           e.stopPropagation();
                           onOpenParcel(p.id);
                         }}
-                        className="text-ms-brand hover:underline font-medium"
+                        className="text-ms-link hover:underline font-medium"
                       >
                         Open
                       </button>
@@ -905,7 +905,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
         <section className="bg-ms-surface border border-ms-border flex flex-col">
           <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between gap-2">
             <h2 className="text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5 text-ms-brand" />
+              <Activity className="w-3.5 h-3.5 text-ms-link" />
               {isPersonal ? 'Recent Local Activity' : canReadAudit ? 'Workspace Audit Activity' : 'Deliverables & Sync'}
             </h2>
             {!isPersonal && canReadAudit && (

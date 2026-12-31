@@ -659,7 +659,7 @@ export function hydratePulledWorkspaceBundle(params: {
         geojson: (l.geojsonJson as MapLayerRecord['geojson']) ?? null,
         visible: Boolean(l.visible),
         opacity: Number(l.opacity ?? 0.75),
-        color: String(l.color ?? '#2451a6'),
+        color: String(l.color ?? '#2354AC'),
         offlineCachedTiles: Number(l.offlineCachedTiles ?? 0),
         bounds: (l.boundsJson as MapLayerRecord['bounds']) ?? null,
         createdAtUtc: String(l.createdAt ?? new Date().toISOString()),

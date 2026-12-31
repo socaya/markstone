@@ -892,7 +892,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                   onClick={() => setMode(m.id)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
                     mode === m.id
-                      ? 'bg-ms-brand text-white'
+                      ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                       : 'text-ms-ink hover:text-ms-ink'
                   }`}
                 >
@@ -906,7 +906,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                 type="button"
                 onClick={onStartRemoteSatellitePlot}
                 title="Open live satellite imagery to create points & edges directly over visible plots and save as a plot"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 bg-ms-brand/10 text-ms-brand hover:bg-ms-brand hover:text-white transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 bg-ms-brand/10 text-ms-link hover:bg-ms-brand hover:text-ms-brand-fg transition-colors"
               >
                 <Globe className="w-3.5 h-3.5" />
                 Plot from Satellite
@@ -959,7 +959,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                   setTenure(recoverableDraft.tenure as PropertyMetadata['tenure']);
                   setRecoverableDraft(null);
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-ms-brand text-white font-medium"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-ms-brand text-ms-brand-fg font-semibold font-medium"
               >
                 <RotateCcw className="w-3 h-3" />
                 Restore Draft
@@ -1246,7 +1246,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
 
           {/* Top-right North Indicator */}
           <div className="absolute top-3 right-3 px-2.5 py-1.5 rounded-md bg-white/95 border border-ms-border text-[11px] font-mono text-ms-ink flex items-center gap-1.5">
-            <Compass className="w-3.5 h-3.5 text-ms-brand" />
+            <Compass className="w-3.5 h-3.5 text-ms-link" />
             <span>True North · WGS84</span>
           </div>
         </div>
@@ -1294,7 +1294,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               type="button"
               onClick={handleSave}
               disabled={!liveBuild || !liveBuild.analysis.valid}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md bg-ms-brand text-white hover:bg-ms-brand-hover disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md bg-ms-brand text-ms-brand-fg font-semibold hover:bg-ms-brand-hover disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
             >
               <Save className="w-3.5 h-3.5" />
               {editingParcel ? 'Save New Revision' : 'Save Plot Locally'}
@@ -1485,7 +1485,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       type="button"
                       onClick={() => setManualCrs(c.id)}
                       className={`px-2 py-0.5 text-[11px] font-medium ${
-                        manualCrs === c.id ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                        manualCrs === c.id ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                       }`}
                     >
                       {c.label}
@@ -1645,7 +1645,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
 
               <button
                 type="submit"
-                className="w-full py-2 px-3 rounded-md bg-ms-brand text-white font-medium hover:bg-ms-brand-hover"
+                className="w-full py-2 px-3 rounded-md bg-ms-brand text-ms-brand-fg font-semibold font-medium hover:bg-ms-brand-hover"
               >
                 Append Corner to Active Ring
               </button>
@@ -1741,7 +1741,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       { id: `l-${Date.now()}`, bearingDeg: 90, distanceM: 50 },
                     ])
                   }
-                  className="text-ms-brand hover:underline font-medium inline-flex items-center gap-1"
+                  className="text-ms-link hover:underline font-medium inline-flex items-center gap-1"
                 >
                   <Plus className="w-3 h-3" /> Add Traverse Leg (Azimuth ° / Metres)
                 </button>
@@ -1776,7 +1776,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={handleApplyTraverse}
-                className="w-full py-2 px-3 rounded-md bg-ms-brand text-white font-medium hover:bg-ms-brand-hover"
+                className="w-full py-2 px-3 rounded-md bg-ms-brand text-ms-brand-fg font-semibold font-medium hover:bg-ms-brand-hover"
               >
                 Commit Traverse Corners to Active Ring
               </button>
@@ -1812,7 +1812,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                     setGnssSource('simulator');
                   }}
                   className={`py-1 text-[11px] font-medium ${
-                    gnssSource === 'simulator' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                    gnssSource === 'simulator' ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                   }`}
                 >
                   Simulator
@@ -1825,7 +1825,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                     setGnssSource('device');
                   }}
                   className={`py-1 text-[11px] font-medium ${
-                    gnssSource === 'device' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                    gnssSource === 'device' ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                   }`}
                 >
                   Device GPS
@@ -1838,7 +1838,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                     setGnssSource('serial');
                   }}
                   className={`inline-flex items-center justify-center gap-1 py-1 text-[11px] font-medium ${
-                    gnssSource === 'serial' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                    gnssSource === 'serial' ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                   }`}
                 >
                   <Usb className="w-3 h-3" />
@@ -1862,7 +1862,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                     className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] text-ms-ink hover:bg-ms-surface-hover"
                   >
                     <span className="inline-flex items-center gap-1.5 font-semibold">
-                      <Radio className="w-3.5 h-3.5 text-ms-brand" />
+                      <Radio className="w-3.5 h-3.5 text-ms-link" />
                       RTK Receiver Configuration
                     </span>
                     <span className="text-ms-muted font-mono text-[10px]">
@@ -2045,7 +2045,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                 <div className="p-2 bg-ms-surface-secondary space-y-1.5 text-[11px]">
                   <label className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-ms-ink font-medium">
-                      <Footprints className="w-3.5 h-3.5 text-ms-brand" />
+                      <Footprints className="w-3.5 h-3.5 text-ms-link" />
                       Perimeter Walk-Track Auto-Log
                     </span>
                     <input
@@ -2126,7 +2126,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={startGnssSession}
-                    className="flex-1 py-2 px-3 rounded-md border border-ms-brand text-ms-brand font-medium hover:bg-ms-brand-subtle"
+                    className="flex-1 py-2 px-3 rounded-md border border-ms-brand text-ms-link font-medium hover:bg-ms-brand-subtle"
                   >
                     Start Occupation
                   </button>
@@ -2143,7 +2143,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                   type="button"
                   disabled={gnssEval.state !== 'ready'}
                   onClick={handleCommitGnssCorner}
-                  className="flex-1 py-2 px-3 rounded-md bg-ms-brand text-white font-medium hover:bg-ms-brand-hover disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex-1 py-2 px-3 rounded-md bg-ms-brand text-ms-brand-fg font-semibold font-medium hover:bg-ms-brand-hover disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Mark Corner #{activeRingPoints.length + 1}
                 </button>
@@ -2197,7 +2197,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
 
             {liveBuild && liveBuild.analysis.valid && (
               <div className="p-2 rounded-md bg-ms-brand-subtle border border-ms-brand/25 text-ms-ink text-[11px] flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-ms-brand shrink-0" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-ms-link shrink-0" />
                 <span>Topology valid · ready to save as canonical WGS84 v1 revision.</span>
               </div>
             )}
@@ -2240,7 +2240,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                             type="button"
                             onClick={() => handleSaveInlineVertexEdit(idx)}
                             aria-label="Apply coordinate edit"
-                            className="p-1 text-ms-brand hover:bg-ms-brand-subtle rounded"
+                            className="p-1 text-ms-link hover:bg-ms-brand-subtle rounded"
                           >
                             <Check className="w-3.5 h-3.5" />
                           </button>
@@ -2290,7 +2290,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                                 setEditLat(String(pt[1]));
                               }}
                               aria-label={`Edit corner ${idx + 1} coordinates`}
-                              className="p-1 text-ms-muted hover:text-ms-brand"
+                              className="p-1 text-ms-muted hover:text-ms-link"
                             >
                               <Edit3 className="w-3 h-3" />
                             </button>
@@ -2322,7 +2322,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                               placeholder="Monument tag (e.g. Markstone #1 / Iron Pin)"
                               className="flex-1 h-6 px-1.5 bg-ms-surface-secondary text-ms-ink text-[10.5px]"
                             />
-                            <label className="inline-flex items-center gap-1 px-1.5 h-6 bg-ms-surface-secondary text-ms-brand cursor-pointer hover:bg-ms-surface-hover shrink-0">
+                            <label className="inline-flex items-center gap-1 px-1.5 h-6 bg-ms-surface-secondary text-ms-link cursor-pointer hover:bg-ms-surface-hover shrink-0">
                               <Camera className="w-3 h-3" />
                               <span>{meta?.photoName ? 'Photo Saved' : 'Photo'}</span>
                               <input

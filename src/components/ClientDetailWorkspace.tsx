@@ -462,7 +462,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
               onClick={() =>
                 onNavigate({ surface: 'workspace', workspaceId, destination: 'clients' })
               }
-              className="inline-flex items-center gap-1 text-[11.5px] text-ms-secondary hover:text-ms-brand"
+              className="inline-flex items-center gap-1 text-[11.5px] text-ms-secondary hover:text-ms-link"
             >
               <ArrowLeft className="w-3 h-3" />
               All Clients
@@ -506,7 +506,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                 onClick={() => setTab(t)}
                 className={`px-3 py-1.5 text-[12.5px] transition-colors ${
                   active
-                    ? 'bg-ms-brand-subtle text-ms-brand font-semibold border-b-2 border-ms-brand'
+                    ? 'bg-ms-brand-subtle text-ms-link font-semibold border-b-2 border-ms-brand'
                     : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-secondary'
                 }`}
               >
@@ -522,7 +522,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                 onClick={() => setMoreOpen((o) => !o)}
                 className={`px-3 py-1.5 text-[12.5px] inline-flex items-center gap-1 transition-colors ${
                   overflowSelected
-                    ? 'bg-ms-brand-subtle text-ms-brand font-semibold border-b-2 border-ms-brand'
+                    ? 'bg-ms-brand-subtle text-ms-link font-semibold border-b-2 border-ms-brand'
                     : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-secondary'
                 }`}
               >
@@ -538,7 +538,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                       onClick={() => setTab(t)}
                       className={`w-full text-left px-3 py-1.5 text-[12px] ${
                         currentTab === t
-                          ? 'bg-ms-brand-subtle text-ms-brand font-semibold'
+                          ? 'bg-ms-brand-subtle text-ms-link font-semibold'
                           : 'text-ms-ink hover:bg-ms-surface-secondary'
                       }`}
                     >
@@ -625,7 +625,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                             tab: 'overview',
                           })
                         }
-                        className="text-[12.5px] font-semibold text-ms-ink hover:text-ms-brand"
+                        className="text-[12.5px] font-semibold text-ms-ink hover:text-ms-link"
                       >
                         {p.code} · {p.title}
                       </button>

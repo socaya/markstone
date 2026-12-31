@@ -72,7 +72,7 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
           </div>
           <div>
             <dt className="text-ms-muted">WGS84 Net Area / Outer</dt>
-            <dd className="font-mono tabular-nums font-semibold text-ms-brand mt-0.5">
+            <dd className="font-mono tabular-nums font-semibold text-ms-link mt-0.5">
               {formatArea(metrics.netM2, areaUnit)} · {formatLength(metrics.outerM, lengthUnit)}
             </dd>
           </div>

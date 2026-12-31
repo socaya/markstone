@@ -596,7 +596,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowInlineCreateProject((v) => !v)}
-                        className="text-[11.5px] font-medium text-ms-brand hover:underline"
+                        className="text-[11.5px] font-medium text-ms-link hover:underline"
                       >
                         {showInlineCreateProject ? 'Cancel new project' : '+ Create project'}
                       </button>
@@ -723,7 +723,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                   onClick={() => setStatusFilter(st)}
                   className={`px-2.5 py-1 text-[12px] font-medium ${
                     statusFilter === st
-                      ? 'bg-ms-brand text-white'
+                      ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                       : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
                   }`}
                 >
@@ -1744,7 +1744,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                   onClick={() => navigateTab(tab)}
                   className={`px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap border-b-2 transition-colors ${
                     isActive
-                      ? 'border-ms-brand text-ms-brand'
+                      ? 'border-ms-brand text-ms-link'
                       : 'border-transparent text-ms-secondary hover:text-ms-ink'
                   }`}
                 >
@@ -1759,7 +1759,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                 role="tab"
                 aria-selected
                 onClick={() => navigateTab(currentTab)}
-                className="px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap border-b-2 border-ms-brand text-ms-brand"
+                className="px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap border-b-2 border-ms-brand text-ms-link"
               >
                 {TAB_LABELS[currentTab]}
               </button>
@@ -1784,7 +1784,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                       type="button"
                       onClick={() => navigateTab(tab)}
                       className={`w-full text-left px-3 py-1.5 text-[12.5px] hover:bg-ms-surface-hover ${
-                        currentTab === tab ? 'font-semibold text-ms-brand bg-ms-brand-subtle' : 'text-ms-ink'
+                        currentTab === tab ? 'font-semibold text-ms-link bg-ms-brand-subtle' : 'text-ms-ink'
                       }`}
                     >
                       {TAB_LABELS[tab]}
@@ -1879,7 +1879,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                     {parentProject ? (
                       <button
                         type="button"
-                        className="text-ms-brand hover:underline"
+                        className="text-ms-link hover:underline"
                         onClick={() =>
                           onNavigate({
                             surface: 'workspace',
@@ -1904,7 +1904,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                   {activeSurvey.parcelId ? (
                     <button
                       type="button"
-                      className="text-ms-brand hover:underline"
+                      className="text-ms-link hover:underline"
                       onClick={() =>
                         onNavigate({
                           surface: 'workspace',
@@ -1951,7 +1951,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                   type="button"
                   onClick={() => setMapMode(m)}
                   className={`px-2.5 py-1 text-[12px] font-medium ${
-                    mapMode === m ? 'bg-ms-brand text-white' : 'text-ms-secondary hover:text-ms-ink'
+                    mapMode === m ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary hover:text-ms-ink'
                   }`}
                 >
                   {m === 'satellite'
@@ -1973,7 +1973,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
           {mapMode === 'coords' ? (
             <section className="bg-ms-surface border border-ms-border p-3 space-y-2">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-ms-ink">
-                <Table2 className="w-4 h-4 text-ms-brand" />
+                <Table2 className="w-4 h-4 text-ms-link" />
                 Accessible Vertex &amp; Edge Schedule ({revLabel})
               </div>
               <Table<NonNullable<typeof surveyAnalysis>['edges'][number]>
@@ -2661,7 +2661,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
       {currentTab === 'history' && (
         <section className="bg-ms-surface border border-ms-border p-4 space-y-3">
           <h2 className="text-[14px] font-semibold text-ms-ink flex items-center gap-1.5">
-            <History className="w-4 h-4 text-ms-brand" />
+            <History className="w-4 h-4 text-ms-link" />
             Revision Lineage ({activeSurvey.revisions.length})
           </h2>
 

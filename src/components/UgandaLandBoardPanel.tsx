@@ -15,6 +15,7 @@ import {
   UGANDA_LAND_BOARD_STAGES,
   UGANDA_TENURE_POLICIES,
   buildUgandaDeedPlanSummaryText,
+  classifySurveyPointProvenance,
   computePrimaryMarkstoneTie,
   evaluateUgandaLandBoardCompliance,
   isPrimaryMarkstonePoint,
@@ -182,7 +183,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
       <div className="p-2.5 bg-ms-surface-secondary space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 font-semibold text-ms-ink">
-            <Landmark className="w-3.5 h-3.5 text-ms-brand" />
+            <Landmark className="w-3.5 h-3.5 text-ms-link" />
             <span>Uganda Survey &amp; Land Board (MLHUD / NLIS)</span>
             <InfoHint
               label="Uganda Survey & Land Board Alignment"
@@ -190,7 +191,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
               align="right"
             />
           </div>
-          <span className="font-mono font-semibold text-ms-brand tabular-nums">
+          <span className="font-mono font-semibold text-ms-link tabular-nums">
             {audit.readinessPct}% ready
           </span>
         </div>
@@ -209,14 +210,14 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
       <div className="p-2.5 bg-ms-surface border border-ms-border space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold text-ms-ink inline-flex items-center gap-1.5">
-            <MapPin className="w-3.5 h-3.5 text-ms-brand" />
+            <MapPin className="w-3.5 h-3.5 text-ms-link" />
             Primary Markstone Reference Tie
           </span>
           {onOpenPrimaryMarkstones && (
             <button
               type="button"
               onClick={onOpenPrimaryMarkstones}
-              className="text-[11px] font-medium text-ms-brand hover:underline cursor-pointer"
+              className="text-[11px] font-medium text-ms-link hover:underline cursor-pointer"
             >
               Manage stations
             </button>
@@ -245,7 +246,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
             <button
               type="button"
               onClick={() => setPrimaryMarkstoneId(tie.station.id)}
-              className="px-2.5 h-8 bg-ms-brand text-white text-[11px] font-medium hover:bg-ms-brand-hover whitespace-nowrap cursor-pointer"
+              className="px-2.5 h-8 bg-ms-brand text-ms-brand-fg font-semibold text-[11px] font-medium hover:bg-ms-brand-hover whitespace-nowrap cursor-pointer"
             >
               Link {tie.station.code}
             </button>
@@ -257,7 +258,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
             <div>
               <div className="text-[10px] text-ms-muted uppercase">Tie Vector (Station → P1)</div>
               <div className="font-mono font-semibold text-ms-ink inline-flex items-center gap-1">
-                <Compass className="w-3 h-3 text-ms-brand" />
+                <Compass className="w-3 h-3 text-ms-link" />
                 {tie.tieDistanceM.toFixed(2)} m @ {formatBearing(tie.forwardBearingDeg)}
               </div>
             </div>
@@ -272,9 +273,16 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
                 {tie.deltaArcNorthingM.toFixed(2)} m
               </div>
             </div>
-            <div className="col-span-2 text-[10.5px] text-ms-secondary">
-              Station: <strong>{tie.station.code}</strong> ({tie.station.authority || 'Control'}) ·
-              E {tie.stationArc1960.easting.toFixed(2)} / N {tie.stationArc1960.northing.toFixed(2)}
+            <div className="col-span-2 text-[10.5px] text-ms-secondary flex flex-wrap items-center gap-1.5">
+              <span>
+                Station: <strong>{tie.station.code}</strong> ({tie.station.authority || 'Control'}) ·
+                E {tie.stationArc1960.easting.toFixed(2)} / N {tie.stationArc1960.northing.toFixed(2)}
+              </span>
+              {classifySurveyPointProvenance(tie.station).kind === 'synthetic_sample' && (
+                <span className="px-1.5 py-0.5 rounded bg-ms-warning-subtle text-ms-warning font-bold">
+                  Sample reference · unverified
+                </span>
+              )}
             </div>
           </div>
         ) : (
@@ -470,7 +478,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
       {/* Live Policy Checklist */}
       <div className="p-2.5 bg-ms-surface border border-ms-border space-y-1.5">
         <div className="font-semibold text-ms-ink inline-flex items-center gap-1.5">
-          <ShieldCheck className="w-3.5 h-3.5 text-ms-brand" />
+          <ShieldCheck className="w-3.5 h-3.5 text-ms-link" />
           Survey &amp; Land Board Compliance Checks ({audit.passedCount}/{audit.totalCount})
         </div>
         <div className="divide-y divide-ms-border">
@@ -506,7 +514,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
           onClick={handleCopySummary}
           className="inline-flex items-center gap-1.5 px-2.5 h-7 bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover text-[11px] font-medium cursor-pointer"
         >
-          {copiedSummary ? <Check className="w-3.5 h-3.5 text-ms-brand" /> : <Copy className="w-3.5 h-3.5" />}
+          {copiedSummary ? <Check className="w-3.5 h-3.5 text-ms-link" /> : <Copy className="w-3.5 h-3.5" />}
           {copiedSummary ? 'Copied JRJ Summary' : 'Copy JRJ / Deed Summary'}
         </button>
 
@@ -514,7 +522,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
           <button
             type="button"
             onClick={handleSave}
-            className="inline-flex items-center gap-1.5 px-3 h-7 bg-ms-brand text-white hover:bg-ms-brand-hover text-[11px] font-medium cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 h-7 bg-ms-brand text-ms-brand-fg font-semibold hover:bg-ms-brand-hover text-[11px] font-medium cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             Save Land Board Record

@@ -186,7 +186,7 @@ export function SavedViews<State>({
         aria-label="Saved filter views"
         className="inline-flex items-center gap-1.5 h-7 px-2 text-[11.5px] font-medium bg-ms-surface border border-ms-border text-ms-ink hover:bg-ms-surface-hover whitespace-nowrap"
       >
-        <BookmarkPlus className="w-3.5 h-3.5 text-ms-brand" />
+        <BookmarkPlus className="w-3.5 h-3.5 text-ms-link" />
         <span className="max-w-[160px] truncate">{triggerLabel}</span>
         <ChevronDown className="w-3 h-3 text-ms-muted" />
       </button>
@@ -233,7 +233,7 @@ export function SavedViews<State>({
                         <button
                           type="submit"
                           aria-label="Save new name"
-                          className="p-1 text-ms-brand hover:bg-ms-surface-hover"
+                          className="p-1 text-ms-link hover:bg-ms-surface-hover"
                         >
                           <Check className="w-3.5 h-3.5" />
                         </button>
@@ -262,7 +262,7 @@ export function SavedViews<State>({
                           className="flex-1 flex items-center gap-1.5 px-1.5 py-1 text-left text-ms-ink hover:bg-ms-surface-hover"
                         >
                           <Check
-                            className={`w-3 h-3 ${isActive ? 'text-ms-brand' : 'opacity-0'}`}
+                            className={`w-3 h-3 ${isActive ? 'text-ms-link' : 'opacity-0'}`}
                             aria-hidden
                           />
                           <span className="flex-1 truncate">{v.name}</span>
@@ -315,7 +315,7 @@ export function SavedViews<State>({
               <button
                 type="submit"
                 disabled={!canSave || nameDraft.trim().length === 0}
-                className="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-medium bg-ms-brand text-white disabled:opacity-40 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-medium bg-ms-brand text-ms-brand-fg font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <BookmarkPlus className="w-3 h-3" />
                 Save

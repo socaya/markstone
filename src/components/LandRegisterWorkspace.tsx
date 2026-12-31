@@ -299,7 +299,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                 onClick={() =>
                   onNavigate({ surface: 'workspace', workspaceId: wsId, destination: 'land' })
                 }
-                className="inline-flex items-center gap-1 text-[11.5px] text-ms-secondary hover:text-ms-brand"
+                className="inline-flex items-center gap-1 text-[11.5px] text-ms-secondary hover:text-ms-link"
               >
                 <ArrowLeft className="w-3 h-3" />
                 {isPersonal ? 'My Land' : 'Land & Properties'}
@@ -363,7 +363,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                 }
                 className={`px-3 py-1.5 text-[12.5px] ${
                   currentParcelTab === t
-                    ? 'bg-ms-brand-subtle text-ms-brand font-semibold border-b-2 border-ms-brand'
+                    ? 'bg-ms-brand-subtle text-ms-link font-semibold border-b-2 border-ms-brand'
                     : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-secondary'
                 }`}
               >
@@ -567,7 +567,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                             tab: 'overview',
                           })
                         }
-                        className="font-semibold text-ms-ink hover:text-ms-brand"
+                        className="font-semibold text-ms-ink hover:text-ms-link"
                       >
                         {s.title}
                       </button>
@@ -680,7 +680,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                         view: 'properties',
                       })
                     }
-                    className="block text-ms-brand hover:underline text-[12px]"
+                    className="block text-ms-link hover:underline text-[12px]"
                   >
                     {pr.title} ({pr.tenureType})
                   </button>
@@ -708,7 +708,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                           tab: 'overview',
                         })
                       }
-                      className="block text-ms-brand hover:underline text-[12px]"
+                      className="block text-ms-link hover:underline text-[12px]"
                     >
                       {p.code} · {p.title}
                     </button>
@@ -794,7 +794,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
             }
             className={`px-3 py-1.5 text-[12px] ${
               activeView === v.id
-                ? 'bg-ms-brand-subtle text-ms-brand font-semibold border-b-2 border-ms-brand'
+                ? 'bg-ms-brand-subtle text-ms-link font-semibold border-b-2 border-ms-brand'
                 : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-secondary'
             }`}
           >
@@ -959,7 +959,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                             tab: 'overview',
                           })
                         }
-                        className="font-semibold text-ms-ink hover:text-ms-brand text-left"
+                        className="font-semibold text-ms-ink hover:text-ms-link text-left"
                       >
                         {p.revision.alias}
                       </button>

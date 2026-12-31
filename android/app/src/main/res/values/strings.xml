@@ -1,5 +1,40 @@
 <resources>
-    <string name="app_name">Markstone App</string>
+    <string name="app_name">Markstone</string>
     <string name="brand_short">Markstone</string>
-    <string name="brand_descriptor">Land mapping &amp; measurement</string>
+    <string name="brand_descriptor">Land surveying &amp; geospatial platform</string>
+
+    <!-- Bottom navigation destinations -->
+    <string name="nav_field">Field</string>
+    <string name="nav_plots">Plots</string>
+    <string name="nav_markstones">Markstones</string>
+    <string name="nav_review">Review</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Primary Markstones screen -->
+    <string name="markstones_title">Primary Markstones</string>
+    <string name="markstones_empty_title">No stations yet</string>
+    <string name="markstones_empty_body">Register official Uganda Primary Markstone reference points here. Each station carries a code, authority and WGS84 coordinates, and can be reused as a boundary tie.</string>
+    <string name="markstones_add">Add station</string>
+    <string name="markstones_code_hint">Code (e.g. KMP01)</string>
+    <string name="markstones_name_hint">Name / description</string>
+    <string name="markstones_authority_hint">Authority (e.g. MLHUD Surveys &amp; Mapping)</string>
+    <string name="markstones_latitude_hint">Latitude (WGS84)</string>
+    <string name="markstones_longitude_hint">Longitude (WGS84)</string>
+    <string name="markstones_status_observed">Observed</string>
+    <string name="markstones_status_verified">Verified</string>
+    <string name="markstones_status_staked">Staked</string>
+    <string name="markstones_status_damaged">Damaged</string>
+    <string name="markstones_save">Save station</string>
+    <string name="markstones_cancel">Cancel</string>
+    <string name="markstones_delete">Delete station</string>
+    <string name="markstones_delete_confirm_title">Delete this Markstone?</string>
+    <string name="markstones_delete_confirm_body">This removes the station from the device. Attached parcels keep their coordinates but lose the tie reference.</string>
+
+    <!-- Preferences additions -->
+    <string name="prefs_theme_title">Appearance</string>
+    <string name="prefs_theme_system">Follow system</string>
+    <string name="prefs_theme_light">Light</string>
+    <string name="prefs_theme_dark">Dark</string>
+    <string name="prefs_about_title">About</string>
+    <string name="prefs_about_version">Version %1$s</string>
 </resources>

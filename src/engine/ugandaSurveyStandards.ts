@@ -28,6 +28,76 @@ export interface PrimaryMarkstoneTemplate {
   notes: string;
 }
 
+export type SurveyPointProvenanceKind =
+  | 'synthetic_sample'
+  | 'verified_authoritative'
+  | 'unverified_review';
+
+export interface SurveyPointProvenance {
+  kind: SurveyPointProvenanceKind;
+  label: string;
+  showOfficialBadge: boolean;
+  showFieldAccuracy: boolean;
+}
+
+const SYNTHETIC_PROVENANCE_RX = /\b(synthetic|sample\s+ref|indicative\s+ref|example\s+station)\b/i;
+
+/**
+ * Returns true whenever a survey point originates from a known synthetic / sample reference
+ * source (by authority, name, notes, or matching a synthetic catalog code without independent
+ * non-synthetic authority evidence). Known synthetic origin ALWAYS overrides verified-looking flags (A04).
+ */
+export function isKnownSyntheticPoint(
+  pt: Pick<SurveyPointRecord, 'code' | 'name' | 'authority' | 'notes'>
+): boolean {
+  const combined = `${pt.name ?? ''} ${pt.authority ?? ''} ${pt.notes ?? ''}`;
+  if (SYNTHETIC_PROVENANCE_RX.test(combined)) return true;
+  const codeUpper = (pt.code ?? '').trim().toUpperCase();
+  const catalogMatch = UGANDA_PRIMARY_MARKSTONE_CATALOG.find(
+    (st) => st.code.toUpperCase() === codeUpper
+  );
+  if (catalogMatch && !pt.authority?.trim()) return true;
+  return false;
+}
+
+/**
+ * Canonical provenance classification for lists, map markers, ties, Land Board panels, and print (A04).
+ * Never mutates stored records — guarantees synthetic samples always present as "Sample reference · unverified".
+ */
+export function classifySurveyPointProvenance(pt: SurveyPointRecord): SurveyPointProvenance {
+  if (isKnownSyntheticPoint(pt)) {
+    return {
+      kind: 'synthetic_sample',
+      label: 'Sample reference · unverified',
+      showOfficialBadge: false,
+      showFieldAccuracy: false,
+    };
+  }
+  const hasAuthority = Boolean(pt.authority && pt.authority.trim().length > 0);
+  if (pt.isOfficialPrimary && pt.status === 'verified' && hasAuthority) {
+    return {
+      kind: 'verified_authoritative',
+      label: 'Verified authority station',
+      showOfficialBadge: true,
+      showFieldAccuracy: pt.accuracyM != null && pt.accuracyM > 0,
+    };
+  }
+  if (pt.status === 'verified' && !hasAuthority && pt.pointType === 'primary_markstone') {
+    return {
+      kind: 'unverified_review',
+      label: 'Review required · authority unverified',
+      showOfficialBadge: false,
+      showFieldAccuracy: pt.accuracyM != null && pt.accuracyM > 0,
+    };
+  }
+  return {
+    kind: 'unverified_review',
+    label: pt.status === 'verified' ? 'Field observed · verified' : 'Field observation · unverified',
+    showOfficialBadge: false,
+    showFieldAccuracy: pt.accuracyM != null && pt.accuracyM > 0,
+  };
+}
+
 /**
  * Public-safe synthetic Uganda Primary Markstone reference stations aligned to Uganda's
  * Arc 1960 / UTM Zone 36N & 36S geodetic framework. Licensed surveyors should verify
