@@ -91,7 +91,11 @@ fun FieldMap(modifier: Modifier, parcel: Parcel, valid: Boolean, fix: Sample?, b
     })
 }
 
-/** Reproject every vertex on camera changes. The field grid stays aligned to the map. */
+/**
+ * Reproject every vertex on camera changes.
+ * Brand v2.1 geospatial styling: safety orange boundary (#FF6500) over charcoal casing (#191F24)
+ * with white outer halo (#FFFFFF), monospace corner pills, and neutral field grid.
+ */
 private class Boundaries(context: Context) : View(context) {
     var map: MapLibreMap? = null
     var parcel = Parcel()
@@ -99,12 +103,23 @@ private class Boundaries(context: Context) : View(context) {
     var fix: Sample? = null
     var grid = true
     private val d = resources.displayMetrics.density
-    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND }
-    private fun ink(color: Int, widthDp: Float = 0f): Paint = pen.apply {
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
+    private val monoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.MONOSPACE
+        textSize = 11 * d
+        textAlign = Paint.Align.CENTER
+    }
+    private val brandInk = 0xFF191F24.toInt()
+    private val brandOrange = 0xFFFF6500.toInt()
+    private val brandInfo = 0xFF2354AC.toInt()
+
+    private fun ink(color: Int, widthDp: Float = 0f, dashed: Boolean = false): Paint = pen.apply {
         this.color = color
         style = if (widthDp > 0) Paint.Style.STROKE else Paint.Style.FILL
         strokeWidth = widthDp * d
+        pathEffect = if (dashed) DashPathEffect(floatArrayOf(8 * d, 5 * d), 0f) else null
     }
+
     override fun onDraw(c: Canvas) {
         val m = map ?: return
         val proj = m.projection
@@ -115,7 +130,7 @@ private class Boundaries(context: Context) : View(context) {
             val step = 10.0.pow(ceil(log10(55 * d * metres / 111320.0)))
             val a = proj.fromScreenLocation(PointF(0f, 0f))
             val b = proj.fromScreenLocation(PointF(width.toFloat(), height.toFloat()))
-            val brush = ink(0x2462836D, 1f)
+            val brush = ink(0x2244484E, 1f)
             for (i in 0..60) {
                 val x = (floor(a.longitude / step) + i) * step
                 val y = (floor(b.latitude / step) + i) * step
@@ -139,33 +154,65 @@ private class Boundaries(context: Context) : View(context) {
             }
             if (ring.points.size >= 3) path.close()
         }
-        if (valid) c.drawPath(path, ink(0x4900BF88))
-        c.drawPath(path, ink(Color.WHITE, 5f))
-        c.drawPath(path, ink(0xFF006650.toInt(), 3f))
-        dots.forEachIndexed { i, p ->
-            c.drawCircle(p.x, p.y, 10*d, ink(Color.WHITE))
-            c.drawCircle(p.x, p.y, 8*d, ink(0xFF004837.toInt()))
-            c.drawText((i+1).toString(), p.x, p.y + 3.5f*d, ink(Color.WHITE).apply {
-                textSize = 10*d; textAlign = Paint.Align.CENTER
-            })
+        if (dots.isNotEmpty()) {
+            // Subtle translucent orange fill so underlying imagery remains visible
+            if (valid) c.drawPath(path, ink(0x20FF6500))
+            // Outer white halo (6dp) -> Charcoal casing (4dp) -> Safety orange boundary (2.2dp)
+            c.drawPath(path, ink(Color.WHITE, 6f))
+            c.drawPath(path, ink(brandInk, 4f))
+            c.drawPath(path, ink(brandOrange, 2.2f, dashed = !valid))
+
+            // Draw parcel label pill at centroid when valid
+            if (valid && parcel.name.isNotBlank()) {
+                val cx = dots.map { it.x }.average().toFloat()
+                val cy = dots.map { it.y }.average().toFloat()
+                val labelText = parcel.name.take(24)
+                monoPaint.textSize = 11.5f * d
+                val tw = monoPaint.measureText(labelText)
+                val rect = RectF(cx - tw / 2f - 10 * d, cy - 12 * d, cx + tw / 2f + 10 * d, cy + 10 * d)
+                c.drawRoundRect(rect, 5 * d, 5 * d, ink(0xE6191F24.toInt()))
+                monoPaint.color = Color.WHITE
+                c.drawText(labelText, cx, cy + 3.5f * d, monoPaint)
+            }
+
+            // Corner vertices: dark ring + white core + dark P01..PNN badge
+            dots.forEachIndexed { i, p ->
+                c.drawCircle(p.x, p.y, 5.5f * d, ink(brandInk))
+                c.drawCircle(p.x, p.y, 3.2f * d, ink(Color.WHITE))
+                val code = String.format("P%02d", i + 1)
+                monoPaint.textSize = 9.5f * d
+                val tw = monoPaint.measureText(code)
+                val tagY = p.y - 12 * d
+                val rect = RectF(p.x - tw / 2f - 5 * d, tagY - 10 * d, p.x + tw / 2f + 5 * d, tagY + 4 * d)
+                c.drawRoundRect(rect, 4 * d, 4 * d, ink(0xEB191F24.toInt()))
+                monoPaint.color = Color.WHITE
+                c.drawText(code, p.x, tagY, monoPaint)
+            }
         }
         fix?.let {
             val p = proj.toScreenLocation(it.p.coord())
-            val radius = (it.radius/metres).toFloat()
-            if (radius.isFinite() && radius > 0) c.drawCircle(p.x,p.y,radius,ink(0x342269EF))
-            c.drawCircle(p.x,p.y,8*d,ink(Color.WHITE))
-            c.drawCircle(p.x,p.y,6*d,ink(0xFF2269EF.toInt()))
+            val radius = (it.radius / metres).toFloat()
+            if (radius.isFinite() && radius > 0) c.drawCircle(p.x, p.y, radius, ink(0x302354AC))
+            c.drawCircle(p.x, p.y, 8 * d, ink(Color.WHITE))
+            c.drawCircle(p.x, p.y, 5.5f * d, ink(brandInfo))
         }
-        val n = 10.0.pow(floor(log10(100*d*metres)))
-        val len = listOf(5,2,1).first { n*it <= 100*d*metres } * n
-        val x = 18*d
-        val y = height - 52*d
-        c.drawLine(x,y,x+(len/metres).toFloat(),y,ink(Color.WHITE, 5f))
-        c.drawLine(x,y,x+(len/metres).toFloat(),y,ink(Color.BLACK, 2f))
-        val label = if (len >= 1000) "${(len/1000).toInt()} km" else "${len.toFloat()} m"
-        pen.textSize = 12*d
-        pen.textAlign = Paint.Align.LEFT
-        c.drawText(label,x,y-6*d,ink(Color.WHITE,3f))
-        c.drawText(label,x,y-6*d,ink(Color.BLACK))
+        // Dynamic scale bar inside dark charcoal plate at lower left
+        val n = 10.0.pow(floor(log10(100 * d * metres)))
+        val len = listOf(5, 2, 1).first { n * it <= 100 * d * metres } * n
+        val barPx = (len / metres).toFloat()
+        val label = if (len >= 1000) "${(len / 1000).toInt()} km" else "${len.toInt()} m"
+        val x = 14 * d
+        val y = height - 20 * d
+        monoPaint.textSize = 11 * d
+        monoPaint.textAlign = Paint.Align.LEFT
+        val plateW = max(barPx + 20 * d, monoPaint.measureText(label) + 28 * d)
+        val plate = RectF(x - 8 * d, y - 24 * d, x + plateW, y + 8 * d)
+        c.drawRoundRect(plate, 5 * d, 5 * d, ink(0xE0191F24.toInt()))
+        c.drawLine(x, y, x + barPx, y, ink(Color.WHITE, 2f))
+        c.drawLine(x, y - 4 * d, x, y, ink(Color.WHITE, 2f))
+        c.drawLine(x + barPx, y - 4 * d, x + barPx, y, ink(Color.WHITE, 2f))
+        monoPaint.color = Color.WHITE
+        c.drawText(label, x, y - 8 * d, monoPaint)
+        monoPaint.textAlign = Paint.Align.CENTER
     }
 }

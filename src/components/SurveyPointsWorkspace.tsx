@@ -22,6 +22,7 @@ import { appendAuditEvent, ROLE_LABELS, type PlatformState } from '../engine/pla
 import { normalizeGeometryToParts } from '../engine/surveyEngine';
 import {
   UGANDA_PRIMARY_MARKSTONE_CATALOG,
+  classifySurveyPointProvenance,
   isPrimaryMarkstonePoint,
 } from '../engine/ugandaSurveyStandards';
 import type {
@@ -285,15 +286,15 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
         name: st.name,
         pointType: 'primary_markstone',
         monumentType: 'concrete_markstone',
-        isOfficialPrimary: true,
+        isOfficialPrimary: false,
         controlOrder: st.controlOrder,
         authority: st.authority,
         datum: st.datum,
         lon: st.lon,
         lat: st.lat,
         elevationM: st.elevationM,
-        accuracyM: 0.015,
-        status: 'verified',
+        accuracyM: null,
+        status: 'observed',
         notes: `${st.district} (${st.notes})`,
         observedAtUtc: nowIso,
       });
@@ -949,7 +950,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
           <div className="bg-ms-surface-secondary px-3 py-1.5 min-h-[32px] flex items-center justify-between text-[12px]">
             {stakeoutSolution ? (
               <div className="flex flex-wrap items-center gap-3 font-mono">
-                <span className="font-bold text-ms-brand flex items-center gap-1">
+                <span className="font-bold text-ms-link flex items-center gap-1">
                   <Compass className="w-3.5 h-3.5" />
                   {stakeoutSolution.inverse.forwardBearingDeg.toFixed(2)}°
                 </span>
@@ -986,7 +987,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                   type="button"
                   onClick={() => setFilterType(tab.id)}
                   className={`px-2 py-0.5 font-medium cursor-pointer ${
-                    filterType === tab.id ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                    filterType === tab.id ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                   }`}
                 >
                   {tab.label}
@@ -1087,21 +1088,29 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                 sortKey: (pt) => pt.code,
                 cell: (pt) => {
                   const isPrimary = isPrimaryMarkstonePoint(pt);
+                  const prov = classifySurveyPointProvenance(pt);
                   return (
                     <div
                       onContextMenu={(e) => openRowContextMenu(e, buildPointContextItems(pt))}
                     >
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         {isPrimary && (
                           <span
-                            className="px-1 py-0.2 bg-[#1e3a8a] text-white text-[9.5px] font-bold"
-                            title="Primary Markstone Official Reference"
-                            aria-label="Primary Markstone"
+                            className={`px-1 py-0.2 text-[9.5px] font-bold ${
+                              prov.showOfficialBadge
+                                ? 'bg-[#1e3a8a] text-white'
+                                : 'bg-ms-warning-subtle text-ms-warning border border-ms-border'
+                            }`}
+                            title={prov.label}
+                            aria-label={prov.label}
                           >
                             ▲
                           </span>
                         )}
-                        <span className="font-mono font-bold text-ms-brand">{pt.code}</span>
+                        <span className="font-mono font-bold text-ms-link">{pt.code}</span>
+                        {prov.kind === 'synthetic_sample' && (
+                          <Badge tone="warning">Sample reference · unverified</Badge>
+                        )}
                       </div>
                       <div className="text-[11px] text-ms-ink">{pt.name}</div>
                     </div>
@@ -1115,15 +1124,25 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                 sortKey: (pt) => (isPrimaryMarkstonePoint(pt) ? 'Primary Markstone' : POINT_TYPE_LABELS[pt.pointType]),
                 cell: (pt) => {
                   const isPrimary = isPrimaryMarkstonePoint(pt);
+                  const prov = classifySurveyPointProvenance(pt);
                   return (
                     <>
-                      <Badge tone={isPrimary ? 'brand' : 'neutral'}>
-                        {isPrimary ? 'Primary Markstone' : POINT_TYPE_LABELS[pt.pointType]}
+                      <Badge tone={prov.showOfficialBadge ? 'brand' : 'neutral'}>
+                        {prov.kind === 'synthetic_sample'
+                          ? 'Sample reference · unverified'
+                          : isPrimary
+                            ? 'Primary Markstone'
+                            : POINT_TYPE_LABELS[pt.pointType]}
                       </Badge>
                       <div className="text-[10.5px] text-ms-muted mt-0.5">
                         {pt.authority
                           ? `${pt.authority}${pt.controlOrder ? ` · ${pt.controlOrder.replace(/_/g, ' ')}` : ''}`
                           : MONUMENT_LABELS[pt.monumentType]}
+                        {prov.showFieldAccuracy && pt.accuracyM != null
+                          ? ` · ±${pt.accuracyM.toFixed(3)} m`
+                          : prov.kind === 'synthetic_sample'
+                            ? ' · Unverified sample'
+                            : ''}
                       </div>
                     </>
                   );
@@ -1166,21 +1185,31 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                 header: 'Status',
                 sortable: true,
                 sortKey: (pt) => pt.status,
-                cell: (pt) => (
-                  <select
-                    value={pt.status}
-                    onChange={(e) =>
-                      updatePointStatus(pt, e.target.value as SurveyPointRecord['status'])
-                    }
-                    aria-label={`Status for ${pt.code}`}
-                    className="h-7 px-2 text-[11px] text-ms-ink"
-                  >
-                    <option value="observed">Observed</option>
-                    <option value="verified">Verified</option>
-                    <option value="staked">Staked</option>
-                    <option value="damaged">Damaged</option>
-                  </select>
-                ),
+                cell: (pt) => {
+                  const prov = classifySurveyPointProvenance(pt);
+                  if (prov.kind === 'synthetic_sample') {
+                    return (
+                      <span className="inline-flex items-center px-2 py-1 rounded text-[11px] font-semibold bg-ms-warning-subtle text-ms-warning">
+                        Sample · unverified
+                      </span>
+                    );
+                  }
+                  return (
+                    <select
+                      value={pt.status}
+                      onChange={(e) =>
+                        updatePointStatus(pt, e.target.value as SurveyPointRecord['status'])
+                      }
+                      aria-label={`Status for ${pt.code}`}
+                      className="h-7 px-2 text-[11px] text-ms-ink"
+                    >
+                      <option value="observed">Observed</option>
+                      <option value="verified">Verified</option>
+                      <option value="staked">Staked</option>
+                      <option value="damaged">Damaged</option>
+                    </select>
+                  );
+                },
               },
               {
                 id: 'evidence',
@@ -1192,7 +1221,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                     <div className="inline-flex items-center gap-1">
                       {(pt.photoBlobKey || pt.photoDataUrl) && (
                         <Button size="sm" variant="ghost" onClick={() => void openPhoto(pt)}>
-                          <Eye className="w-3.5 h-3.5 text-ms-brand" />
+                          <Eye className="w-3.5 h-3.5 text-ms-link" />
                         </Button>
                       )}
                       <label

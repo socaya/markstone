@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="196.72dp"
+    android:height="32dp"
+    android:viewportWidth="1291"
+    android:viewportHeight="210">
+    <group android:translateX="0" android:translateY="0" android:scaleX="0.6" android:scaleY="0.6">
+        <group android:translateX="-55" android:translateY="-349">
+            <path android:fillColor="#898E94" android:pathData="M104 428L237 489V674L104 610Z" />
+            <path android:fillColor="#646C75" android:pathData="M236 489L368 428V610L236 674Z" />
+            <path android:fillColor="#A6ADB2" android:pathData="M104 429L113 405L236 458L359 405L368 429L236 498Z" />
+            <path android:fillColor="#D2D5D8" android:pathData="M113 405L236 349L359 405L236 467Z" />
+            <path android:fillColor="#191F24" android:pathData="M172 378L183 373L312 429L301 434Z M161 429L290 373L301 378L172 434Z" />
+            <path android:fillColor="#FF6500" android:pathData="M217,402 a19,11 0 1,0 38,0 a19,11 0 1,0 -38,0 Z" />
+            <path android:fillColor="#FF6500" android:pathData="M55 611L60 601L236 686L412 601L417 611L236 698Z" />
+        </group>
+    </group>
+    <group android:translateX="263" android:translateY="21">
+        <group android:translateX="-449" android:translateY="-392">
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M449 558V395H487L533 472L579 395H615V558H579V460L539 527H526L486 460V558Z M635 450Q659 436 682 436Q734 436 734 489V558H701V544Q688 560 664 560C612 560 610 493 667 493Q686 493 700 498V492Q700 450 648 476Z M700 509C646 493 654 546 688 532Q700 527 700 516Z M748 558V440H782V459Q794 434 820 437V471Q783 465 783 508V558Z M832 558V392H866V482L901 440H942L897 490L943 558H902L875 513L866 523V558Z M1030 451L1015 475C980 452 957 472 990 481C1055 495 1040 561 989 560Q962 560 940 543L955 519C997 546 1014 522 982 514C920 499 940 436 987 436Q1012 436 1030 451Z M1050 440V409L1084 404V440H1109V469H1084V515Q1084 536 1109 525V554Q1050 574 1050 519V469H1038V440Z M1113 498C1113 416 1233 416 1233 498C1233 581 1113 581 1113 498ZM1148 498C1148 456 1198 456 1198 498C1198 540 1148 540 1148 498Z M1243 558V440H1278V455C1300 423 1350 434 1350 481V558H1315V491C1315 460 1278 462 1278 492V558Z M1476 509H1395Q1403 547 1449 518L1472 536C1443 580 1360 564 1360 498C1360 416 1481 412 1476 509ZM1395 486H1440C1436 454 1400 454 1395 486Z" />
+        </group>
+    </group>
+</vector>

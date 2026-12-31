@@ -11,8 +11,8 @@ android {
         applicationId = "com.vitalworks.vitalgeo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.3.0"
         val key = providers.gradleProperty("MARKSTONE_MAPTILER_KEY")
             .orElse(providers.gradleProperty("VITALGEO_MAPTILER_KEY")).orNull.orEmpty()
         require(key.matches(Regex("[A-Za-z0-9_-]*")))
@@ -23,6 +23,37 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildTypes {
+        getByName("debug") {
+            isMinifyEnabled = false
+            // Surface the published versionName inside Kotlin so the About card in
+            // Preferences stays in lockstep with the launcher label. Debug builds
+            // get a `-debug` suffix so QA reports are unambiguous.
+            buildConfigField("String", "APP_VERSION_NAME", "\"0.3.0-debug\"")
+        }
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            buildConfigField("String", "APP_VERSION_NAME", "\"0.3.0\"")
+        }
+    }
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "META-INF/LICENSE.md",
+                "META-INF/NOTICE.md",
+            )
+        }
     }
 }
 

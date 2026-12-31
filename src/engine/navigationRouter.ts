@@ -1202,6 +1202,7 @@ export function parseCanonicalHash(
           surface: 'workspace',
           workspaceId: wsId,
           destination: 'tools',
+          tab,
           tool: tool ?? 'cogo',
           surveyId: surveyIdParam,
           revisionId,
@@ -1312,6 +1313,7 @@ export function buildCanonicalHash(loc: CanonicalLocation, fallbackWorkspaceId =
       }
       break;
     case 'tools':
+      if (loc.tab) params.set('tab', loc.tab);
       if (loc.tool) params.set('tool', loc.tool);
       if (loc.surveyId) params.set('survey', loc.surveyId);
       if (loc.revisionId) params.set('revision', loc.revisionId);

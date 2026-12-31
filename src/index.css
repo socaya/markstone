@@ -1,114 +1,177 @@
 @import "tailwindcss";
+@import "./styles/markstone.css";
 
-:root {
-  /* Markstone Calm, Soft, Borderless Concrete Palette (0px Architectural Radius) */
-  /* Primary Brand — Calm Architectural Cobalt */
-  --ms-brand: #2451a6;
-  --ms-brand-hover: #1c3f84;
-  --ms-brand-subtle: #e9effa;
-  --ms-brand-border: transparent;
+/* Self-hosted Markstone Typography (SIL OFL 1.1 notices in public/licenses/fonts/) */
+@font-face {
+  font-family: "Manrope";
+  src: url("./assets/brand/fonts/Manrope_700Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 
-  /* Technical Secondary — Soft Slate Steel */
-  --ms-brass: #3b4758;
-  --ms-brass-subtle: #edf1f5;
-  --ms-brass-border: transparent;
+@font-face {
+  font-family: "Inter";
+  src: url("./assets/brand/fonts/Inter_400Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 
-  /* Navigation Rail — Calm Matte Slate (Borderless Tonal Bands) */
-  --ms-rail-bg: #181f2a;
-  --ms-rail-surface: #222b3a;
-  --ms-rail-hover: #2a3547;
-  --ms-rail-active: #2451a6;
-  --ms-rail-border: transparent;
-  --ms-rail-text: #eef2f6;
-  --ms-rail-muted: #98a4b5;
+@font-face {
+  font-family: "Inter";
+  src: url("./assets/brand/fonts/Inter_700Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 
-  /* Soft Concrete Mist Canvas & Seamless Tonal Surfaces */
-  --ms-canvas: #eaeef2;
-  --ms-topbar: #f4f6f9;
-  --ms-surface: #ffffff;
-  --ms-surface-secondary: #f2f5f8;
-  --ms-surface-hover: #e7ecf2;
-  --ms-text: #141c27;
-  --ms-text-secondary: #4c5a6b;
-  --ms-text-muted: #6c7a8c;
+@font-face {
+  font-family: "DM Mono";
+  src: url("./assets/brand/fonts/DMMono_400Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 
-  /* Borderless System — Separation via Calm Tonal Contrast, Not Wireframe Lines */
-  --ms-border: transparent;
-  --ms-border-strong: transparent;
-  --ms-hairline: rgba(20, 28, 39, 0.045);
+/*
+ * Semantic bridge from Markstone Brand v2.1 (--msb-*) to existing Tailwind tokens (--ms-*).
+ * Every role derives from brand/Markstone/Theme/roles.json via ./styles/markstone.css.
+ */
+:root,
+:root[data-theme="light"] {
+  --ms-brand: var(--msb-action);
+  --ms-brand-hover: var(--msb-hover);
+  --ms-brand-pressed: var(--msb-pressed);
+  --ms-brand-fg: var(--msb-on-action);
+  --ms-brand-edge: var(--msb-action-edge);
+  --ms-brand-subtle: var(--msb-selected);
+  --ms-brand-border: var(--msb-action-edge);
+  --ms-link: var(--msb-link);
+  --ms-focus: var(--msb-focus);
 
-  /* Industrial Semantic States (Soft, Calm, WCAG AA Compliant) */
-  --ms-success: #1b7242;
-  --ms-success-subtle: #e9f5ee;
-  --ms-warning: #a15810;
-  --ms-warning-subtle: #fbf2e4;
-  --ms-error: #b32d2d;
+  --ms-brass: var(--msb-secondary);
+  --ms-brass-subtle: var(--msb-subtle);
+  --ms-brass-border: var(--msb-divider);
+
+  /* Navigation Chrome — Charcoal #191F24 in both light & dark modes */
+  --ms-rail-bg: var(--msb-navigation);
+  --ms-rail-surface: #252c33;
+  --ms-rail-hover: #30373f;
+  --ms-rail-active: var(--msb-action);
+  --ms-rail-border: #393f44;
+  --ms-rail-text: var(--msb-on-navigation);
+  --ms-rail-muted: #d2d5d8;
+
+  /* Light Workspace Canvas & Panels */
+  --ms-canvas: var(--msb-canvas);
+  --ms-topbar: var(--msb-surface);
+  --ms-surface: var(--msb-surface);
+  --ms-surface-secondary: var(--msb-subtle);
+  --ms-surface-hover: var(--msb-disabled);
+  --ms-text: var(--msb-text);
+  --ms-text-secondary: var(--msb-secondary);
+  --ms-text-muted: var(--msb-secondary);
+
+  --ms-border: var(--msb-divider);
+  --ms-border-strong: var(--msb-outline);
+  --ms-hairline: var(--msb-divider);
+
+  /* Semantic Status States (WCAG AA Verified) */
+  --ms-success: var(--msb-success);
+  --ms-success-subtle: #ebf4e9;
+  --ms-warning: var(--msb-warning);
+  --ms-warning-subtle: var(--msb-selected);
+  --ms-error: var(--msb-error);
   --ms-error-subtle: #fbeaea;
-  --ms-info: #2451a6;
-  --ms-info-subtle: #e9effa;
+  --ms-info: var(--msb-info);
+  --ms-info-subtle: #eaf0fa;
 
-  /* Zero Border Radius & Compact Spatial Geometry */
-  --ms-radius-sm: 0px;
-  --ms-radius-md: 0px;
-  --ms-radius-lg: 0px;
+  /* Geospatial Overlay Roles */
+  --ms-map-plate: var(--msb-map-plate);
+  --ms-on-map-plate: var(--msb-on-map-plate);
+  --ms-boundary: var(--msb-boundary);
+  --ms-casing: var(--msb-casing);
+  --ms-halo: var(--msb-halo);
+
+  /* Spatial Geometry & Radii */
+  --ms-radius-sm: 4px;
+  --ms-radius-md: 6px;
+  --ms-radius-lg: 8px;
   --ms-sidebar-expanded: 214px;
-  --ms-sidebar-collapsed: 50px;
+  --ms-sidebar-collapsed: 56px;
   --ms-topbar-height: 44px;
+  --ms-explorer-nav-height: 66px;
+  --ms-explorer-ribbon-height: 57px;
+  --ms-explorer-status-height: 37px;
   --ms-motion-fast: 140ms;
 }
 
 :root[data-theme="dark"] {
-  --ms-brand: #5b8def;
-  --ms-brand-hover: #7aa3f5;
-  --ms-brand-subtle: #1d2b45;
-  --ms-brass: #9fb0c7;
-  --ms-brass-subtle: #1d2531;
-  --ms-rail-bg: #0f141c;
-  --ms-rail-surface: #171f2b;
-  --ms-rail-hover: #212c3d;
-  --ms-rail-active: #2451a6;
-  --ms-rail-text: #eef2f6;
-  --ms-rail-muted: #8b99ad;
-  --ms-canvas: #121821;
-  --ms-topbar: #171f2b;
-  --ms-surface: #1c2533;
-  --ms-surface-secondary: #151c27;
-  --ms-surface-hover: #243043;
-  --ms-text: #edf1f7;
-  --ms-text-secondary: #b4c0d0;
-  --ms-text-muted: #8694a8;
-  --ms-hairline: rgba(237, 241, 247, 0.08);
-  --ms-success: #46b877;
-  --ms-success-subtle: #163022;
-  --ms-warning: #e59c44;
-  --ms-warning-subtle: #332413;
-  --ms-error: #e86b6b;
-  --ms-error-subtle: #361818;
-  --ms-info: #5b8def;
-  --ms-info-subtle: #1d2b45;
+  --ms-brand: var(--msb-action);
+  --ms-brand-hover: var(--msb-hover);
+  --ms-brand-pressed: var(--msb-pressed);
+  --ms-brand-fg: var(--msb-on-action);
+  --ms-brand-edge: var(--msb-action-edge);
+  --ms-brand-subtle: var(--msb-selected);
+  --ms-brand-border: var(--msb-action-edge);
+  --ms-link: var(--msb-link);
+  --ms-focus: var(--msb-focus);
+
+  --ms-rail-bg: var(--msb-navigation);
+  --ms-rail-surface: #252c33;
+  --ms-rail-hover: #30373f;
+  --ms-rail-active: var(--msb-action);
+  --ms-rail-border: #646c75;
+  --ms-rail-text: var(--msb-on-navigation);
+  --ms-rail-muted: #d2d5d8;
+
+  --ms-canvas: var(--msb-canvas);
+  --ms-topbar: var(--msb-surface);
+  --ms-surface: var(--msb-surface);
+  --ms-surface-secondary: var(--msb-subtle);
+  --ms-surface-hover: var(--msb-disabled);
+  --ms-text: var(--msb-text);
+  --ms-text-secondary: var(--msb-secondary);
+  --ms-text-muted: var(--msb-secondary);
+
+  --ms-border: var(--msb-divider);
+  --ms-border-strong: var(--msb-outline);
+  --ms-hairline: var(--msb-divider);
+
+  --ms-success: var(--msb-success);
+  --ms-success-subtle: #21331f;
+  --ms-warning: var(--msb-warning);
+  --ms-warning-subtle: var(--msb-selected);
+  --ms-error: var(--msb-error);
+  --ms-error-subtle: #3e2226;
+  --ms-info: var(--msb-info);
+  --ms-info-subtle: #222e44;
 }
 
 @theme {
-  /* Standard, balanced Arial corporate & engineering typography across all pages and dashboards */
-  --font-display: Arial, "Helvetica Neue", Helvetica, sans-serif;
-  --font-sans: Arial, "Helvetica Neue", Helvetica, sans-serif;
-  --font-mono: Arial, "Helvetica Neue", Helvetica, sans-serif;
-  --font-code: Consolas, "Liberation Mono", "Courier New", monospace;
+  --font-display: "Manrope", "Inter", Arial, "Helvetica Neue", sans-serif;
+  --font-sans: "Inter", Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-code: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Enforce 0px sharp architectural geometry globally */
-  --radius-xs: 0px;
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-2xl: 0px;
-  --radius-3xl: 0px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 16px;
 
   /* Shared Tailwind color tokens consuming CSS variables */
   --color-ms-brand: var(--ms-brand);
   --color-ms-brand-hover: var(--ms-brand-hover);
+  --color-ms-brand-fg: var(--ms-brand-fg);
+  --color-ms-brand-edge: var(--ms-brand-edge);
   --color-ms-brand-subtle: var(--ms-brand-subtle);
   --color-ms-brand-border: var(--ms-brand-border);
+  --color-ms-link: var(--ms-link);
+  --color-ms-focus: var(--ms-focus);
 
   --color-ms-brass: var(--ms-brass);
   --color-ms-brass-subtle: var(--ms-brass-subtle);
@@ -144,7 +207,6 @@
 }
 
 @layer base {
-  /* Clean, balanced Arial typography (13.5px body with comfortable 1.48 line-height) */
   html {
     font-size: 16px;
     font-family: var(--font-sans);
@@ -157,7 +219,7 @@
 
   body {
     font-family: var(--font-sans);
-    font-size: 0.84375rem;
+    font-size: 0.875rem;
     line-height: 1.48;
   }
 
@@ -166,53 +228,40 @@
   select,
   textarea {
     font-family: inherit;
-    border-radius: 0px;
   }
 
-  /* Tactile, responsive interactive feel across all clickable controls */
   button,
   a {
     transition:
       background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
       color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
       opacity 140ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 110ms cubic-bezier(0.16, 1, 0.3, 1),
       box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  button:not(:disabled):active {
-    transform: scale(0.985);
-  }
-
-  /* Calm, borderless recessed tonal inputs & selects */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   select,
   textarea {
-    border: 0 !important;
+    border: 1px solid var(--msb-divider);
+    border-radius: 6px;
     background-color: var(--ms-surface-secondary);
-    transition:
-      background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+    color: var(--ms-text);
   }
 
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):hover,
   select:hover,
   textarea:hover {
-    background-color: var(--ms-surface-hover);
+    border-color: var(--msb-outline);
   }
 
   aside select,
   aside input {
-    background-color: var(--ms-rail-surface) !important;
-    color: var(--ms-rail-text) !important;
+    background-color: var(--ms-rail-surface);
+    color: var(--ms-rail-text);
+    border-color: var(--ms-rail-border);
   }
 
-  aside select:hover,
-  aside input:hover {
-    background-color: var(--ms-rail-hover) !important;
-  }
-
-  /* Clean, balanced Arial heading hierarchy (natural tracking, crisp native Regular/Bold weights) */
   h1,
   h2,
   h3,
@@ -224,13 +273,13 @@
 
   h1 {
     font-weight: 700;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
     line-height: 1.22;
   }
 
   h2 {
     font-weight: 700;
-    letter-spacing: -0.005em;
+    letter-spacing: -0.01em;
     line-height: 1.28;
   }
 
@@ -241,9 +290,8 @@
     line-height: 1.32;
   }
 
-  /* Tabular numerals for aligned dashboard KPIs, areas, coordinates, and tables */
   .font-mono {
-    font-family: var(--font-sans);
+    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
 
@@ -254,72 +302,130 @@
     font-family: var(--font-code);
   }
 
-  /* Soft inset focus indicator — zero harsh border outlines */
+  /* High-contrast WCAG 2.2 AA focus ring (3px blue in light, white in dark + crisp separation) */
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible {
-    outline: none;
-    box-shadow: inset 0 0 0 1.5px var(--ms-brand);
+    outline: 2.5px solid var(--msb-focus);
+    outline-offset: 2px;
   }
 
-  /* Enforce tabular numeric alignment and crisp headers on dense data tables */
+  /* Charcoal navigation bar ALWAYS uses a white focus outline (even in light mode) */
+  .ms-nav-bar a:focus-visible,
+  .ms-nav-bar button:focus-visible,
+  .ms-nav-bar select:focus-visible,
+  aside a:focus-visible,
+  aside button:focus-visible {
+    outline: 2.5px solid #ffffff;
+    outline-offset: 2px;
+  }
+
   table {
     font-variant-numeric: tabular-nums;
   }
 
   th {
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 0.01em;
   }
+}
 
-  tbody tr {
-    transition: background-color 120ms cubic-bezier(0.16, 1, 0.3, 1);
+/* Brand v2.1 Web Map Explorer reference grid layout (Sections 1B & 1C) */
+.ms-explorer {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  block-size: 100dvh;
+  min-block-size: 0;
+  overflow: hidden;
+  background-color: var(--msb-canvas);
+  color: var(--msb-text);
+}
+
+.ms-explorer--focus {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.ms-explorer__body {
+  display: grid;
+  grid-template-columns: var(--layers-width, 254px) minmax(0, 1fr) var(--details-width, 322px);
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ms-explorer__body > * {
+  min-width: 0;
+  min-height: 0;
+}
+
+.ms-explorer__map {
+  grid-column: 2;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ms-explorer__drawer {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background-color: var(--msb-surface);
+}
+
+@media (max-width: 1023px) {
+  .ms-explorer__body {
+    grid-template-columns: 0px minmax(0, 1fr) 0px;
   }
 }
 
-/* Global architectural enforcement: zero border radius & borderless calm surfaces across all workspaces */
-[class*="rounded"] {
-  border-radius: 0px !important;
+/* Primary action pill/button helper matching roles.json (ink on orange + actionEdge) */
+.ms-btn-action {
+  background-color: var(--msb-action);
+  color: var(--msb-on-action);
+  border: 1px solid var(--msb-action-edge);
+  border-radius: 6px;
+  font-weight: 700;
 }
 
-.border,
-.border-t,
-.border-b,
-.border-l,
-.border-r,
-.border-x,
-.border-y {
-  border-color: transparent !important;
+.ms-btn-action:hover:not(:disabled) {
+  background-color: var(--msb-hover);
 }
 
-.divide-y > :not(:first-child),
-.divide-x > :not(:first-child) {
-  border-color: var(--ms-hairline) !important;
+.ms-btn-action:active:not(:disabled) {
+  background-color: var(--msb-pressed);
 }
 
-/* Soft interactive elevation for elevated content planes on the mist canvas */
+.ms-btn-action:disabled {
+  background-color: var(--msb-disabled);
+  color: var(--msb-on-disabled);
+  border-color: var(--msb-divider);
+}
+
 .ms-plane {
   background-color: var(--ms-surface);
-  box-shadow: 0 1px 2px rgba(20, 28, 39, 0.035);
-}
-
-.ms-interactive-tile {
-  transition:
-    background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid var(--msb-divider);
+  border-radius: 6px;
 }
 
 .ms-interactive-tile:hover {
-  background-color: var(--ms-brand-subtle);
+  background-color: var(--msb-selected);
 }
 
 @media print {
   .no-print {
     display: none !important;
+  }
+  :root,
+  :root[data-theme="dark"] {
+    color-scheme: light !important;
+    --msb-canvas: #ffffff !important;
+    --msb-surface: #ffffff !important;
+    --msb-text: #000000 !important;
+    --msb-secondary: #393f44 !important;
+    --msb-divider: #d2d5d8 !important;
   }
   body,
   html {

@@ -1,0 +1,14 @@
+{
+ "canvas":["paper","ink"],"surface":["white","graphite"],"subtle":["#ECEFF1","#282F35"],
+ "text":["ink","white"],"secondary":["slate","silver"],"outline":["slate","silver"],
+ "divider":["silver","#646C75"],"navigation":["ink","ink"],"onNavigation":["white","white"],
+ "action":["orange","orange"],"onAction":["ink","ink"],"actionEdge":["ink","white"],
+ "hover":["#FF812F","#FF812F"],"pressed":["#F15E00","#F15E00"],
+ "link":["ember","white"],"focus":["blue","white"],"selected":["#FFF0E6","#37312E"],
+ "disabled":["#E4E7E9","#30363B"],"onDisabled":["slate","silver"],
+ "danger":["error","error"],"onDanger":["white","white"],
+ "error":["error","#FFB6BC"],"success":["success","#B9E5A8"],
+ "warning":["ember","#FFCBA2"],"info":["blue","#BBD3FF"],
+ "mapPlate":["white","ink"],"onMapPlate":["ink","white"],"boundary":["orange","orange"],
+ "casing":["ink","ink"],"halo":["white","white"]
+}

@@ -138,9 +138,9 @@ function ParcelThumbSvg({ parcel }: { parcel: LocalParcelRecord }) {
             <path
               key={idx}
               d={d}
-              fill="rgba(36, 81, 166, 0.16)"
+              fill="rgba(255, 101, 0, 0.16)"
               fillRule="evenodd"
-              stroke="#2451a6"
+              stroke="#FF6500"
               strokeWidth={2}
             />
           );
@@ -307,7 +307,7 @@ export const ClientPortalSurface: React.FC<ClientPortalSurfaceProps> = ({
                       {grant.expiresAtUtc.slice(0, 10)}
                     </div>
                   </div>
-                  <span className="font-mono tabular-nums font-semibold text-ms-brand shrink-0">
+                  <span className="font-mono tabular-nums font-semibold text-ms-link shrink-0">
                     {parcel ? formatArea(parcel.revision.metrics.netM2, areaUnit) : '—'}
                   </span>
                 </div>
@@ -378,7 +378,7 @@ export const ClientPortalSurface: React.FC<ClientPortalSurfaceProps> = ({
                 {/* Client Comments & Sign-Off */}
                 <div className="bg-ms-surface-secondary/60 p-2.5 space-y-2 text-xs">
                   <div className="font-semibold text-ms-ink flex items-center gap-1.5">
-                    <MessageSquare className="w-3.5 h-3.5 text-ms-brand" />
+                    <MessageSquare className="w-3.5 h-3.5 text-ms-link" />
                     Client Review &amp; Sign-Off ({grant.clientComments?.length ?? 0})
                   </div>
                   {(grant.clientComments?.length ?? 0) > 0 && (
@@ -449,7 +449,7 @@ export const ClientPortalSurface: React.FC<ClientPortalSurfaceProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
         <div className="bg-ms-surface overflow-hidden">
           <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 font-semibold text-ms-ink flex items-center gap-1.5">
-            <Briefcase className="w-3.5 h-3.5 text-ms-brand" />
+            <Briefcase className="w-3.5 h-3.5 text-ms-link" />
             Assigned Survey Projects ({clientProjects.length})
           </div>
           {clientProjects.length === 0 ? (
@@ -495,7 +495,7 @@ export const ClientPortalSurface: React.FC<ClientPortalSurfaceProps> = ({
 
         <div className="bg-ms-surface overflow-hidden">
           <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 font-semibold text-ms-ink flex items-center gap-1.5">
-            <Receipt className="w-3.5 h-3.5 text-ms-brand" />
+            <Receipt className="w-3.5 h-3.5 text-ms-link" />
             Client Statements &amp; Invoices ({clientInvoices.length})
           </div>
           {clientInvoices.length === 0 ? (
@@ -787,7 +787,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
         </div>
         <div className="bg-ms-surface p-3.5">
           <div className="text-ms-muted">Estimated Platform MRR</div>
-          <div className="text-lg font-mono font-bold text-ms-brand mt-0.5">
+          <div className="text-lg font-mono font-bold text-ms-link mt-0.5">
             ${totalMrr.toLocaleString()}/mo
           </div>
         </div>
@@ -807,7 +807,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
       <section className="bg-ms-surface overflow-hidden">
         <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
           <span className="font-semibold text-ms-ink inline-flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-ms-brand" />
+            <Building2 className="w-4 h-4 text-ms-link" />
             Tenant Workspaces ({workspaces.length})
           </span>
           {onCreateWorkspace && (
@@ -956,7 +956,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
       <section className="bg-ms-surface overflow-hidden">
         <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
           <span className="font-semibold text-ms-ink inline-flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-ms-brand" />
+            <Receipt className="w-4 h-4 text-ms-link" />
             Product Catalogue — Price Settings ({priceVersions.length} versions)
             <InfoHint
               label="Staged tariff governance"
@@ -1216,7 +1216,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
       <section className="bg-ms-surface overflow-hidden">
         <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
           <span className="font-semibold text-ms-ink inline-flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-ms-brand" />
+            <Sliders className="w-4 h-4 text-ms-link" />
             Versioned Module Registry ({modules.filter((m) => m.enabled).length}/{modules.length}{' '}
             enabled)
           </span>
@@ -1294,7 +1294,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
                   onClick={() => onToggleModule(mod.key)}
                   aria-label={mod.enabled ? `Disable ${mod.name}` : `Enable ${mod.name}`}
                   className={`inline-flex items-center gap-1 text-xs font-medium ${
-                    mod.enabled ? 'text-ms-brand' : 'text-ms-muted'
+                    mod.enabled ? 'text-ms-link' : 'text-ms-muted'
                   }`}
                 >
                   {mod.enabled ? (
@@ -1319,7 +1319,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <section className="bg-ms-surface overflow-hidden">
           <div className="px-4 py-2.5 bg-ms-surface-secondary/70 font-semibold text-xs text-ms-ink flex items-center gap-2">
-            <Users className="w-4 h-4 text-ms-brand" />
+            <Users className="w-4 h-4 text-ms-link" />
             Cross-Tenant Member Directory ({members.length})
           </div>
           <div className="divide-y divide-ms-surface-secondary text-xs max-h-64 overflow-y-auto">
@@ -1339,14 +1339,14 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
 
         <section className="bg-ms-surface overflow-hidden">
           <div className="px-4 py-2.5 bg-ms-surface-secondary/70 font-semibold text-xs text-ms-ink flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-ms-brand" />
+            <ShieldCheck className="w-4 h-4 text-ms-link" />
             Recent Platform Audit Events ({auditEvents.length})
           </div>
           <div className="divide-y divide-ms-surface-secondary text-xs max-h-64 overflow-y-auto">
             {auditEvents.slice(0, 10).map((ev) => (
               <div key={ev.id} className="px-3.5 py-2 flex items-center justify-between gap-3">
                 <div className="min-w-0 truncate">
-                  <span className="font-mono text-ms-brand">{ev.action}</span>
+                  <span className="font-mono text-ms-link">{ev.action}</span>
                   <span className="text-ms-muted mx-1.5">·</span>
                   <span className="text-ms-ink">{ev.summary}</span>
                 </div>

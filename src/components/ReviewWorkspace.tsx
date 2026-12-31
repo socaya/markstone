@@ -13,6 +13,7 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react';
+import { MarkstoneLogo } from './ui/DesignSystem';
 import { VALIDATION_SUITE_CASES } from '../data/fixtures';
 import {
   buildV15BenchmarkParcel,
@@ -299,9 +300,16 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         }`}
       >
         {/* Firm Letterhead & Deed Plan Title Block */}
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-3 border-b-2 border-[#1f242b]">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-3 border-b-2 border-[#191F24]">
           <div>
-            <div className="text-[11px] font-mono uppercase tracking-wide text-[#4f5966]">
+            <MarkstoneLogo
+              layout="compact"
+              treatment="colour"
+              width={148}
+              accessibilityLabel="Markstone"
+              className="mb-2"
+            />
+            <div className="text-[11px] font-mono uppercase tracking-wide text-[#44484E]">
               {firmName} · {firmAddress} · License {firmLicense}
             </div>
             <h2 className="mt-1 text-xl font-bold text-[#1f242b]">{rev.alias}</h2>
@@ -699,7 +707,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                   bookletIds.length === allParcels.length ? [] : allParcels.map((p) => p.id)
                 )
               }
-              className="text-ms-brand underline font-medium"
+              className="text-ms-link underline font-medium"
             >
               {bookletIds.length === allParcels.length ? 'Clear all' : 'Select all'}
             </button>
@@ -718,7 +726,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                   }
                   className={`px-2.5 py-1 text-xs transition-colors ${
                     active
-                      ? 'bg-ms-brand text-white'
+                      ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                       : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
                   }`}
                 >
@@ -856,7 +864,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 },
               ].map((m) => (
                 <div key={m.id} className="px-4 py-2.5 flex items-start gap-3">
-                  <span className="font-mono font-semibold text-ms-brand w-14 shrink-0">
+                  <span className="font-mono font-semibold text-ms-link w-14 shrink-0">
                     {m.id}
                   </span>
                   <div>

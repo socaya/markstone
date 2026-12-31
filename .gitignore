@@ -1,6 +1,7 @@
 # Dependencies & build output
 node_modules/
 dist/
+ios/.build/
 
 # Firebase CLI caches (hosting deploy state, debug logs)
 .firebase/

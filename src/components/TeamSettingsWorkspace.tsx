@@ -778,7 +778,7 @@ export const TeamSettingsWorkspace: React.FC<Props> = ({
               <div className="bg-ms-surface-secondary p-2.5 space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-ms-secondary flex items-center gap-1.5">
-                    <Database className="w-3.5 h-3.5 text-ms-brand" />
+                    <Database className="w-3.5 h-3.5 text-ms-link" />
                     IndexedDB Attachments
                   </span>
                   <span className="font-mono font-semibold text-ms-ink">{blobStats.count} files</span>
@@ -807,7 +807,7 @@ export const TeamSettingsWorkspace: React.FC<Props> = ({
               <div className="font-display font-bold text-[13px] text-ms-ink">
                 {settingsDraft.organizationName}
               </div>
-              <div className="font-mono text-ms-brand font-semibold">
+              <div className="font-mono text-ms-link font-semibold">
                 LIC: {settingsDraft.licenseNumber || 'UNSET'}
               </div>
               <div className="text-ms-secondary">{settingsDraft.sealText}</div>

@@ -1,9 +1,20 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
+export {
+  MarkstoneLogo,
+  resolveLogoLayout,
+  resolveLogoTreatment,
+  LOGO_MIN_WIDTH_PX,
+  LOGO_INTRINSIC,
+  type LogoLayout,
+  type LogoTreatment,
+  type LogoBackground,
+  type MarkstoneLogoProps,
+} from './MarkstoneLogo';
 
 /**
- * Accessible contextual information hint (`ⓘ`) — V3.0 Priority 3 / G15.
- * - Reserved 18px slot prevents layout shift.
+ * Accessible contextual information hint (`ⓘ`).
+ * - Reserved 20px slot prevents layout shift.
  * - Accessible via click, tap, Enter, or Space (never hover-only).
  * - Opens at most one viewport-safe popover at a time across the app.
  * - Escape or outside click dismisses and restores focus to the trigger.
@@ -76,9 +87,9 @@ export const InfoHint: React.FC<{
         aria-expanded={open}
         aria-controls={open ? `hint-pop-${id}` : undefined}
         onClick={toggle}
-        className={`inline-flex items-center justify-center w-4 h-4 text-ms-muted hover:text-ms-ink focus:text-ms-ink focus:outline-none focus:ring-1 focus:ring-ms-brand transition-opacity cursor-pointer ${
+        className={`inline-flex items-center justify-center w-4 h-4 rounded text-ms-secondary hover:text-ms-ink focus:text-ms-ink transition-opacity cursor-pointer ${
           revealOnActive && !open
-            ? 'opacity-40 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100'
+            ? 'opacity-50 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100'
             : 'opacity-85 hover:opacity-100'
         }`}
       >
@@ -89,63 +100,13 @@ export const InfoHint: React.FC<{
           id={`hint-pop-${id}`}
           role="dialog"
           aria-label={label}
-          className={`absolute top-full mt-1.5 z-50 w-64 max-w-[calc(100vw-2rem)] bg-ms-surface text-ms-ink text-[11.5px] leading-snug p-2.5 shadow-md ring-1 ring-ms-border ${
+          className={`absolute top-full mt-1.5 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-[6px] bg-ms-surface text-ms-ink text-[12px] leading-snug p-3 shadow-lg border border-ms-border ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >
-          <div className="font-semibold text-ms-ink mb-0.5">{label}</div>
+          <div className="font-bold text-ms-ink mb-0.5">{label}</div>
           <div className="text-ms-secondary font-normal">{content}</div>
         </div>
-      )}
-    </span>
-  );
-};
-
-/**
- * Geometric Markstone survey monument emblem.
- * Sharp 0px architectural square housing a hexagonal boundary marker.
- */
-export const MarkstoneLogo: React.FC<{
-  collapsed?: boolean;
-  compact?: boolean;
-  size?: 'sm' | 'md';
-  inverted?: boolean;
-  className?: string;
-}> = ({ collapsed = false, compact = false, size = 'md', inverted = false, className = '' }) => {
-  const isCollapsed = collapsed || compact;
-  const dim = size === 'sm' ? 20 : 22;
-  return (
-    <span className={`inline-flex items-center gap-2 select-none ${className}`}>
-      <svg
-        width={dim}
-        height={dim}
-        viewBox="0 0 24 24"
-        fill="none"
-        aria-hidden="true"
-        className="shrink-0"
-      >
-        <rect
-          width="24"
-          height="24"
-          rx="0"
-          fill={inverted ? '#2451A6' : 'var(--ms-brand)'}
-        />
-        <path
-          d="M12 4.5L18.5 8.75V15.75L12 19.5L5.5 15.75V8.75L12 4.5Z"
-          stroke="#FFFFFF"
-          strokeWidth="1.65"
-          strokeLinejoin="miter"
-        />
-        <rect x="10.2" y="10.2" width="3.6" height="3.6" fill="#FFFFFF" />
-      </svg>
-      {!isCollapsed && (
-        <span
-          className={`font-display text-[15px] font-bold tracking-normal whitespace-nowrap ${
-            inverted ? 'text-ms-rail-text' : 'text-ms-ink'
-          }`}
-        >
-          Markstone
-        </span>
       )}
     </span>
   );
@@ -160,16 +121,21 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const BUTTON_VARIANT_STYLES: Record<ButtonVariant, string> = {
-  primary: 'bg-ms-brand text-white hover:bg-ms-brand-hover',
-  secondary: 'bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover',
-  outline: 'bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover',
-  ghost: 'bg-transparent text-ms-secondary hover:bg-ms-surface-secondary hover:text-ms-ink',
-  destructive: 'bg-ms-error-subtle text-ms-error hover:bg-ms-error hover:text-white',
+  primary:
+    'bg-[var(--msb-action)] text-[var(--msb-on-action)] border border-[var(--msb-action-edge)] font-bold hover:bg-[var(--msb-hover)] active:bg-[var(--msb-pressed)] disabled:bg-[var(--msb-disabled)] disabled:text-[var(--msb-on-disabled)] disabled:border-[var(--msb-divider)]',
+  secondary:
+    'bg-[var(--msb-surface)] text-[var(--msb-text)] border border-[var(--msb-outline)] font-semibold hover:bg-[var(--msb-subtle)]',
+  outline:
+    'bg-[var(--msb-surface)] text-[var(--msb-text)] border border-[var(--msb-divider)] font-semibold hover:border-[var(--msb-outline)] hover:bg-[var(--msb-subtle)]',
+  ghost:
+    'bg-transparent text-[var(--msb-secondary)] border border-transparent font-medium hover:bg-[var(--msb-subtle)] hover:text-[var(--msb-text)]',
+  destructive:
+    'bg-[var(--msb-danger)] text-[var(--msb-on-danger)] border border-transparent font-bold hover:opacity-90',
 };
 
 const BUTTON_SIZE_STYLES: Record<ButtonSize, string> = {
-  sm: 'h-7 px-2.5 text-[12px] gap-1.5',
-  md: 'h-8 px-3 text-[12.5px] gap-1.5',
+  sm: 'h-8 px-2.5 text-[12.5px] gap-1.5 rounded-[6px]',
+  md: 'h-9 px-3.5 text-[13px] gap-1.5 rounded-[6px]',
 };
 
 export const Button: React.FC<ButtonProps> = ({
@@ -181,7 +147,7 @@ export const Button: React.FC<ButtonProps> = ({
 }) => (
   <button
     type={type}
-    className={`inline-flex items-center justify-center font-medium whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${BUTTON_VARIANT_STYLES[variant]} ${BUTTON_SIZE_STYLES[size]} ${className}`}
+    className={`inline-flex items-center justify-center whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${BUTTON_VARIANT_STYLES[variant]} ${BUTTON_SIZE_STYLES[size]} ${className}`}
     {...props}
   />
 );
@@ -189,24 +155,21 @@ export const Button: React.FC<ButtonProps> = ({
 export type BadgeTone = 'neutral' | 'brand' | 'info' | 'success' | 'warning' | 'error';
 
 const BADGE_STYLES: Record<BadgeTone, string> = {
-  neutral: 'bg-ms-surface-secondary text-ms-secondary',
-  brand: 'bg-ms-brand-subtle text-ms-brand',
-  info: 'bg-ms-info-subtle text-ms-info',
-  success: 'bg-ms-success-subtle text-ms-success',
-  warning: 'bg-ms-warning-subtle text-ms-warning',
-  error: 'bg-ms-error-subtle text-ms-error',
+  neutral: 'bg-ms-surface-secondary text-ms-secondary border border-ms-border/60',
+  brand: 'bg-ms-brand-subtle text-ms-warning border border-ms-border/60',
+  info: 'bg-ms-info-subtle text-ms-info border border-ms-border/60',
+  success: 'bg-ms-success-subtle text-ms-success border border-ms-border/60',
+  warning: 'bg-ms-warning-subtle text-ms-warning border border-ms-border/60',
+  error: 'bg-ms-error-subtle text-ms-error border border-ms-border/60',
 };
 
-/**
- * Compact 0px architectural label chip (zero pill radius, zero borders).
- */
 export const Badge: React.FC<{
   tone?: BadgeTone;
   children: React.ReactNode;
   className?: string;
 }> = ({ tone = 'neutral', children, className = '' }) => (
   <span
-    className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap ${BADGE_STYLES[tone]} ${className}`}
+    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${BADGE_STYLES[tone]} ${className}`}
   >
     {children}
   </span>
@@ -226,8 +189,8 @@ export type OperationalStatus =
   | 'archived';
 
 const STATUS_MARK_COLOR: Record<OperationalStatus, string> = {
-  draft: 'bg-ms-muted',
-  planned: 'bg-ms-muted',
+  draft: 'bg-ms-warning',
+  planned: 'bg-ms-secondary',
   pending: 'bg-ms-warning',
   in_progress: 'bg-ms-info',
   review: 'bg-ms-warning',
@@ -236,11 +199,11 @@ const STATUS_MARK_COLOR: Record<OperationalStatus, string> = {
   rejected: 'bg-ms-error',
   revoked: 'bg-ms-error',
   overdue: 'bg-ms-error',
-  archived: 'bg-ms-muted',
+  archived: 'bg-ms-secondary',
 };
 
 const STATUS_TEXT_COLOR: Record<OperationalStatus, string> = {
-  draft: 'text-ms-secondary',
+  draft: 'text-ms-warning',
   planned: 'text-ms-secondary',
   pending: 'text-ms-warning',
   in_progress: 'text-ms-info',
@@ -250,22 +213,19 @@ const STATUS_TEXT_COLOR: Record<OperationalStatus, string> = {
   rejected: 'text-ms-error',
   revoked: 'text-ms-error',
   overdue: 'text-ms-error',
-  archived: 'text-ms-muted',
+  archived: 'text-ms-secondary',
 };
 
-/**
- * Compact operational status indicator (sharp 6px square mark + plain text).
- */
 export const StatusIndicator: React.FC<{
   status: OperationalStatus;
   label: string;
   className?: string;
 }> = ({ status, label, className = '' }) => (
   <span
-    className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap ${STATUS_TEXT_COLOR[status]} ${className}`}
+    className={`inline-flex items-center gap-1.5 text-[11.5px] font-semibold whitespace-nowrap ${STATUS_TEXT_COLOR[status]} ${className}`}
   >
     <span
-      className={`w-1.5 h-1.5 shrink-0 ${STATUS_MARK_COLOR[status]}`}
+      className={`w-2 h-2 rounded-full shrink-0 ${STATUS_MARK_COLOR[status]}`}
       aria-hidden="true"
     />
     <span>{label}</span>
@@ -280,25 +240,24 @@ interface PageHeaderProps {
 }
 
 export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, hint, actions }) => {
-  // V3.0 Priority 3: Automatically collapse verbose page descriptions (>72 chars) into compact InfoHint (ⓘ)
   const effectiveHint = hint ?? (description && description.length > 72 ? description : undefined);
   const inlineSub = !effectiveHint ? description : undefined;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 bg-ms-surface px-3.5 py-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-3 bg-ms-surface border border-ms-border rounded-[6px] px-4 py-3">
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
-          <h1 className="font-display text-[19px] leading-snug font-bold tracking-[-0.005em] text-ms-ink truncate">
+          <h1 className="font-display text-[20px] leading-snug font-bold tracking-[-0.01em] text-ms-ink truncate">
             {title}
           </h1>
           {effectiveHint && <InfoHint label={title} content={effectiveHint} />}
         </div>
         {inlineSub && (
-          <p className="text-[12px] leading-snug text-ms-secondary truncate max-w-3xl mt-0.5">
+          <p className="text-[12.5px] leading-snug text-ms-secondary truncate max-w-3xl mt-0.5">
             {inlineSub}
           </p>
         )}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-1.5 shrink-0">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
     </div>
   );
 };
@@ -327,24 +286,24 @@ export const SectionCard: React.FC<{
   const inlineSub = !effectiveHint ? rawSub : undefined;
   return (
     <section
-      className={`bg-ms-surface ${noPadding ? '' : 'p-3.5 space-y-2.5'} ${className}`}
+      className={`bg-ms-surface border border-ms-border rounded-[6px] ${noPadding ? '' : 'p-4 space-y-3'} ${className}`}
     >
       {(title || actions) && (
         <div
           className={`flex flex-wrap items-center justify-between gap-2 ${
-            noPadding ? 'px-3.5 pt-3 pb-2' : ''
+            noPadding ? 'px-4 pt-3.5 pb-2 border-b border-ms-border' : ''
           }`}
         >
           <div className="min-w-0">
             {title && (
-              <div className="flex items-center gap-1">
-                <h2 className="font-display text-[13.5px] font-semibold text-ms-ink leading-tight truncate">
+              <div className="flex items-center gap-1.5">
+                <h2 className="font-display text-[15px] font-bold text-ms-ink leading-tight truncate">
                   {title}
                 </h2>
                 {effectiveHint && <InfoHint label={title} content={effectiveHint} />}
               </div>
             )}
-            {inlineSub && <p className="text-[11.5px] text-ms-secondary mt-0.5">{inlineSub}</p>}
+            {inlineSub && <p className="text-[12px] text-ms-secondary mt-0.5">{inlineSub}</p>}
           </div>
           {actions && <div className="flex items-center gap-1.5 shrink-0">{actions}</div>}
         </div>
@@ -363,7 +322,9 @@ export const TabsBar: React.FC<{
 }> = ({ tabs, activeId, activeKey, onChange, className = '' }) => {
   const current = activeId ?? activeKey ?? '';
   return (
-    <div className={`flex flex-wrap items-center gap-1 bg-ms-surface p-1 ${className}`}>
+    <div
+      className={`flex flex-wrap items-center gap-1 bg-ms-surface border border-ms-border rounded-[6px] p-1 ${className}`}
+    >
       {tabs.map((tab) => {
         const tabId = tab.id ?? tab.key ?? tab.label;
         const active = tabId === current;
@@ -372,18 +333,20 @@ export const TabsBar: React.FC<{
             key={tabId}
             type="button"
             onClick={() => onChange(tabId)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[12.5px] transition-colors cursor-pointer ${
               active
-                ? 'bg-ms-brand text-white'
-                : 'bg-ms-surface-secondary text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink'
+                ? 'bg-[var(--msb-action)] text-[var(--msb-on-action)] border border-[var(--msb-action-edge)] font-bold'
+                : 'bg-transparent text-ms-secondary border border-transparent font-medium hover:bg-ms-surface-secondary hover:text-ms-ink'
             }`}
           >
             {tab.icon}
             <span>{tab.label}</span>
             {typeof tab.count === 'number' && (
               <span
-                className={`font-mono text-[10.5px] px-1 ${
-                  active ? 'bg-white/20 text-white' : 'bg-ms-surface text-ms-muted'
+                className={`font-mono text-[10.5px] px-1.5 py-0.25 rounded-full ${
+                  active
+                    ? 'bg-black/15 text-[var(--msb-on-action)]'
+                    : 'bg-ms-surface-secondary text-ms-secondary'
                 }`}
               >
                 {tab.count}
@@ -405,19 +368,19 @@ export const NoticeBanner: React.FC<{
   className?: string;
 }> = ({ tone, title, description, children, onDismiss, className = '' }) => {
   const styles = {
-    info: 'bg-ms-info-subtle text-ms-ink',
-    warning: 'bg-ms-warning-subtle text-ms-ink',
-    error: 'bg-ms-error-subtle text-ms-error',
-    success: 'bg-ms-success-subtle text-ms-ink',
+    info: 'bg-ms-info-subtle text-ms-ink border-l-4 border-l-ms-info',
+    warning: 'bg-ms-warning-subtle text-ms-ink border-l-4 border-l-ms-warning',
+    error: 'bg-ms-error-subtle text-ms-error border-l-4 border-l-ms-error',
+    success: 'bg-ms-success-subtle text-ms-ink border-l-4 border-l-ms-success',
   }[tone];
 
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`px-3 py-2 text-[12px] flex items-center justify-between gap-3 ${styles} ${className}`}
+      className={`px-3.5 py-2.5 rounded-[6px] text-[12.5px] flex items-center justify-between gap-3 ${styles} ${className}`}
     >
       <div className="leading-snug flex-1 min-w-0">
-        {title && <div className="font-semibold">{title}</div>}
+        {title && <div className="font-bold">{title}</div>}
         {description && <div className="text-ms-secondary">{description}</div>}
         {children}
       </div>
@@ -425,7 +388,7 @@ export const NoticeBanner: React.FC<{
         <button
           type="button"
           onClick={onDismiss}
-          className="text-[11.5px] font-medium text-ms-secondary hover:text-ms-ink px-1.5 py-0.5 hover:bg-black/5 shrink-0"
+          className="text-[12px] font-semibold text-ms-secondary hover:text-ms-ink px-2 py-1 rounded hover:bg-black/5 shrink-0 cursor-pointer"
         >
           Dismiss
         </button>
@@ -440,10 +403,10 @@ export const EmptyState: React.FC<{
   description: string;
   action?: React.ReactNode;
 }> = ({ icon, title, description, action }) => (
-  <div className="py-7 px-5 text-center space-y-1.5 bg-ms-surface">
-    {icon && <div className="flex justify-center text-ms-muted mb-1">{icon}</div>}
-    <div className="text-[13px] font-semibold text-ms-ink">{title}</div>
-    <p className="text-[12px] text-ms-secondary max-w-md mx-auto">{description}</p>
-    {action && <div className="pt-1.5">{action}</div>}
+  <div className="py-8 px-6 text-center space-y-2 bg-ms-surface border border-ms-border rounded-[6px]">
+    {icon && <div className="flex justify-center text-ms-secondary mb-1">{icon}</div>}
+    <div className="font-display text-[15px] font-bold text-ms-ink">{title}</div>
+    <p className="text-[12.5px] text-ms-secondary max-w-md mx-auto">{description}</p>
+    {action && <div className="pt-2">{action}</div>}
   </div>
 );

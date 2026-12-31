@@ -21,7 +21,7 @@ import {
   type SupportedCurrency,
 } from '../engine/commercialCatalogue';
 import { signInWithGoogle } from '../lib/firebase';
-import { Badge, Button, InfoHint } from './ui/DesignSystem';
+import { Badge, Button, InfoHint, MarkstoneLogo } from './ui/DesignSystem';
 
 interface Props {
   user: User | null;
@@ -36,9 +36,21 @@ export const PublicLandingSurface: React.FC<Props> = ({
 }) => {
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const [currency, setCurrency] = useState<SupportedCurrency>('USD');
+  const [isDark, setIsDark] = useState<boolean>(() =>
+    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
+  );
   const [priceVersions, setPriceVersions] = useState<PriceVersionRecord[]>(() =>
     loadAuthoritativePriceVersions()
   );
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const update = () => setIsDark(document.documentElement.dataset.theme === 'dark');
+    update();
+    const obs = new MutationObserver(update);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => obs.disconnect();
+  }, []);
 
   useEffect(() => {
     fetch('/api/v1/catalogue')
@@ -62,19 +74,14 @@ export const PublicLandingSurface: React.FC<Props> = ({
   return (
     <div className="min-h-screen bg-ms-canvas text-ms-ink">
       {/* Top public nav bar */}
-      <header className="bg-ms-rail-bg text-ms-rail-text px-5 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 bg-ms-brand text-white flex items-center justify-center">
-            <Compass className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="font-display font-bold text-[15px] leading-none tracking-tight">
-              Markstone
-            </div>
-            <div className="text-[10px] font-mono text-ms-rail-muted uppercase tracking-wider mt-0.5">
-              Geomatics & Land Survey Platform
-            </div>
-          </div>
+      <header className="ms-nav-bar bg-[var(--msb-navigation)] text-[var(--msb-on-navigation)] px-5 h-[66px] flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <MarkstoneLogo
+            layout="compact"
+            treatment="reverse"
+            width={176}
+            accessibilityLabel="Markstone home"
+          />
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="ghost" className="text-ms-rail-text hover:bg-ms-rail-hover" onClick={onOpenPortal}>
@@ -83,11 +90,11 @@ export const PublicLandingSurface: React.FC<Props> = ({
           {!user && (
             <Button size="sm" variant="secondary" onClick={() => void handleSignInAndEnter()}>
               <LogIn className="w-3.5 h-3.5" />
-              Sign in with Google
+              Sign in to sync
             </Button>
           )}
           <Button size="sm" variant="primary" onClick={onEnterWorkspace}>
-            Open Workspace
+            Open offline workspace
             <ArrowRight className="w-3.5 h-3.5" />
           </Button>
         </div>
@@ -97,25 +104,34 @@ export const PublicLandingSurface: React.FC<Props> = ({
       <section className="max-w-6xl mx-auto px-5 py-10 space-y-8">
         <div className="bg-ms-surface p-6 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-7 space-y-3">
-            <Badge tone="brand">WGS84 Geodesic · PostgreSQL + Offline Field Architecture</Badge>
-            <h1 className="text-2xl md:text-3xl font-bold text-ms-ink leading-tight">
-              Precision land surveying, cadastral title dossiers, and universal-access subdivisions — offline first, PostgreSQL synced.
+            <div className="mb-2">
+              <MarkstoneLogo
+                layout="primary"
+                treatment={isDark ? 'reverse' : 'colour'}
+                width={320}
+                accessibilityLabel="Markstone — Precise Boundaries"
+              />
+            </div>
+            <div>
+              <Badge tone="brand">Offline-First WGS84 Land Mapping &amp; Review</Badge>
+            </div>
+            <h1 className="text-3xl md:text-4xl font-bold text-ms-ink leading-tight">
+              Map land and review boundaries offline.
             </h1>
-            <p className="text-[13px] text-ms-secondary leading-relaxed max-w-2xl">
-              Built for practicing land surveyors, geomatics teams, and estate developers. Capture
-              GNSS observations without mandatory login, reconcile declared title areas, design
-              zero-landlocked subdivisions, and export verified Shapefile, AutoCAD DXF, and signed
-              REST boundary packages.
+            <p className="text-[14px] text-ms-secondary leading-relaxed max-w-2xl">
+              Capture parcel corners in the field without mandatory login, inspect geodesic areas
+              and perimeters, reconcile survey evidence, and export standard GIS and CAD files.
+              Measurements are indicative and require licensed verification for statutory filings.
             </p>
-            <div className="flex flex-wrap items-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center gap-2.5 pt-2">
               <Button variant="primary" size="md" onClick={onEnterWorkspace}>
-                Launch Offline Workspace
+                Open offline workspace
                 <ArrowRight className="w-4 h-4" />
               </Button>
               {!user && (
                 <Button variant="secondary" size="md" onClick={() => void handleSignInAndEnter()}>
                   <LogIn className="w-4 h-4" />
-                  Sign in for PostgreSQL Sync
+                  Sign in to sync
                 </Button>
               )}
             </div>
@@ -124,22 +140,22 @@ export const PublicLandingSurface: React.FC<Props> = ({
           <div className="lg:col-span-5 grid grid-cols-2 gap-2">
             {[
               {
-                icon: <Compass className="w-4 h-4 text-ms-brand" />,
+                icon: <Compass className="w-4 h-4 text-ms-link" />,
                 title: 'Karney WGS84 & COGO',
                 detail: 'Ellipsoidal area, Arc 1960 ↔ UTM CRS, resection & target-area split.',
               },
               {
-                icon: <FileCheck2 className="w-4 h-4 text-ms-brand" />,
+                icon: <FileCheck2 className="w-4 h-4 text-ms-link" />,
                 title: 'Title & Ownership Vault',
                 detail: 'Certificates of title, sales agreements, mutations & area checks.',
               },
               {
-                icon: <Layers className="w-4 h-4 text-ms-brand" />,
+                icon: <Layers className="w-4 h-4 text-ms-link" />,
                 title: 'CAD, GIS & Webhooks',
                 detail: 'ESRI Shapefile .prj reprojection, AutoCAD DXF & HMAC API.',
               },
               {
-                icon: <Database className="w-4 h-4 text-ms-brand" />,
+                icon: <Database className="w-4 h-4 text-ms-link" />,
                 title: 'PostgreSQL + Mobile Sync',
                 detail: 'Cloud SQL backend + IndexedDB web cache + Room/GRDB mobile spec.',
               },
@@ -157,7 +173,7 @@ export const PublicLandingSurface: React.FC<Props> = ({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
           <div className="bg-ms-surface p-4 space-y-1.5">
             <div className="flex items-center gap-2 text-[13px] font-bold text-ms-ink">
-              <Smartphone className="w-4 h-4 text-ms-brand" />
+              <Smartphone className="w-4 h-4 text-ms-link" />
               Android & iOS Field Pattern
             </div>
             <p className="text-[12px] text-ms-secondary">
@@ -167,7 +183,7 @@ export const PublicLandingSurface: React.FC<Props> = ({
           </div>
           <div className="bg-ms-surface p-4 space-y-1.5">
             <div className="flex items-center gap-2 text-[13px] font-bold text-ms-ink">
-              <ShieldCheck className="w-4 h-4 text-ms-brand" />
+              <ShieldCheck className="w-4 h-4 text-ms-link" />
               Deterministic QA & Governance
             </div>
             <p className="text-[12px] text-ms-secondary">
@@ -177,7 +193,7 @@ export const PublicLandingSurface: React.FC<Props> = ({
           </div>
           <div className="bg-ms-surface p-4 space-y-1.5">
             <div className="flex items-center gap-2 text-[13px] font-bold text-ms-ink">
-              <Globe className="w-4 h-4 text-ms-brand" />
+              <Globe className="w-4 h-4 text-ms-link" />
               Indicative Boundary Discipline
             </div>
             <p className="text-[12px] text-ms-secondary">
@@ -202,14 +218,14 @@ export const PublicLandingSurface: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setBillingCycle('monthly')}
-                  className={`px-2.5 py-1 ${billingCycle === 'monthly' ? 'bg-ms-brand text-white font-semibold' : 'text-ms-secondary'}`}
+                  className={`px-2.5 py-1 ${billingCycle === 'monthly' ? 'bg-ms-brand text-ms-brand-fg font-semibold font-semibold' : 'text-ms-secondary'}`}
                 >
                   Monthly
                 </button>
                 <button
                   type="button"
                   onClick={() => setBillingCycle('annual')}
-                  className={`px-2.5 py-1 ${billingCycle === 'annual' ? 'bg-ms-brand text-white font-semibold' : 'text-ms-secondary'}`}
+                  className={`px-2.5 py-1 ${billingCycle === 'annual' ? 'bg-ms-brand text-ms-brand-fg font-semibold font-semibold' : 'text-ms-secondary'}`}
                 >
                   Annual (Save)
                 </button>

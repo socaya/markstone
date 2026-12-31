@@ -298,24 +298,35 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
 <meta charset="utf-8" />
 <title>QA Verification Certificate — ${escapeHtml(selectedParcel.revision.alias)}</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #1f242b; margin: 36px; line-height: 1.45; }
-  .header { border-bottom: 2px solid #1f242b; padding-bottom: 14px; display: flex; justify-content: space-between; gap: 16px; }
-  .org { font-size: 18px; font-weight: 700; }
-  .meta { font-family: monospace; font-size: 12px; text-align: right; color: #4f5966; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; background: #f3f4f6; padding: 14px; }
-  .k { font-size: 11px; color: #5b6572; text-transform: uppercase; }
-  .v { font-family: monospace; font-size: 14px; font-weight: 700; margin-top: 2px; }
-  .box { background: #f9fafb; padding: 14px; margin: 16px 0; }
-  .seal { margin-top: 28px; padding-top: 16px; border-top: 1px solid #cbd2d9; display: flex; justify-content: space-between; font-size: 12px; }
-  .note { margin-top: 20px; font-size: 11px; color: #5b6572; }
+  :root { color-scheme: light; }
+  body { font-family: "Inter", Arial, "Helvetica Neue", sans-serif; background: #FFFFFF; color: #191F24; margin: 36px; line-height: 1.5; }
+  .brand-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .header { border-top: 3px solid #FF6500; border-bottom: 2px solid #191F24; padding: 14px 0; display: flex; justify-content: space-between; gap: 16px; }
+  .org { font-family: "Manrope", "Inter", Arial, sans-serif; font-size: 18px; font-weight: 700; color: #191F24; }
+  .meta { font-family: "DM Mono", ui-monospace, monospace; font-size: 11.5px; text-align: right; color: #44484E; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; background: #F4F5F6; border: 1px solid #D2D5D8; padding: 14px; }
+  .k { font-size: 10.5px; color: #44484E; text-transform: uppercase; letter-spacing: 0.04em; }
+  .v { font-family: "DM Mono", ui-monospace, monospace; font-size: 14px; font-weight: 700; color: #191F24; margin-top: 3px; }
+  .box { background: #FFFFFF; border: 1px solid #D2D5D8; padding: 14px; margin: 16px 0; }
+  .seal { margin-top: 28px; padding-top: 16px; border-top: 1px solid #898E94; display: flex; justify-content: space-between; font-size: 12px; }
+  .note { margin-top: 20px; font-size: 11px; color: #44484E; }
+  @media print {
+    body { margin: 18mm; background: #FFFFFF !important; color: #000000 !important; }
+    .header { border-top-color: #191F24; border-bottom-color: #000000; }
+    .grid, .box { background: #FFFFFF !important; border-color: #898E94 !important; }
+  }
 </style>
 </head>
 <body>
+  <div class="brand-row">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1291 210" width="164" height="27" role="img" aria-label="Markstone"><g transform="translate(0 0) scale(0.6)"><g transform="translate(-55 -349)"><path fill="#898E94" d="M104 428L237 489V674L104 610Z"/><path fill="#393F44" d="M236 489L368 428V610L236 674Z"/><path fill="#A6ADB2" d="M104 429L113 405L236 458L359 405L368 429L236 498Z"/><path fill="#D2D5D8" d="M113 405L236 349L359 405L236 467Z"/><path fill="#191F24" d="M172 378L183 373L312 429L301 434Z M161 429L290 373L301 378L172 434Z"/><ellipse cx="236" cy="402" rx="19" ry="11" fill="#FF6500"/><path fill="#FF6500" d="M55 611L60 601L236 686L412 601L417 611L236 698Z"/></g></g><g transform="translate(263 21)"><g transform="translate(-449 -392)"><path fill="#191F24" fill-rule="evenodd" d="M449 558V395H487L533 472L579 395H615V558H579V460L539 527H526L486 460V558Z M635 450Q659 436 682 436Q734 436 734 489V558H701V544Q688 560 664 560C612 560 610 493 667 493Q686 493 700 498V492Q700 450 648 476Z M700 509C646 493 654 546 688 532Q700 527 700 516Z M748 558V440H782V459Q794 434 820 437V471Q783 465 783 508V558Z M832 558V392H866V482L901 440H942L897 490L943 558H902L875 513L866 523V558Z M1030 451L1015 475C980 452 957 472 990 481C1055 495 1040 561 989 560Q962 560 940 543L955 519C997 546 1014 522 982 514C920 499 940 436 987 436Q1012 436 1030 451Z M1050 440V409L1084 404V440H1109V469H1084V515Q1084 536 1109 525V554Q1050 574 1050 519V469H1038V440Z M1113 498C1113 416 1233 416 1233 498C1233 581 1113 581 1113 498ZM1148 498C1148 456 1198 456 1198 498C1198 540 1148 540 1148 498Z M1243 558V440H1278V455C1300 423 1350 434 1350 481V558H1315V491C1315 460 1278 462 1278 492V558Z M1476 509H1395Q1403 547 1449 518L1472 536C1443 580 1360 564 1360 498C1360 416 1481 412 1476 509ZM1395 486H1440C1436 454 1400 454 1395 486Z"/></g></g></svg>
+    <div class="meta">QA VERIFICATION CERTIFICATE</div>
+  </div>
   <div class="header">
     <div>
       <div class="org">${escapeHtml(orgName)}</div>
-      <div style="font-size:12px;color:#4f5966">${escapeHtml(address)} · License ${escapeHtml(license)}</div>
-      <div style="margin-top:8px;font-size:13px;font-weight:600">SURVEY GEOMETRY QUALITY VERIFICATION CERTIFICATE</div>
+      <div style="font-size:12px;color:#44484E">${escapeHtml(address)} · License ${escapeHtml(license)}</div>
+      <div style="margin-top:8px;font-size:13px;font-weight:700">SURVEY GEOMETRY QUALITY VERIFICATION CERTIFICATE</div>
     </div>
     <div class="meta">
       <div>Parcel: ${escapeHtml(selectedParcel.revision.alias)}</div>
@@ -551,9 +562,9 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                             <path
                               key={pIdx}
                               d={d}
-                              fill="rgba(36, 81, 166, 0.16)"
+                              fill="rgba(255, 101, 0, 0.16)"
                               fillRule="evenodd"
-                              stroke="#2451a6"
+                              stroke="#FF6500"
                               strokeWidth={2}
                             />
                           );
@@ -692,7 +703,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
             <div className="bg-ms-surface p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="font-semibold text-ms-ink flex items-center gap-2">
-                  <Database className="w-4 h-4 text-ms-brand" />
+                  <Database className="w-4 h-4 text-ms-link" />
                   Offline-First Local Storage &amp; Cloud Sync
                 </div>
                 <Badge tone={isSignedIn ? 'success' : 'neutral'}>
@@ -762,7 +773,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
           <div className="bg-ms-surface overflow-hidden">
             <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 flex items-center justify-between text-[12.5px]">
               <span className="font-semibold text-ms-ink inline-flex items-center gap-2">
-                <GitBranch className="w-3.5 h-3.5 text-ms-brand" />
+                <GitBranch className="w-3.5 h-3.5 text-ms-link" />
                 Sync Conflict Resolution Queue ({openConflicts.length} open)
               </span>
               <span className="text-xs text-ms-muted">Explicit operator decision required</span>
@@ -965,7 +976,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                           sortable: true,
                           sortKey: (r) => r.action,
                           cell: (r) => (
-                            <span className="font-mono text-ms-brand whitespace-nowrap">
+                            <span className="font-mono text-ms-link whitespace-nowrap">
                               {r.action}
                             </span>
                           ),

@@ -1053,7 +1053,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                       <button
                         type="button"
                         onClick={() => openEditJob(activeJob)}
-                        className="p-1 text-ms-muted hover:text-ms-brand"
+                        className="p-1 text-ms-muted hover:text-ms-link"
                         title="Edit job card"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
@@ -1415,7 +1415,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   <div className="text-ms-muted">
                     Estimated Total (incl. {rates.taxRatePct}% tax)
                   </div>
-                  <div className="text-base font-mono font-bold tabular-nums text-ms-brand">
+                  <div className="text-base font-mono font-bold tabular-nums text-ms-link">
                     {fmtMoney(liveQuote.grandTotal, rates.currency)}
                   </div>
                 </div>
@@ -1576,7 +1576,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                     <div className="text-right font-mono tabular-nums space-y-0.5">
                       <div>Issued: {selectedInvoice.issuedDate}</div>
                       <div>Due: {selectedInvoice.dueDate}</div>
-                      <div className="font-sans font-semibold capitalize text-ms-brand">
+                      <div className="font-sans font-semibold capitalize text-ms-link">
                         Status: {selectedInvoice.status}
                       </div>
                     </div>
@@ -1653,7 +1653,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                   {/* Partial Payment & Receipt Ledger */}
                   <div className="no-print bg-ms-surface-secondary p-3 space-y-2.5">
                     <div className="font-semibold text-ms-ink flex items-center gap-1.5">
-                      <Wallet className="w-3.5 h-3.5 text-ms-brand" />
+                      <Wallet className="w-3.5 h-3.5 text-ms-link" />
                       Payment Receipts ({selectedInvoice.payments?.length ?? 0})
                     </div>
                     {(selectedInvoice.payments?.length ?? 0) > 0 && (
@@ -1850,7 +1850,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                     <ul className="space-y-1.5 text-xs text-ms-secondary">
                       {plan.highlights.map((h) => (
                         <li key={h} className="flex items-start gap-1.5">
-                          <Check className="w-3.5 h-3.5 text-ms-brand shrink-0 mt-0.5" />
+                          <Check className="w-3.5 h-3.5 text-ms-link shrink-0 mt-0.5" />
                           <span>{h}</span>
                         </li>
                       ))}
@@ -1874,7 +1874,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
           {/* Subscription Billing History */}
           <div className="bg-ms-surface overflow-hidden">
             <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 text-xs font-semibold text-ms-ink flex items-center gap-2">
-              <FileText className="w-3.5 h-3.5 text-ms-brand" />
+              <FileText className="w-3.5 h-3.5 text-ms-link" />
               Subscription Billing Ledger
             </div>
             <Table<(typeof subscription.billingHistory)[number]>

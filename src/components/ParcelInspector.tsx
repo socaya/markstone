@@ -239,7 +239,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
               type="button"
               onClick={() => onOpenPrintPlan(parcel)}
               disabled={!analysis.valid}
-              className="inline-flex items-center gap-1 px-2 py-1 text-[11.5px] font-medium bg-ms-brand text-white hover:bg-ms-brand-hover disabled:opacity-40 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11.5px] font-medium bg-ms-brand text-ms-brand-fg font-semibold hover:bg-ms-brand-hover disabled:opacity-40 whitespace-nowrap shrink-0"
               title="Open A4/A3 Vector Print Sheet"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -330,14 +330,14 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
         {linkedProperty && onOpenProperty && (
           <div className="flex items-center justify-between gap-2 bg-ms-surface px-2.5 py-1.5 text-[11px]">
             <div className="min-w-0 truncate text-ms-secondary">
-              <Building className="w-3 h-3 inline mr-1 text-ms-brand" />
+              <Building className="w-3 h-3 inline mr-1 text-ms-link" />
               <span className="font-medium text-ms-ink">{linkedProperty.title}</span>
               {linkedProperty.volumeNumber ? ` · ${linkedProperty.volumeNumber}` : ''}
             </div>
             <button
               type="button"
               onClick={() => onOpenProperty(linkedProperty.id)}
-              className="text-ms-brand font-semibold hover:underline shrink-0 whitespace-nowrap"
+              className="text-ms-link font-semibold hover:underline shrink-0 whitespace-nowrap"
             >
               Open Dossier →
             </button>
@@ -356,7 +356,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
         <div className="px-3.5 py-2.5">
           {analysis.valid && analysis.metricsMatch ? (
             <div className="flex items-start gap-2 text-[11.5px] text-ms-ink bg-ms-brand-subtle px-2.5 py-2">
-              <CheckCircle2 className="w-4 h-4 text-ms-brand shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 text-ms-link shrink-0 mt-0.5" />
               <div>
                 <div className="font-medium">Topology &amp; geodesic totals verified</div>
                 <div className="text-ms-secondary mt-0.5">
@@ -691,7 +691,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                 URL.revokeObjectURL(url);
                 onShapefileExported?.();
               }}
-              className="inline-flex items-center justify-center gap-0.5 py-1.5 px-1 text-[10.5px] font-medium bg-ms-brand-subtle text-ms-brand hover:bg-ms-brand hover:text-white disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-0.5 py-1.5 px-1 text-[10.5px] font-medium bg-ms-brand-subtle text-ms-link hover:bg-ms-brand hover:text-ms-brand-fg disabled:opacity-40 whitespace-nowrap"
               title="Download ESRI Shapefile Archive (.shp, .shx, .dbf, .prj)"
             >
               <Download className="w-3 h-3" />
@@ -705,7 +705,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                 triggerDownload(dxf.dxfText, `${slug}-utm.dxf`, 'application/dxf');
                 onDxfExported?.();
               }}
-              className="inline-flex items-center justify-center gap-0.5 py-1.5 px-1 text-[10.5px] font-medium bg-ms-brand-subtle text-ms-brand hover:bg-ms-brand hover:text-white disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-0.5 py-1.5 px-1 text-[10.5px] font-medium bg-ms-brand-subtle text-ms-link hover:bg-ms-brand hover:text-ms-brand-fg disabled:opacity-40 whitespace-nowrap"
               title="Download AutoCAD DXF (Projected UTM)"
             >
               <Download className="w-3 h-3" />
@@ -752,7 +752,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
             className="w-full flex items-center justify-between font-semibold text-ms-ink"
           >
             <span className="inline-flex items-center gap-1.5">
-              <Landmark className="w-3.5 h-3.5 text-ms-brand" />
+              <Landmark className="w-3.5 h-3.5 text-ms-link" />
               Primary Markstone &amp; Uganda Land Board
             </span>
             {showUgandaBoard ? (
@@ -871,8 +871,8 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                           }
                           className={`px-2 py-0.5 text-[10px] font-medium ${
                             isCompared
-                              ? 'bg-ms-brand text-white'
-                              : 'bg-ms-surface text-ms-brand hover:bg-ms-brand-subtle'
+                              ? 'bg-ms-brand text-ms-brand-fg font-semibold'
+                              : 'bg-ms-surface text-ms-link hover:bg-ms-brand-subtle'
                           }`}
                         >
                           {isCompared ? 'Hide Diff' : 'Overlay Diff'}
@@ -1010,7 +1010,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                         onClick={() => onFocusPart(isFocused ? null : part.partIndex)}
                         className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 ${
                           isFocused
-                            ? 'bg-ms-brand text-white'
+                            ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                             : 'bg-ms-surface text-ms-ink hover:bg-ms-surface-hover'
                         }`}
                       >

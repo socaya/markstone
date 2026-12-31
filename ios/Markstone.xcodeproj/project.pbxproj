@@ -143,6 +143,112 @@
 			path = "GEODESIC-LICENSE.txt";
 			sourceTree = "<group>";
 		};
+		000000000000000000000073 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Markstone/MSBrand.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000D6 = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000073;
+		};
+		000000000000000000000074 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Markstone/Brand.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000D7 = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000074;
+		};
+		000000000000000000000075 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "folder.assetcatalog";
+			path = "Markstone/MSBrand.xcassets";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000D8 = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000075;
+		};
+		000000000000000000000076 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text.plist.xml";
+			path = "Markstone/Info.plist";
+			sourceTree = "<group>";
+		};
+		000000000000000000000077 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "file";
+			path = "Markstone/Fonts/Manrope_700Bold.ttf";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000D9 = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000077;
+		};
+		000000000000000000000078 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "file";
+			path = "Markstone/Fonts/Inter_400Regular.ttf";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000DA = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000078;
+		};
+		000000000000000000000079 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "file";
+			path = "Markstone/Fonts/Inter_700Bold.ttf";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000DB = {
+			isa = "PBXBuildFile";
+			fileRef = 000000000000000000000079;
+		};
+		00000000000000000000007A = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "file";
+			path = "Markstone/Fonts/DMMono_400Regular.ttf";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000DC = {
+			isa = "PBXBuildFile";
+			fileRef = 00000000000000000000007A;
+		};
+		00000000000000000000007B = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text";
+			path = "Markstone/Fonts/manrope-OFL.txt";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000DD = {
+			isa = "PBXBuildFile";
+			fileRef = 00000000000000000000007B;
+		};
+		00000000000000000000007C = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text";
+			path = "Markstone/Fonts/inter-OFL.txt";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000DE = {
+			isa = "PBXBuildFile";
+			fileRef = 00000000000000000000007C;
+		};
+		00000000000000000000007D = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text";
+			path = "Markstone/Fonts/dm-mono-OFL.txt";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000DF = {
+			isa = "PBXBuildFile";
+			fileRef = 00000000000000000000007D;
+		};
 		000000000000000000000003 = {
 			isa = "PBXFileReference";
 			explicitFileType = "wrapper.application";
@@ -176,6 +282,17 @@
 				000000000000000000000070,
 				000000000000000000000071,
 				000000000000000000000072,
+				000000000000000000000073,
+				000000000000000000000074,
+				000000000000000000000075,
+				000000000000000000000076,
+				000000000000000000000077,
+				000000000000000000000078,
+				000000000000000000000079,
+				00000000000000000000007A,
+				00000000000000000000007B,
+				00000000000000000000007C,
+				00000000000000000000007D,
 				000000000000000000000004,
 			);
 			sourceTree = "<group>";
@@ -194,6 +311,8 @@
 				0000000000000000000000D1,
 				0000000000000000000000D2,
 				0000000000000000000000D3,
+				0000000000000000000000D6,
+				0000000000000000000000D7,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -210,6 +329,14 @@
 			files = (
 				0000000000000000000000D4,
 				0000000000000000000000D5,
+				0000000000000000000000D8,
+				0000000000000000000000D9,
+				0000000000000000000000DA,
+				0000000000000000000000DB,
+				0000000000000000000000DC,
+				0000000000000000000000DD,
+				0000000000000000000000DE,
+				0000000000000000000000DF,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -260,7 +387,8 @@
 				PRODUCT_NAME = "Markstone";
 				CODE_SIGN_STYLE = "Automatic";
 				GENERATE_INFOPLIST_FILE = "YES";
-				INFOPLIST_KEY_CFBundleDisplayName = "Markstone App";
+				INFOPLIST_FILE = "Markstone/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Markstone";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Markstone uses precise location to record plot corners while you are capturing a boundary.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = "YES";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = "YES";
@@ -283,7 +411,8 @@
 				PRODUCT_NAME = "Markstone";
 				CODE_SIGN_STYLE = "Automatic";
 				GENERATE_INFOPLIST_FILE = "YES";
-				INFOPLIST_KEY_CFBundleDisplayName = "Markstone App";
+				INFOPLIST_FILE = "Markstone/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Markstone";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Markstone uses precise location to record plot corners while you are capturing a boundary.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = "YES";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = "YES";

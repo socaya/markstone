@@ -4,14 +4,13 @@ import {
   LogIn,
   LogOut,
   ShieldCheck,
-  User as UserIcon,
-  X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { isFirebaseAuthConfigured, logOut, signInWithGoogle } from '../lib/firebase';
 import { ROLE_LABELS, ROLE_PERMISSIONS } from '../engine/platformStore';
 import type { WorkspaceRole } from '../types/parcel';
 import { Badge, Button, NoticeBanner, StatusIndicator } from './ui/DesignSystem';
+import { Dialog } from './ui/Dialog';
 
 interface Props {
   open: boolean;
@@ -25,6 +24,9 @@ interface Props {
   onSyncPull: () => Promise<void>;
 }
 
+/**
+ * Accessible Account & Cloud Sync modal reusing Markstone Dialog (portal, focus trap, Escape, focus return — A06).
+ */
 export const AuthAccountModal: React.FC<Props> = ({
   open,
   onClose,
@@ -38,8 +40,6 @@ export const AuthAccountModal: React.FC<Props> = ({
 }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  if (!open) return null;
 
   const handleGoogleSignIn = async () => {
     setBusy(true);
@@ -72,33 +72,27 @@ export const AuthAccountModal: React.FC<Props> = ({
   const perms = ROLE_PERMISSIONS[activeRole] ?? [];
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-      onClick={onClose}
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Account & Cloud Sync"
+      description="Offline-first local storage with optional authenticated workspace sync."
+      size="md"
     >
-      <div
-        className="bg-ms-surface max-w-md w-full p-4 space-y-3"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <UserIcon className="w-4 h-4 text-ms-brand" />
-            <h2 className="text-[14px] font-bold text-ms-ink">Account & PostgreSQL Cloud Sync</h2>
-          </div>
-          <button type="button" onClick={onClose} className="p-1 hover:bg-ms-surface-hover">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+      <div className="p-4 space-y-3">
         {error && <NoticeBanner tone="error">{error}</NoticeBanner>}
 
         {user ? (
-          <div className="bg-ms-surface-secondary p-3 space-y-2">
+          <div className="bg-ms-surface-secondary rounded-[6px] p-3 space-y-2">
             <div className="flex items-center gap-2.5">
               {user.photoURL ? (
-                <img src={user.photoURL} alt={user.displayName ?? 'User'} className="w-9 h-9 object-cover" />
+                <img
+                  src={user.photoURL}
+                  alt={user.displayName ?? 'User'}
+                  className="w-9 h-9 rounded-full object-cover"
+                />
               ) : (
-                <div className="w-9 h-9 bg-ms-brand text-white flex items-center justify-center font-bold text-sm">
+                <div className="w-9 h-9 rounded-full bg-ms-brand text-ms-brand-fg font-bold flex items-center justify-center text-sm">
                   {(user.email ?? 'U')[0].toUpperCase()}
                 </div>
               )}
@@ -115,14 +109,14 @@ export const AuthAccountModal: React.FC<Props> = ({
             </div>
           </div>
         ) : (
-          <div className="bg-ms-surface-secondary p-3 space-y-2 text-[12px]">
+          <div className="bg-ms-surface-secondary rounded-[6px] p-3 space-y-2 text-[12px]">
             <div className="font-semibold text-ms-ink">Offline-First Local Mode Active</div>
             <p className="text-ms-secondary leading-relaxed">
-              Markstone works completely offline without mandatory login and syncs directly to your
-              PostgreSQL workspace below.
+              Markstone works completely offline without mandatory login and syncs to your workspace
+              when online.
               {isFirebaseAuthConfigured
                 ? ' Sign in with Google to tie cloud sync and audit attribution to your verified identity.'
-                : ' Approve Google Sign-In OAuth setup in AI Studio to enable optional Google user accounts.'}
+                : ' Configure OAuth credentials to enable optional Google sign-in.'}
             </p>
             {isFirebaseAuthConfigured && (
               <Button
@@ -133,24 +127,24 @@ export const AuthAccountModal: React.FC<Props> = ({
                 onClick={() => void handleGoogleSignIn()}
               >
                 <LogIn className="w-3.5 h-3.5" />
-                {busy ? 'Signing in…' : 'Sign in with Google'}
+                {busy ? 'Signing in…' : 'Sign in to sync'}
               </Button>
             )}
           </div>
         )}
 
-        <div className="bg-ms-surface-secondary p-2.5 space-y-1.5 text-[11px]">
+        <div className="bg-ms-surface-secondary rounded-[6px] p-3 space-y-2 text-[12px]">
           <div className="flex items-center justify-between">
             <span className="text-ms-muted">Active Workspace</span>
             <span className="font-semibold text-ms-ink">{workspaceName}</span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-ms-muted">Last Cloud SQL Sync</span>
+            <span className="text-ms-muted">Last Cloud Sync</span>
             <span className="font-mono text-ms-ink">
-              {lastCloudSyncUtc ? lastCloudSyncUtc.replace('T', ' ') : 'Not synced yet'}
+              {lastCloudSyncUtc ? lastCloudSyncUtc.replace('T', ' ') : 'Saved locally'}
             </span>
           </div>
-          <div className="pt-1 flex items-center gap-1.5">
+          <div className="pt-1 flex items-center gap-2">
             <Button
               size="sm"
               variant="primary"
@@ -159,7 +153,7 @@ export const AuthAccountModal: React.FC<Props> = ({
               onClick={() => void onSyncPush()}
             >
               <CloudUpload className="w-3.5 h-3.5" />
-              {syncBusy ? 'Syncing…' : 'Push to PostgreSQL'}
+              {syncBusy ? 'Syncing…' : 'Sync now'}
             </Button>
             <Button
               size="sm"
@@ -173,19 +167,19 @@ export const AuthAccountModal: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="space-y-1">
-          <div className="text-[11px] font-semibold text-ms-secondary flex items-center gap-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-ms-brand" />
+        <div className="space-y-1.5">
+          <div className="text-[11.5px] font-semibold text-ms-secondary flex items-center gap-1">
+            <ShieldCheck className="w-3.5 h-3.5 text-ms-link" />
             Active Role Permissions ({perms.length})
           </div>
           <div className="flex flex-wrap gap-1">
             {perms.length === 0 ? (
-              <span className="text-[11px] text-ms-muted">Read-only Client Portal viewer</span>
+              <span className="text-[11.5px] text-ms-muted">Read-only Client Portal viewer</span>
             ) : (
               perms.map((p) => (
                 <span
                   key={p}
-                  className="px-1.5 py-0.5 bg-ms-surface-secondary font-mono text-[10px] text-ms-secondary"
+                  className="px-1.5 py-0.5 rounded bg-ms-surface-secondary font-mono text-[10.5px] text-ms-secondary"
                 >
                   {p}
                 </span>
@@ -203,6 +197,6 @@ export const AuthAccountModal: React.FC<Props> = ({
           </div>
         )}
       </div>
-    </div>
+    </Dialog>
   );
 };

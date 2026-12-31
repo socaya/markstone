@@ -669,7 +669,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
           href="/api/v1/openapi.json"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-xs font-medium text-ms-brand hover:underline"
+          className="text-xs font-medium text-ms-link hover:underline"
         >
           OpenAPI 3.1 Specification →
         </a>
@@ -691,7 +691,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1 max-w-2xl">
                 <h2 className="text-sm font-semibold text-ms-ink flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-ms-brand" />
+                  <ShieldCheck className="w-4 h-4 text-ms-link" />
                   MARKSTONE_API_KEY Server Master Key
                 </h2>
                 <p className="text-xs text-ms-secondary leading-relaxed">
@@ -789,7 +789,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
             <div className="bg-ms-surface p-4 space-y-3 text-[12.5px]">
               <div>
                 <h2 className="text-sm font-semibold text-ms-ink flex items-center gap-1.5">
-                  <KeyRound className="w-4 h-4 text-ms-brand" />
+                  <KeyRound className="w-4 h-4 text-ms-link" />
                   Scoped REST API Tokens
                 </h2>
                 <p className="text-xs text-ms-secondary mt-0.5">
@@ -943,7 +943,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-ms-ink flex items-center gap-1.5">
-                  <Webhook className="w-4 h-4 text-ms-brand" />
+                  <Webhook className="w-4 h-4 text-ms-link" />
                   Persistent Webhook Subscriptions ({subscriptions.length})
                 </h2>
                 <p className="text-xs text-ms-secondary">
@@ -1118,7 +1118,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                   </div>
                   <div className="flex justify-between">
                     <dt className="text-ms-muted">Buildable Envelope ({setbackM} m)</dt>
-                    <dd className="font-mono font-semibold tabular-nums text-ms-brand">
+                    <dd className="font-mono font-semibold tabular-nums text-ms-link">
                       {formatArea(boundaryPkg.metrics.buildableEnvelopeM2, areaUnit)}
                     </dd>
                   </div>
@@ -1162,7 +1162,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => handleCopy(curlExample, 'curl')}
-                    className="inline-flex items-center gap-1 text-ms-brand font-medium hover:underline"
+                    className="inline-flex items-center gap-1 text-ms-link font-medium hover:underline"
                   >
                     {copiedId === 'curl' ? (
                       <Check className="w-3.5 h-3.5" />
@@ -1309,7 +1309,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                     selectedShpIds.length === parcels.length ? [] : parcels.map((p) => p.id)
                   )
                 }
-                className="text-xs text-ms-brand underline font-medium"
+                className="text-xs text-ms-link underline font-medium"
               >
                 {selectedShpIds.length === parcels.length ? 'Clear selection' : 'Select all parcels'}
               </button>
@@ -1351,7 +1351,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
               onClick={() => shpFileInputRef.current?.click()}
               className="w-full py-6 bg-ms-surface-secondary hover:bg-ms-brand-subtle/40 flex flex-col items-center gap-2 text-ms-secondary transition-colors"
             >
-              <Upload className="w-5 h-5 text-ms-brand" />
+              <Upload className="w-5 h-5 text-ms-link" />
               <span className="font-medium text-ms-ink">
                 Select ESRI Shapefile Archive (.zip / .shp.zip)
               </span>
@@ -1368,7 +1368,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                     {shpInspectSummary.detectedCrs && (
                       <Badge tone="brand">{shpInspectSummary.detectedCrs}</Badge>
                     )}
-                    <span className="font-mono text-ms-brand">
+                    <span className="font-mono text-ms-link">
                       {shpInspectSummary.featureCount} feature
                       {shpInspectSummary.featureCount === 1 ? '' : 's'} ·{' '}
                       {shpInspectSummary.totalVertices} vertices

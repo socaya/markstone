@@ -1,0 +1,44 @@
+<!doctype html><html lang="en" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Markstone • Theme preview</title>
+<link rel="stylesheet" href="Web/markstone.css">
+<style>
+@font-face{font-family:Inter;src:url(../Fonts/inter/Inter_400Regular.ttf)}
+@font-face{font-family:Inter;font-weight:700;src:url(../Fonts/inter/Inter_700Bold.ttf)}
+@font-face{font-family:Manrope;font-weight:700;src:url(../Fonts/manrope/Manrope_700Bold.ttf)}
+@font-face{font-family:DM;src:url(../Fonts/dm-mono/DMMono_400Regular.ttf)}
+*{box-sizing:border-box}body{margin:0;background:var(--msb-canvas);color:var(--msb-text);font:16px/1.5 Inter,sans-serif}
+header,section,.bar,nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px}
+header{background:var(--msb-navigation);color:white;padding:16px 6%;border-bottom:4px solid var(--msb-action)}
+header img{width:172px}button{background:var(--msb-surface);color:var(--msb-text);border:1px solid var(--msb-outline);font:700 14px Inter;padding:12px 17px;cursor:pointer;min-height:44px}
+button:focus-visible{outline:3px solid var(--msb-focus);outline-offset:3px}
+header button{background:transparent;color:white;border-color:white}header button:focus-visible{outline-color:white}
+main{max-width:1250px;margin:auto;padding:36px 6%}h1,h2{font-family:Manrope;margin:0}h1{font-size:clamp(28px,4vw,40px)}h2{font-size:21px}
+p,small{color:var(--msb-secondary)}small{font:14px DM}p{margin:4px 0}
+article,aside{padding:24px;background:var(--msb-surface)}.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:18px;margin:24px 0}
+@media(max-width:800px){.grid{grid-template-columns:1fr}main{padding:20px 4%}article,aside{padding:16px}}
+svg{width:100%;display:block;margin:18px 0;background:var(--msb-subtle);color:var(--msb-text)}
+.action{background:var(--msb-action);color:var(--msb-on-action);border-color:var(--msb-action-edge)}
+.action:hover{background:var(--msb-hover)}.action:active{background:var(--msb-pressed)}
+dl{margin:12px 0 23px}dl div{display:flex;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--msb-divider);padding:14px 0;gap:8px}dd{font-family:DM;margin:0}
+section{background:var(--msb-surface);padding:22px;margin-bottom:20px;font-size:14px;font-weight:700}
+details{padding:12px 0}summary{color:var(--msb-link);text-decoration:underline;cursor:pointer}
+</style>
+<header><img src="../Logos/SVG/Markstone-compact-reverse.svg" alt="Markstone"><button id="mode">Show dark theme</button></header>
+<main><small>FIELD WORKSPACE &nbsp; / &nbsp; PLOTS</small><div class="bar"><h1>Plot 12</h1><strong style="color:var(--msb-warning)">△ Draft · Review required</strong></div>
+<div class="grid"><article><div class="bar"><h2>Boundary sketch</h2><small>4 corners</small></div>
+<svg viewBox="0 0 490 256" role="img" aria-label="Sample parcel outline with four corners">
+<path d="M0 115L490 0M40 0L213 256M285 0L467 256M0 210L490 87M0 230L490 107M60 256L42 198M347 151L424 256" fill="none" stroke="var(--msb-divider)" stroke-width="2"/>
+<path id="parcel" d="M100 92L325 39L385 134L161 190Z" stroke="var(--msb-casing)" fill="var(--msb-selected)" stroke-width="7"/>
+<path d="M100 92L325 39L385 134L161 190Z" fill="none" stroke="var(--msb-boundary)" stroke-width="3"/>
+<g fill="white" stroke="var(--msb-casing)" stroke-width="3"><circle cx="100" cy="92" r="6"/><circle cx="325" cy="39" r="6"/><circle cx="385" cy="134" r="6"/><circle cx="161" cy="190" r="6"/></g>
+<g fill="currentColor" font-family="DM" font-size="15"><text x="48" y="90">P01</text><text x="340" y="37">P02</text><text x="401" y="134">P03</text><text x="144" y="218">P04</text><text x="207" y="119">PLOT 12</text></g></svg>
+<p>Illustrative geometry · Not to scale</p></article>
+<aside><h2>Survey details</h2><dl><div><dt>Reference</dt><dd>MS-012</dd></div><div><dt>Width</dt><dd>15.24 m</dd></div><div><dt>Length</dt><dd>30.48 m</dd></div><div><dt>Area</dt><dd>464.52 m²</dd></div></dl>
+<button class="action" id="review" aria-controls="notes" aria-expanded="false">Review measurements</button>
+<p id="notes" hidden>These sample dimensions describe a rectangle. Field observations have not been verified.</p></aside></div>
+<section><span style="color:var(--msb-success)">✓ Saved locally</span><span style="color:var(--msb-info)">ⓘ Offline mode</span><span style="color:var(--msb-warning)">△ Review required</span><span style="color:var(--msb-error)">! Invalid position</span></section>
+<p>Markstone design preview · Synthetic data and sample status labels</p></main>
+<script>
+const mode=document.querySelector('#mode'), review=document.querySelector('#review'), notes=document.querySelector('#notes')
+mode.onclick=()=>{let dark=document.documentElement.dataset.theme==='light';document.documentElement.dataset.theme=dark?'dark':'light';mode.textContent=dark?'Show light theme':'Show dark theme'}
+review.onclick=()=>{notes.hidden=!notes.hidden;review.setAttribute('aria-expanded',String(!notes.hidden));review.textContent=notes.hidden?'Review measurements':'Hide review'}
+</script></html>

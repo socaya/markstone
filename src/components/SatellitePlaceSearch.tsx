@@ -194,7 +194,7 @@ export const SatellitePlaceSearch: React.FC<SatellitePlaceSearchProps> = ({
           className="w-full h-8 pl-8 pr-16 bg-ms-surface text-[11.5px] text-ms-ink placeholder:text-ms-muted focus:outline-none focus:ring-1 focus:ring-ms-brand"
         />
         {isLoading && (
-          <Loader2 className="w-3.5 h-3.5 text-ms-brand animate-spin absolute right-12" />
+          <Loader2 className="w-3.5 h-3.5 text-ms-link animate-spin absolute right-12" />
         )}
         {query && (
           <button
@@ -214,7 +214,7 @@ export const SatellitePlaceSearch: React.FC<SatellitePlaceSearchProps> = ({
         )}
         <button
           type="submit"
-          className="absolute right-1 px-2 h-6 bg-ms-brand text-white text-[11px] font-medium hover:bg-ms-brand-hover"
+          className="absolute right-1 px-2 h-6 bg-ms-brand text-ms-brand-fg font-semibold text-[11px] font-medium hover:bg-ms-brand-hover"
         >
           Go
         </button>
@@ -231,7 +231,7 @@ export const SatellitePlaceSearch: React.FC<SatellitePlaceSearchProps> = ({
                   onClick={() => void handleSelectSuggestion(s)}
                   className="w-full text-left px-3 py-2 text-[11.5px] hover:bg-ms-surface-hover flex items-start gap-2"
                 >
-                  <MapPin className="w-3.5 h-3.5 text-ms-brand shrink-0 mt-0.5" />
+                  <MapPin className="w-3.5 h-3.5 text-ms-link shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <div className="font-medium text-ms-ink truncate">{mainText}</div>
                     {secondaryText && (

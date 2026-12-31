@@ -14,6 +14,7 @@ import {
 import {
   deleteOfflineTilePack,
   listOfflineTilePacks,
+  resolveOfflinePackAvailability,
   saveOfflineTilePack,
   type OfflineTilePackManifest,
 } from '../engine/offlineBlobDb';
@@ -75,37 +76,75 @@ export const MapLayersWorkspace: React.FC<Props> = ({
   );
 
   const [packs, setPacks] = useState<OfflineTilePackManifest[]>([]);
+  const [storageAvailable, setStorageAvailable] = useState<boolean>(
+    () => typeof indexedDB !== 'undefined'
+  );
   const [feedback, setFeedback] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState<MapLayerRecord['layerType']>('wms');
   const [newUrl, setNewUrl] = useState('');
-  const [newColor, setNewColor] = useState('#2451a6');
+  const [newColor, setNewColor] = useState('#2354AC');
   const [packName, setPackName] = useState('');
   const [minZoom, setMinZoom] = useState(14);
   const [maxZoom, setMaxZoom] = useState(17);
+  const [customExtent, setCustomExtent] = useState<{
+    minLon: string;
+    maxLon: string;
+    minLat: string;
+    maxLat: string;
+  }>({ minLon: '', maxLon: '', minLat: '', maxLat: '' });
   const { openAtEvent: openLayerContextMenu, menuElement: layerContextMenu } =
     useMarkstoneContextMenu();
 
   useEffect(() => {
-    void listOfflineTilePacks(wsId).then(setPacks);
+    setStorageAvailable(typeof indexedDB !== 'undefined');
+    void listOfflineTilePacks(wsId)
+      .then(setPacks)
+      .catch(() => setStorageAvailable(false));
   }, [wsId]);
 
   const activeParcelBounds = useMemo(() => {
-    const parcel = parcels.find((p) => p.id === selectedParcelId) ?? parcels[0];
-    if (!parcel) return { minLon: 32.57, maxLon: 32.6, minLat: 0.3, maxLat: 0.33 };
-    const analysis = validateAndAnalyzeRevision(parcel.revision);
-    if (!analysis.bounds) return { minLon: 32.57, maxLon: 32.6, minLat: 0.3, maxLat: 0.33 };
-    const pad = 0.006;
-    return {
-      minLon: analysis.bounds.minLon - pad,
-      maxLon: analysis.bounds.maxLon + pad,
-      minLat: analysis.bounds.minLat - pad,
-      maxLat: analysis.bounds.maxLat + pad,
-    };
-  }, [parcels, selectedParcelId]);
+    const parcel = parcels.find((p) => p.id === selectedParcelId) ?? null;
+    if (parcel) {
+      const analysis = validateAndAnalyzeRevision(parcel.revision);
+      if (analysis.bounds) {
+        const pad = 0.006;
+        return {
+          minLon: analysis.bounds.minLon - pad,
+          maxLon: analysis.bounds.maxLon + pad,
+          minLat: analysis.bounds.minLat - pad,
+          maxLat: analysis.bounds.maxLat + pad,
+          source: 'parcel' as const,
+        };
+      }
+    }
+    const minLon = Number(customExtent.minLon);
+    const maxLon = Number(customExtent.maxLon);
+    const minLat = Number(customExtent.minLat);
+    const maxLat = Number(customExtent.maxLat);
+    if (
+      customExtent.minLon.trim() &&
+      customExtent.maxLon.trim() &&
+      customExtent.minLat.trim() &&
+      customExtent.maxLat.trim() &&
+      Number.isFinite(minLon) &&
+      Number.isFinite(maxLon) &&
+      Number.isFinite(minLat) &&
+      Number.isFinite(maxLat) &&
+      minLon < maxLon &&
+      minLat < maxLat &&
+      Math.abs(minLat) <= 85 &&
+      Math.abs(maxLat) <= 85 &&
+      Math.abs(minLon) <= 180 &&
+      Math.abs(maxLon) <= 180
+    ) {
+      return { minLon, maxLon, minLat, maxLat, source: 'custom' as const };
+    }
+    return null;
+  }, [parcels, selectedParcelId, customExtent]);
 
   const estTiles = useMemo(
-    () => estimateTileCount(activeParcelBounds, minZoom, maxZoom),
+    () => (activeParcelBounds ? estimateTileCount(activeParcelBounds, minZoom, maxZoom) : 0),
     [activeParcelBounds, minZoom, maxZoom]
   );
 
@@ -184,20 +223,30 @@ export const MapLayersWorkspace: React.FC<Props> = ({
   };
 
   const handleCacheOfflinePack = async () => {
+    if (!activeParcelBounds) {
+      setFeedback('Select a parcel with valid bounds or enter a deliberate bounding box before saving a pack definition.');
+      return;
+    }
     const label = packName.trim() || `Field Pack Z${minZoom}–Z${maxZoom}`;
+    const bounds = {
+      minLon: activeParcelBounds.minLon,
+      maxLon: activeParcelBounds.maxLon,
+      minLat: activeParcelBounds.minLat,
+      maxLat: activeParcelBounds.maxLat,
+    };
     const manifest: OfflineTilePackManifest = {
       packId: `pack-${Date.now()}`,
       workspaceId: wsId,
       name: label,
-      bounds: activeParcelBounds,
+      bounds,
       minZoom,
       maxZoom,
       tileCount: estTiles,
       estimatedMb: Number(((estTiles * 28) / 1024).toFixed(2)),
       cachedAtUtc: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-      sampleTiles: [
-        `z${minZoom}/x${Math.floor(((activeParcelBounds.minLon + 180) / 360) * 2 ** minZoom)}`,
-      ],
+      sampleTiles: [],
+      verifiedCachedTiles: 0,
+      availabilityState: storageAvailable ? 'definition_only' : 'unavailable',
     };
     await saveOfflineTilePack(manifest);
     const layer: MapLayerRecord = {
@@ -209,9 +258,9 @@ export const MapLayersWorkspace: React.FC<Props> = ({
       geojson: null,
       visible: true,
       opacity: 1,
-      color: '#1b7242',
-      offlineCachedTiles: estTiles,
-      bounds: activeParcelBounds,
+      color: '#35662C',
+      offlineCachedTiles: 0,
+      bounds,
       minZoom,
       maxZoom,
       createdAtUtc: manifest.cachedAtUtc,
@@ -219,7 +268,9 @@ export const MapLayersWorkspace: React.FC<Props> = ({
     onUpdatePlatform({ ...platform, mapLayers: [layer, ...platform.mapLayers] });
     setPacks((prev) => [manifest, ...prev]);
     setPackName('');
-    setFeedback(`Cached offline tile pack "${label}" (${estTiles} tiles / ~${manifest.estimatedMb} MB) to IndexedDB.`);
+    setFeedback(
+      `Pack definition saved: "${label}" (estimated ${estTiles} tiles / ~${manifest.estimatedMb} MB; 0 tiles cached locally until downloaded).`
+    );
   };
 
   const toggleLayer = (id: string) => {
@@ -306,7 +357,7 @@ export const MapLayersWorkspace: React.FC<Props> = ({
         title="Map Layers & Offline Tile Packs"
         description="Upload GeoJSON reference overlays, attach WMS/XYZ cadastral tile services, and cache offline field tile packs in IndexedDB."
         actions={
-          <label className="inline-flex items-center gap-1.5 h-8 px-3 bg-ms-brand text-white text-[12px] font-medium cursor-pointer hover:bg-ms-brand-hover">
+          <label className="inline-flex items-center gap-1.5 h-8 px-3 bg-ms-brand text-ms-brand-fg font-semibold text-[12px] font-medium cursor-pointer hover:bg-ms-brand-hover">
             <Upload className="w-3.5 h-3.5" />
             Upload GeoJSON Overlay
             <input
@@ -423,15 +474,58 @@ export const MapLayersWorkspace: React.FC<Props> = ({
               />
             </label>
           </div>
+          {!activeParcelBounds && (
+            <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px]">
+              <input
+                aria-label="West longitude"
+                placeholder="Min Lon (e.g. 32.57)"
+                value={customExtent.minLon}
+                onChange={(e) => setCustomExtent((prev) => ({ ...prev, minLon: e.target.value }))}
+                className="h-7 px-2 font-mono"
+              />
+              <input
+                aria-label="East longitude"
+                placeholder="Max Lon (e.g. 32.60)"
+                value={customExtent.maxLon}
+                onChange={(e) => setCustomExtent((prev) => ({ ...prev, maxLon: e.target.value }))}
+                className="h-7 px-2 font-mono"
+              />
+              <input
+                aria-label="South latitude"
+                placeholder="Min Lat (e.g. 0.30)"
+                value={customExtent.minLat}
+                onChange={(e) => setCustomExtent((prev) => ({ ...prev, minLat: e.target.value }))}
+                className="h-7 px-2 font-mono"
+              />
+              <input
+                aria-label="North latitude"
+                placeholder="Max Lat (e.g. 0.33)"
+                value={customExtent.maxLat}
+                onChange={(e) => setCustomExtent((prev) => ({ ...prev, maxLat: e.target.value }))}
+                className="h-7 px-2 font-mono"
+              />
+            </div>
+          )}
           <div className="mt-2.5 bg-ms-surface-secondary p-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
             <div className="font-mono text-[11px] text-ms-secondary">
-              <HardDrive className="w-3.5 h-3.5 inline mr-1 text-ms-brand" />
-              {estTiles} tiles · ~{((estTiles * 28) / 1024).toFixed(2)} MB · BBox{' '}
-              {activeParcelBounds.minLon.toFixed(3)},{activeParcelBounds.minLat.toFixed(3)}
+              <HardDrive className="w-3.5 h-3.5 inline mr-1 text-ms-link" />
+              {activeParcelBounds ? (
+                <>
+                  Est. {estTiles} tiles · ~{((estTiles * 28) / 1024).toFixed(2)} MB · BBox{' '}
+                  {activeParcelBounds.minLon.toFixed(3)},{activeParcelBounds.minLat.toFixed(3)}
+                </>
+              ) : (
+                'Select a parcel or enter a custom extent to estimate pack size.'
+              )}
             </div>
-            <Button size="sm" variant="primary" onClick={() => void handleCacheOfflinePack()}>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!activeParcelBounds}
+              onClick={() => void handleCacheOfflinePack()}
+            >
               <Download className="w-3.5 h-3.5" />
-              Cache Pack Offline
+              Save Pack Definition
             </Button>
           </div>
         </SectionCard>
@@ -498,7 +592,7 @@ export const MapLayersWorkspace: React.FC<Props> = ({
                     <Button size="sm" variant="secondary" onClick={() => toggleLayer(layer.id)}>
                       {layer.visible ? (
                         <>
-                          <Eye className="w-3.5 h-3.5 text-ms-brand" /> Visible
+                          <Eye className="w-3.5 h-3.5 text-ms-link" /> Visible
                         </>
                       ) : (
                         <>
@@ -521,18 +615,26 @@ export const MapLayersWorkspace: React.FC<Props> = ({
       {packs.length > 0 && (
         <SectionCard title={`IndexedDB Offline Tile Pack Manifests (${packs.length})`} noPadding>
           <div className="divide-y text-[12px]">
-            {packs.map((p) => (
-              <div key={p.packId} className="px-3 py-2 flex items-center justify-between">
-                <div>
-                  <div className="font-semibold text-ms-ink">{p.name}</div>
-                  <div className="text-[11px] font-mono text-ms-muted">
-                    Z{p.minZoom}–Z{p.maxZoom} · {p.tileCount} tiles (~{p.estimatedMb} MB) · Saved{' '}
-                    {p.cachedAtUtc}
+            {packs.map((p) => {
+              const avail = resolveOfflinePackAvailability(p, storageAvailable);
+              const badgeTone =
+                avail.state === 'verified'
+                  ? 'success'
+                  : avail.state === 'unavailable'
+                    ? 'error'
+                    : 'warning';
+              return (
+                <div key={p.packId} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-ms-ink">{p.name}</div>
+                    <div className="text-[11px] font-mono text-ms-muted">
+                      Z{p.minZoom}–Z{p.maxZoom} · {avail.detailLabel} · Saved {p.cachedAtUtc}
+                    </div>
                   </div>
+                  <Badge tone={badgeTone}>{avail.badgeLabel}</Badge>
                 </div>
-                <Badge tone="success">Offline Ready</Badge>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </SectionCard>
       )}

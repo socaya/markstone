@@ -5,6 +5,7 @@ struct Portfolio: View {
   @ObservedObject var book: FieldBook
   let unit: UnitArea
   @Binding var startNew: Bool
+  @Environment(\.colorScheme) private var scheme
   @State private var query = ""
   @State private var picking = false
 
@@ -12,15 +13,32 @@ struct Portfolio: View {
     NavigationStack {
       List {
         Section {
+          HStack {
+            MarkstoneLogo(
+              layout: .compact,
+              treatment: scheme == .dark ? .reverse : .colour,
+              height: 24,
+              accessibilityLabelText: "Markstone"
+            )
+            Spacer()
+            Text("Offline storage")
+              .font(BrandFont.mono(11, relativeTo: .caption2))
+              .foregroundStyle(MSBrand.secondary)
+          }
+          .listRowBackground(MSBrand.surface)
+        }
+        Section {
           Button {
             startNew = true
           } label: {
             Label("New plot", systemImage: "plus.circle.fill")
+              .font(BrandFont.bodyBold(15, relativeTo: .body))
           }
           Button {
             picking = true
           } label: {
             Label("Import GeoJSON", systemImage: "square.and.arrow.down")
+              .font(BrandFont.body(15, relativeTo: .body))
           }
         }
         Section("Saved on this device") {
@@ -33,28 +51,38 @@ struct Portfolio: View {
                 ? "Save a boundary with at least three corners to see it here."
                 : "No matching plots."
             )
-            .foregroundStyle(.secondary)
+            .font(BrandFont.body(14, relativeTo: .subheadline))
+            .foregroundStyle(MSBrand.secondary)
           }
           ForEach(results) { p in
             Button {
               book.preview = p
             } label: {
               HStack {
-                Image(systemName: "map.fill").padding(12).background(
-                  Color.mint.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
-                VStack(alignment: .leading) {
-                  Text(p.name).font(.headline).foregroundStyle(.primary)
-                  Text("\(p.corners) corners · \(p.parts.count) parts").font(.caption)
-                    .foregroundStyle(.secondary)
+                Image(systemName: "map.fill")
+                  .foregroundStyle(MSBrand.warning)
+                  .padding(12)
+                  .background(MSBrand.selected, in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(p.name)
+                    .font(BrandFont.bodyBold(15, relativeTo: .headline))
+                    .foregroundStyle(MSBrand.text)
+                  Text("\(p.corners) corners · \(p.parts.count) parts")
+                    .font(BrandFont.body(12.5, relativeTo: .caption))
+                    .foregroundStyle(MSBrand.secondary)
                 }
                 Spacer()
-                if let m = try? Survey.measure(p) { Text(m.area(unit)).font(.subheadline.bold()) }
+                if let m = try? Survey.measure(p) {
+                  Text(m.area(unit))
+                    .font(BrandFont.mono(13.5, relativeTo: .subheadline))
+                    .foregroundStyle(MSBrand.link)
+                }
               }
             }
           }
         }
       }
-      .navigationTitle("My plots")
+      .navigationTitle("Plots")
       .searchable(text: $query, prompt: "Search by name")
       .fileImporter(isPresented: $picking, allowedContentTypes: [PlotDocument.kind, .json, .data]) {
         result in
@@ -85,27 +113,46 @@ struct Review: View {
   let unit: UnitArea
   @State private var exporting = false
   @State private var document: PlotDocument?
+
   private var summary: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Text("NET AREA").font(.caption.bold()).tracking(1)
+      Text("ESTIMATED NET AREA")
+        .font(BrandFont.bodyBold(11, relativeTo: .caption))
+        .foregroundStyle(MSBrand.secondary)
+        .tracking(1)
       if let m = book.metrics {
-        Text(m.area(unit)).font(.largeTitle.bold()).monospacedDigit().minimumScaleFactor(0.65)
+        Text(m.area(unit))
+          .font(BrandFont.mono(28, relativeTo: .largeTitle))
+          .foregroundStyle(MSBrand.text)
+          .minimumScaleFactor(0.65)
+          .padding(12)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(MSBrand.subtle, in: RoundedRectangle(cornerRadius: 10))
         LabeledContent("Outside perimeter", value: "\(m.outer.shown()) m")
-        Divider().overlay(Color.white.opacity(0.5))
+          .font(BrandFont.mono(14, relativeTo: .subheadline))
+        Divider().overlay(MSBrand.divider)
         LabeledContent("All edges", value: "\(m.all.shown()) m")
+          .font(BrandFont.mono(13.5, relativeTo: .footnote))
         LabeledContent("Gross", value: "\(m.gross.shown()) m²")
+          .font(BrandFont.mono(13.5, relativeTo: .footnote))
         LabeledContent("Excluded", value: "\(m.excluded.shown()) m²")
+          .font(BrandFont.mono(13.5, relativeTo: .footnote))
       } else {
-        Text(book.issue).font(.headline)
+        Text(book.issue)
+          .font(BrandFont.bodyBold(15, relativeTo: .headline))
+          .foregroundStyle(MSBrand.error)
       }
       Text(
         "\(book.plot.parts.count) parts   /   \(book.plot.corners) corners   /   \(book.plot.rings.filter(\.hole).count) exclusions"
       )
-      .font(.caption.weight(.medium))
-    }.foregroundStyle(.white).environment(\.colorScheme, .dark).padding(20).frame(
-      maxWidth: .infinity, alignment: .leading
-    )
-    .background(Color.pine, in: RoundedRectangle(cornerRadius: 22))
+      .font(BrandFont.body(12.5, relativeTo: .caption))
+      .foregroundStyle(MSBrand.secondary)
+    }
+    .foregroundStyle(MSBrand.text)
+    .padding(18)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(MSBrand.surface, in: RoundedRectangle(cornerRadius: 16))
+    .overlay(RoundedRectangle(cornerRadius: 16).stroke(MSBrand.divider, lineWidth: 1))
   }
 
   private func row(_ k: Int, _ i: Int) -> some View {
@@ -114,20 +161,29 @@ struct Review: View {
     let n = ring.vertices.count
     let number = book.plot.rings.prefix(k).reduce(i + 1) { $0 + $1.vertices.count }
     return HStack(spacing: 12) {
-      Text(String(number)).font(.caption.bold()).frame(minWidth: 32, minHeight: 32)
-        .background(Color.mint.opacity(0.2), in: Capsule())
-      VStack(alignment: .leading, spacing: 5) {
-        Text("\(v.point.lat.shown(6)),  \(v.point.lon.shown(6))").font(
-          .subheadline.bold().monospacedDigit())
+      Text(String(format: "P%02d", number))
+        .font(BrandFont.mono(11, relativeTo: .caption))
+        .foregroundStyle(MSBrand.text)
+        .frame(minWidth: 36, minHeight: 32)
+        .background(MSBrand.selected, in: Capsule())
+      VStack(alignment: .leading, spacing: 4) {
+        Text("\(v.point.lat.shown(6)),  \(v.point.lon.shown(6))")
+          .font(BrandFont.mono(13.5, relativeTo: .subheadline))
+          .foregroundStyle(MSBrand.text)
         if let last = v.samples.last {
-          Text("GPS · \(v.samples.count) fixes · last ±\(last.radius.shown(1)) m").font(.caption)
+          Text("GPS · \(v.samples.count) fixes · last ±\(last.radius.shown(1)) m")
+            .font(BrandFont.body(12, relativeTo: .caption))
+            .foregroundStyle(MSBrand.secondary)
         } else {
-          Text(v.method.rawValue).font(.caption)
+          Text(v.method.rawValue)
+            .font(BrandFont.body(12, relativeTo: .caption))
+            .foregroundStyle(MSBrand.secondary)
         }
         if n >= 3 || i < n - 1 {
           let leg = v.point.leg(to: ring.vertices[(i + 1) % n].point)
-          Text("\(leg.metres.shown()) m   ·   \(leg.bearing.shown(1))° to next").font(.caption)
-            .foregroundStyle(.secondary)
+          Text("\(leg.metres.shown()) m   ·   \(leg.bearing.shown(1))° to next")
+            .font(BrandFont.mono(12, relativeTo: .caption))
+            .foregroundStyle(MSBrand.secondary)
         }
       }
       Spacer()
@@ -135,8 +191,12 @@ struct Review: View {
         var p = book.plot
         p.rings[k].vertices.remove(at: i)
         book.edit(p)
-      }.labelStyle(.iconOnly).frame(width: 44, height: 44).buttonStyle(.borderless)
-    }.padding(.vertical, 4)
+      }
+      .labelStyle(.iconOnly)
+      .frame(width: 44, height: 44)
+      .buttonStyle(.borderless)
+    }
+    .padding(.vertical, 4)
   }
 
   var body: some View {
@@ -154,13 +214,17 @@ struct Review: View {
         Section {
           Text(
             "Indicative measurements. Verify legal boundaries independently. Export includes exact coordinates."
-          ).font(.footnote)
+          )
+          .font(BrandFont.body(12.5, relativeTo: .footnote))
+          .foregroundStyle(MSBrand.secondary)
           Button("Export GeoJSON") {
             do {
               document = try PlotDocument(book.plot)
               exporting = true
             } catch { book.notice = error.localizedDescription }
-          }.buttonStyle(ActionStyle()).disabled(book.metrics == nil)
+          }
+          .buttonStyle(MarkstoneActionStyle())
+          .disabled(book.metrics == nil)
         }
       }
       .navigationTitle(book.plot.name.isEmpty ? "Review" : book.plot.name)
@@ -177,22 +241,38 @@ struct Review: View {
 struct Preferences: View {
   @Binding var unit: UnitArea
   @Binding var limit: Double
+  @Binding var appearanceRaw: String
+  @Environment(\.colorScheme) private var scheme
+
   var body: some View {
     NavigationStack {
       Form {
+        Section("Appearance") {
+          Picker("Theme", selection: $appearanceRaw) {
+            ForEach(AppearanceOption.allCases) { option in
+              Text(option.rawValue).tag(option.rawValue)
+            }
+          }
+          .pickerStyle(.segmented)
+        }
         Section("Maximum GPS radius") {
           Picker("Radius", selection: $limit) {
             ForEach([3.0, 5.0, 10.0], id: \.self) { Text("\(Int($0)) m").tag($0) }
-          }.pickerStyle(.segmented)
+          }
+          .pickerStyle(.segmented)
           Text(
             "Hold still for six consistent readings over at least five seconds. The device radius is an estimate. A stable position can still be biased."
-          ).font(.footnote)
+          )
+          .font(BrandFont.body(12.5, relativeTo: .footnote))
+          .foregroundStyle(MSBrand.secondary)
         }
         Section("Measurements") {
           Picker("Area unit", selection: $unit) {
             ForEach(UnitArea.allCases, id: \.self) { Text($0.rawValue).tag($0) }
           }
-          Text("A decimal is one hundredth of an acre. Distances use metres.").font(.footnote)
+          Text("A decimal is one hundredth of an acre. Distances use metres.")
+            .font(BrandFont.body(12.5, relativeTo: .footnote))
+            .foregroundStyle(MSBrand.secondary)
         }
         Section("Privacy and storage") {
           Text(
@@ -202,8 +282,25 @@ struct Preferences: View {
             "Field grid works offline. Online maps share the visible region with Apple Maps. Imagery can be displaced."
           )
         }
-        Section("Markstone App") { Text("Land mapping & measurement\nVitalworks Limited") }
-      }.navigationTitle("Settings")
+        Section("About Markstone") {
+          VStack(alignment: .leading, spacing: 10) {
+            MarkstoneLogo(
+              layout: .primary,
+              treatment: scheme == .dark ? .reverse : .colour,
+              height: 44,
+              accessibilityLabelText: "Markstone"
+            )
+            Text("Land mapping & measurement · Vitalworks Limited")
+              .font(BrandFont.body(13, relativeTo: .footnote))
+              .foregroundStyle(MSBrand.secondary)
+            Text("Fonts: Manrope, Inter, DM Mono (SIL Open Font License 1.1, bundled offline).")
+              .font(BrandFont.body(12, relativeTo: .caption))
+              .foregroundStyle(MSBrand.secondary)
+          }
+          .padding(.vertical, 6)
+        }
+      }
+      .navigationTitle("Settings")
     }
   }
 }

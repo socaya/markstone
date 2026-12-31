@@ -345,7 +345,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                 onClick={() => handleSetTool(t.id)}
                 className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium cursor-pointer ${
                   active
-                    ? 'bg-ms-brand text-white'
+                    ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                     : 'bg-ms-surface text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover'
                 }`}
               >
@@ -426,7 +426,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
               title="Snap dragged corners to nearby plot boundaries within 2 m"
               className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium cursor-pointer ${
                 snapToNeighbors
-                  ? 'bg-ms-brand-subtle text-ms-brand border border-ms-brand/30'
+                  ? 'bg-ms-brand-subtle text-ms-link border border-ms-brand/30'
                   : 'bg-ms-surface text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -442,7 +442,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
               title="Block saving while overlapping neighboring plots or road reserves"
               className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium cursor-pointer ${
                 preventOverlap
-                  ? 'bg-ms-brand-subtle text-ms-brand border border-ms-brand/30'
+                  ? 'bg-ms-brand-subtle text-ms-link border border-ms-brand/30'
                   : 'bg-ms-surface text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -460,7 +460,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
             <span>· {formatLength(metrics.perimeterM, lengthUnit)}</span>
             <span>· {metrics.vertexCount} pts</span>
             {metrics.lockedCount > 0 && (
-              <span className="text-ms-brand font-medium">· {metrics.lockedCount} locked</span>
+              <span className="text-ms-link font-medium">· {metrics.lockedCount} locked</span>
             )}
           </div>
 
@@ -481,7 +481,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                 : 'Save boundary revision'
             }
             onClick={onSaveRevision}
-            className="inline-flex items-center gap-1 px-3 h-7 text-[11.5px] font-medium bg-ms-brand text-white hover:bg-ms-brand-hover disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 h-7 text-[11.5px] font-medium bg-ms-brand text-ms-brand-fg font-semibold hover:bg-ms-brand-hover disabled:opacity-40 cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             Save revision
@@ -535,7 +535,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
             <button
               type="button"
               onClick={handleAutoTrimOverlap}
-              className="inline-flex items-center gap-1 px-2.5 h-6 bg-ms-brand text-white text-[11px] font-medium hover:bg-ms-brand-hover cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 h-6 bg-ms-brand text-ms-brand-fg font-semibold text-[11px] font-medium hover:bg-ms-brand-hover cursor-pointer"
             >
               <Scissors className="w-3 h-3" />
               Auto-Trim Overlap
@@ -544,7 +544,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setShowOverlapDetails((v) => !v)}
-                className="text-[11px] font-medium text-ms-brand hover:underline cursor-pointer"
+                className="text-[11px] font-medium text-ms-link hover:underline cursor-pointer"
               >
                 {showOverlapDetails ? 'Hide details' : 'Inspect overlaps'}
               </button>
@@ -588,7 +588,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                 type="button"
                 onClick={() => setCoordMode('wgs84')}
                 className={`px-2 py-0.5 cursor-pointer ${
-                  coordMode === 'wgs84' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                  coordMode === 'wgs84' ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                 }`}
               >
                 WGS84
@@ -597,7 +597,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                 type="button"
                 onClick={() => setCoordMode('utm')}
                 className={`px-2 py-0.5 cursor-pointer ${
-                  coordMode === 'utm' ? 'bg-ms-brand text-white' : 'text-ms-secondary'
+                  coordMode === 'utm' ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                 }`}
               >
                 UTM (m)
@@ -656,7 +656,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                             toggleSelectVertex(v.vertexId, false);
                             onSelectVertexFocus?.(v.lon, v.lat);
                           }}
-                          className="hover:text-ms-brand cursor-pointer"
+                          className="hover:text-ms-link cursor-pointer"
                         >
                           P{idx + 1}
                         </button>
@@ -736,7 +736,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                           }
                           className={`px-1.5 py-0.5 text-[10.5px] cursor-pointer ${
                             isEdgeSelected
-                              ? 'bg-ms-brand text-white'
+                              ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                               : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
                           }`}
                         >
@@ -750,7 +750,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                             <button
                               type="button"
                               onClick={commitInlineEdit}
-                              className="px-1.5 py-0.5 bg-ms-brand text-white cursor-pointer"
+                              className="px-1.5 py-0.5 bg-ms-brand text-ms-brand-fg font-semibold cursor-pointer"
                             >
                               <Check className="w-3 h-3" />
                             </button>
@@ -885,7 +885,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                       onClick={() => setMoveDirection('outward')}
                       className={`h-7 text-[11px] font-medium cursor-pointer ${
                         moveDirection === 'outward'
-                          ? 'bg-ms-brand text-white'
+                          ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                           : 'bg-ms-surface text-ms-secondary'
                       }`}
                     >
@@ -896,7 +896,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                       onClick={() => setMoveDirection('inward')}
                       className={`h-7 text-[11px] font-medium cursor-pointer ${
                         moveDirection === 'inward'
-                          ? 'bg-ms-brand text-white'
+                          ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                           : 'bg-ms-surface text-ms-secondary'
                       }`}
                     >
@@ -918,7 +918,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                     <button
                       type="button"
                       onClick={handleApplyEdgeMove}
-                      className="px-2.5 h-7 bg-ms-brand text-white text-[11px] font-medium hover:bg-ms-brand-hover cursor-pointer"
+                      className="px-2.5 h-7 bg-ms-brand text-ms-brand-fg font-semibold text-[11px] font-medium hover:bg-ms-brand-hover cursor-pointer"
                     >
                       Apply
                     </button>

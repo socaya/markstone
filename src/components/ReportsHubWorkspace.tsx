@@ -199,7 +199,7 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 text-[12.5px] font-medium border-b-2 whitespace-nowrap ${
                 active
-                  ? 'border-ms-brand text-ms-brand'
+                  ? 'border-ms-brand text-ms-link'
                   : 'border-transparent text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -318,7 +318,7 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
                           revisionId: d.surveyRevisionId,
                         })
                       }
-                      className="text-ms-brand hover:underline text-left"
+                      className="text-ms-link hover:underline text-left"
                     >
                       {surv.title} ({d.surveyRevisionId})
                     </button>

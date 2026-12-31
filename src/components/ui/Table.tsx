@@ -157,7 +157,7 @@ const ColumnVisibilityMenu = <Row,>({
         <Columns3 className="w-3.5 h-3.5" />
         Columns
         {hidden.size > 0 && (
-          <span className="ml-1 px-1 text-[10px] font-semibold bg-ms-brand text-white">
+          <span className="ml-1 px-1 text-[10px] font-semibold bg-ms-brand text-ms-brand-fg font-semibold">
             {configurableColumns.length - hidden.size}/{configurableColumns.length}
           </span>
         )}
@@ -202,7 +202,7 @@ const ColumnVisibilityMenu = <Row,>({
               <button
                 type="button"
                 onClick={onReset}
-                className="text-[11px] text-ms-brand hover:underline"
+                className="text-[11px] text-ms-link hover:underline"
               >
                 Reset to default
               </button>
@@ -376,7 +376,7 @@ export function Table<Row>({
                 className="inline-flex items-center gap-1 text-[11.5px] font-medium text-ms-ink"
                 aria-live="polite"
               >
-                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 bg-ms-brand text-white text-[10.5px] font-semibold">
+                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 bg-ms-brand text-ms-brand-fg font-semibold text-[10.5px] font-semibold">
                   {selectedCount}
                 </span>
                 selected

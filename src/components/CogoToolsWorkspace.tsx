@@ -279,7 +279,7 @@ export const CogoToolsWorkspace: React.FC<Props> = ({
                 </div>
                 <div>
                   <div className="text-[10px] text-ms-muted uppercase">Forward Azimuth</div>
-                  <div className="text-base font-bold text-ms-brand">{inverseOut.forwardBearingDeg.toFixed(4)}°</div>
+                  <div className="text-base font-bold text-ms-link">{inverseOut.forwardBearingDeg.toFixed(4)}°</div>
                 </div>
                 <div>
                   <div className="text-[10px] text-ms-muted uppercase">Back-Bearing</div>
@@ -310,7 +310,7 @@ export const CogoToolsWorkspace: React.FC<Props> = ({
               <div className="mt-3 bg-ms-surface-secondary p-2.5 space-y-1.5 font-mono text-[12px]">
                 <div className="flex justify-between">
                   <span className="text-ms-muted">WGS84 Computed Point</span>
-                  <span className="font-bold text-ms-brand">
+                  <span className="font-bold text-ms-link">
                     {directOut.pt[0].toFixed(7)}, {directOut.pt[1].toFixed(7)}
                   </span>
                 </div>
@@ -422,7 +422,7 @@ export const CogoToolsWorkspace: React.FC<Props> = ({
                 <div className="bg-ms-surface-secondary p-3 font-mono text-[12px] space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-ms-muted">Solved Point P (WGS84)</span>
-                    <span className="font-bold text-ms-brand">
+                    <span className="font-bold text-ms-link">
                       {intersectionOut.point?.[0].toFixed(7)}, {intersectionOut.point?.[1].toFixed(7)}
                     </span>
                   </div>
@@ -515,7 +515,7 @@ export const CogoToolsWorkspace: React.FC<Props> = ({
               {
                 id: 'label',
                 header: 'Label',
-                cell: (r) => <span className="font-bold text-ms-brand">{r.label}</span>,
+                cell: (r) => <span className="font-bold text-ms-link">{r.label}</span>,
               },
               {
                 id: 'wgs84',
@@ -640,7 +640,7 @@ export const CogoToolsWorkspace: React.FC<Props> = ({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2 bg-ms-surface-secondary p-2.5 text-[12px]">
                   <div>
                     <div className="text-[11px] text-ms-muted">{carveName}</div>
-                    <div className="font-mono font-bold text-ms-brand text-sm">
+                    <div className="font-mono font-bold text-ms-link text-sm">
                       {splitPreview.carvedAreaM2?.toFixed(2)} m²
                     </div>
                   </div>

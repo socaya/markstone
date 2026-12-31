@@ -30,6 +30,58 @@ export interface OfflineTilePackManifest {
   estimatedMb: number;
   cachedAtUtc: string;
   sampleTiles: string[];
+  /** Actual verified cached tile count proven by local storage reads (0 = definition saved only, A05). */
+  verifiedCachedTiles?: number;
+  availabilityState?: 'definition_only' | 'partial' | 'verified' | 'unavailable';
+}
+
+export interface OfflinePackStatusSummary {
+  state: 'definition_only' | 'partial' | 'verified' | 'unavailable';
+  badgeLabel: string;
+  detailLabel: string;
+  verifiedTiles: number;
+}
+
+/**
+ * Resolves honest offline pack availability from stored tile evidence (A05).
+ * Never reports an estimated tile count as cached imagery.
+ */
+export function resolveOfflinePackAvailability(
+  pack: OfflineTilePackManifest,
+  storageAvailable: boolean
+): OfflinePackStatusSummary {
+  if (!storageAvailable || pack.availabilityState === 'unavailable') {
+    return {
+      state: 'unavailable',
+      badgeLabel: 'Storage unavailable',
+      detailLabel: 'Offline storage unavailable — parcel editing still works in CAD Vector fallback.',
+      verifiedTiles: 0,
+    };
+  }
+  const verified = Math.max(0, Math.floor(pack.verifiedCachedTiles ?? 0));
+  const total = Math.max(0, Math.floor(pack.tileCount ?? 0));
+  if (total > 0 && verified >= total) {
+    return {
+      state: 'verified',
+      badgeLabel: 'Tiles verified',
+      detailLabel: `${verified}/${total} tiles verified locally (~${pack.estimatedMb} MB)`,
+      verifiedTiles: verified,
+    };
+  }
+  if (verified > 0) {
+    return {
+      state: 'partial',
+      badgeLabel: `Partial (${verified}/${total})`,
+      detailLabel: `${verified} of ${total} estimated tiles cached locally (~${pack.estimatedMb} MB est.)`,
+      verifiedTiles: verified,
+    };
+  }
+  return {
+    state: 'definition_only',
+    badgeLabel: 'Pack definition saved',
+    detailLabel: `Est. ${total} tiles (~${pack.estimatedMb} MB) · 0 tiles cached locally`,
+    verifiedTiles: 0,
+  };
 }
 
 const memoryFallbackBlobs = new Map<string, StoredBlobRecord>();

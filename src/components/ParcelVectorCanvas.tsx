@@ -37,6 +37,7 @@ import {
   sharedGeolocationController,
   type LiveLocationFix,
 } from '../engine/locationService';
+import { classifySurveyPointProvenance } from '../engine/ugandaSurveyStandards';
 import {
   buildRevisionFromParts,
   computeGeodesicLeg,
@@ -77,6 +78,9 @@ interface ParcelVectorCanvasProps {
   onSelectEdge: (edgeId: string | null) => void;
   onClearFocusPart: () => void;
   onCreateDrawnParcel?: (ring: Position[]) => void;
+  embeddedExplorer?: boolean;
+  darkTheme?: boolean;
+  showCornerLabels?: boolean;
 }
 
 interface ViewBoxState {
@@ -111,8 +115,34 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
   onSelectEdge,
   onClearFocusPart,
   onCreateDrawnParcel,
+  embeddedExplorer = false,
+  darkTheme = false,
+  showCornerLabels,
 }) => {
-  const [canvasStyle, setCanvasStyle] = useState<CanvasStyle>('grid');
+  const [canvasStyle, setCanvasStyle] = useState<CanvasStyle>(darkTheme ? 'dark' : 'grid');
+  useEffect(() => {
+    if (embeddedExplorer) {
+      setCanvasStyle(darkTheme ? 'dark' : 'grid');
+    }
+  }, [embeddedExplorer, darkTheme]);
+  useEffect(() => {
+    if (typeof showCornerLabels === 'boolean') {
+      setShowVertices(showCornerLabels);
+    }
+  }, [showCornerLabels]);
+  useEffect(() => {
+    const onZoom = (e: Event) => {
+      const dir = (e as CustomEvent<number>).detail;
+      if (typeof dir === 'number') {
+        setView((prev) => ({
+          ...prev,
+          scale: Math.max(0.1, prev.scale * (dir > 0 ? 1.25 : 0.8)),
+        }));
+      }
+    };
+    window.addEventListener('markstone:map-zoom', onZoom);
+    return () => window.removeEventListener('markstone:map-zoom', onZoom);
+  }, []);
   const [showNeighbors, setShowNeighbors] = useState(true);
   const [showVertices, setShowVertices] = useState(true);
   const [showEdgeLabels, setShowEdgeLabels] = useState(true);
@@ -618,64 +648,64 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
         unselectedFill: 'rgba(148, 163, 184, 0.12)',
         unselectedStroke: '#64748b',
         unselectedText: '#cbd5e1',
-        selectedFill: 'rgba(59, 130, 246, 0.22)',
-        selectedStroke: '#60a5fa',
-        selectedText: '#f8fafc',
-        holeStroke: '#f59e0b',
-        holeHatch: 'rgba(245, 158, 11, 0.35)',
-        edgeHighlight: '#f59e0b',
-        vertexBg: '#121923',
-        vertexStroke: '#60a5fa',
-        vertexText: '#f8fafc',
-        labelBg: 'rgba(18, 25, 35, 0.92)',
-        labelText: '#e2e8f0',
-        hudBg: 'bg-[#18212f]/95 text-[#e2e8f0]',
-        scaleStroke: '#e2e8f0',
+        selectedFill: 'rgba(255, 101, 0, 0.20)',
+        selectedStroke: '#FF6500',
+        selectedText: '#FFFFFF',
+        holeStroke: '#FFCBA2',
+        holeHatch: 'rgba(255, 203, 162, 0.35)',
+        edgeHighlight: '#FF6500',
+        vertexBg: '#191F24',
+        vertexStroke: '#FFFFFF',
+        vertexText: '#FFFFFF',
+        labelBg: 'rgba(25, 31, 36, 0.92)',
+        labelText: '#FFFFFF',
+        hudBg: 'bg-[#191F24]/95 text-[#FFFFFF]',
+        scaleStroke: '#FFFFFF',
       };
     }
     if (canvasStyle === 'neutral') {
       return {
         bg: 'bg-[#ffffff]',
         gridStroke: 'transparent',
-        gridText: '#64748b',
-        unselectedFill: 'rgba(100, 116, 139, 0.08)',
-        unselectedStroke: '#94a3b8',
-        unselectedText: '#475569',
-        selectedFill: 'rgba(36, 81, 166, 0.12)',
-        selectedStroke: '#2451a6',
-        selectedText: '#141c27',
-        holeStroke: '#a15810',
-        holeHatch: 'rgba(161, 88, 16, 0.28)',
-        edgeHighlight: '#a15810',
+        gridText: '#44484E',
+        unselectedFill: 'rgba(68, 72, 78, 0.08)',
+        unselectedStroke: '#898E94',
+        unselectedText: '#44484E',
+        selectedFill: 'rgba(255, 101, 0, 0.14)',
+        selectedStroke: '#FF6500',
+        selectedText: '#191F24',
+        holeStroke: '#B44200',
+        holeHatch: 'rgba(180, 66, 0, 0.28)',
+        edgeHighlight: '#B44200',
         vertexBg: '#ffffff',
-        vertexStroke: '#2451a6',
-        vertexText: '#141c27',
-        labelBg: 'rgba(255, 255, 255, 0.96)',
-        labelText: '#141c27',
-        hudBg: 'bg-[#ffffff]/95 text-[#334155]',
-        scaleStroke: '#141c27',
+        vertexStroke: '#191F24',
+        vertexText: '#191F24',
+        labelBg: 'rgba(25, 31, 36, 0.92)',
+        labelText: '#FFFFFF',
+        hudBg: 'bg-[#ffffff]/95 text-[#191F24]',
+        scaleStroke: '#191F24',
       };
     }
     return {
-      bg: 'bg-[#f4f6f9]',
-      gridStroke: 'rgba(100, 116, 139, 0.18)',
-      gridText: '#5b6778',
-      unselectedFill: 'rgba(100, 116, 139, 0.10)',
-      unselectedStroke: '#8391a3',
-      unselectedText: '#475569',
-      selectedFill: 'rgba(36, 81, 166, 0.14)',
-      selectedStroke: '#2451a6',
-      selectedText: '#141c27',
-      holeStroke: '#a15810',
-      holeHatch: 'rgba(161, 88, 16, 0.28)',
-      edgeHighlight: '#a15810',
+      bg: 'bg-[#F4F5F6]',
+      gridStroke: 'rgba(68, 72, 78, 0.16)',
+      gridText: '#44484E',
+      unselectedFill: 'rgba(68, 72, 78, 0.10)',
+      unselectedStroke: '#898E94',
+      unselectedText: '#44484E',
+      selectedFill: 'rgba(255, 101, 0, 0.16)',
+      selectedStroke: '#FF6500',
+      selectedText: '#191F24',
+      holeStroke: '#B44200',
+      holeHatch: 'rgba(180, 66, 0, 0.28)',
+      edgeHighlight: '#B44200',
       vertexBg: '#ffffff',
-      vertexStroke: '#2451a6',
-      vertexText: '#141c27',
-      labelBg: 'rgba(255, 255, 255, 0.96)',
-      labelText: '#141c27',
-      hudBg: 'bg-[#ffffff]/95 text-[#334155]',
-      scaleStroke: '#141c27',
+      vertexStroke: '#191F24',
+      vertexText: '#191F24',
+      labelBg: 'rgba(25, 31, 36, 0.92)',
+      labelText: '#FFFFFF',
+      hudBg: 'bg-[#ffffff]/95 text-[#191F24]',
+      scaleStroke: '#191F24',
     };
   }, [canvasStyle]);
 
@@ -687,7 +717,8 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           : 'flex flex-col h-full bg-ms-surface overflow-hidden'
       }
     >
-      {/* Clear, Grouped Survey Plan Toolbar */}
+      {/* Clear, Grouped Survey Plan Toolbar (hidden when embedded in Brand v2.1 MapExplorerWorkspace) */}
+      {!embeddedExplorer && (
       <div className="flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 bg-ms-surface-secondary">
         {/* Group 1: Plan Style */}
         <div
@@ -708,7 +739,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               onClick={() => setCanvasStyle(s.id)}
               className={`px-2 py-1 text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                 canvasStyle === s.id
-                  ? 'bg-ms-brand text-white'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                   : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover'
               }`}
             >
@@ -724,7 +755,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             onClick={() => setShowNeighbors((v) => !v)}
             className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
               showNeighbors
-                ? 'bg-ms-brand text-white'
+                ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
             }`}
             title="Show or hide adjacent plots in the cadastral block"
@@ -738,7 +769,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             onClick={() => setShowVertices((v) => !v)}
             className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
               showVertices
-                ? 'bg-ms-ink text-white'
+                ? 'bg-[var(--msb-navigation)] text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
             }`}
             title="Toggle corner pin labels"
@@ -752,7 +783,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             onClick={() => setShowEdgeLabels((v) => !v)}
             className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
               showEdgeLabels
-                ? 'bg-ms-ink text-white'
+                ? 'bg-[var(--msb-navigation)] text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
             }`}
             title="Toggle boundary leg length labels"
@@ -767,7 +798,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               onClick={() => setShowBeacons((v) => !v)}
               className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
                 showBeacons
-                  ? 'bg-ms-brand text-white'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                   : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
               }`}
               title="Show verified survey control monuments and markstones"
@@ -781,7 +812,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-ms-ink bg-ms-surface"
             title="Preview building setback envelope inside active plot"
           >
-            <Shield className="w-3.5 h-3.5 text-ms-brand" />
+            <Shield className="w-3.5 h-3.5 text-ms-link" />
             <select
               aria-label="Architectural setback envelope"
               value={setbackM}
@@ -853,7 +884,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             onClick={() => setShowRtkDrawer((v) => !v)}
             className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
               showRtkDrawer || rtkFix
-                ? 'bg-ms-brand text-white'
+                ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
             }`}
             title="Decode external RTK / GNSS NMEA-0183 GGA sentence"
@@ -939,12 +970,13 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           </button>
         </div>
       </div>
+      )}
 
       {/* Live GPS Status / Error Strip */}
       {(gpsError || liveGps || gpsActive) && (
         <div className="px-3 py-1.5 bg-ms-info-subtle text-ms-ink text-[11.5px] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <LocateFixed className="w-3.5 h-3.5 text-ms-brand shrink-0" />
+            <LocateFixed className="w-3.5 h-3.5 text-ms-link shrink-0" />
             {gpsError ? (
               <span className="text-ms-error">{gpsError}</span>
             ) : liveGps ? (
@@ -961,7 +993,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               <button
                 type="button"
                 onClick={startLiveGpsWatch}
-                className="px-2 py-0.5 bg-ms-brand text-white text-[11px] font-medium"
+                className="px-2 py-0.5 bg-ms-brand text-ms-brand-fg font-semibold text-[11px] font-medium"
               >
                 Retry
               </button>
@@ -970,7 +1002,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               <button
                 type="button"
                 onClick={() => centerOnGeo(liveGps.lng, liveGps.lat)}
-                className="px-2 py-0.5 bg-ms-surface text-ms-brand text-[11px] font-medium hover:bg-ms-surface-hover"
+                className="px-2 py-0.5 bg-ms-surface text-ms-link text-[11px] font-medium hover:bg-ms-surface-hover"
               >
                 Center on Fix
               </button>
@@ -992,13 +1024,13 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
         <div className="px-3.5 py-2.5 bg-ms-surface-secondary/75 text-xs space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="font-bold text-ms-ink flex items-center gap-1.5">
-              <Radio className="w-3.5 h-3.5 text-ms-brand" />
+              <Radio className="w-3.5 h-3.5 text-ms-link" />
               External GNSS / RTK NMEA-0183 Decoder ($GPGGA / $GNGGA)
             </div>
             <button
               type="button"
               onClick={() => setNmeaInput(SAMPLE_RTK_NMEA)}
-              className="text-[11px] text-ms-brand hover:underline"
+              className="text-[11px] text-ms-link hover:underline"
             >
               Load Sample Fix
             </button>
@@ -1016,7 +1048,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             <button
               type="button"
               onClick={handleParseNmea}
-              className="px-3 h-8 bg-ms-brand text-white font-medium hover:bg-ms-brand-hover whitespace-nowrap shrink-0"
+              className="px-3 h-8 bg-ms-brand text-ms-brand-fg font-semibold font-medium hover:bg-ms-brand-hover whitespace-nowrap shrink-0"
             >
               Decode &amp; Plot Fix
             </button>
@@ -1025,7 +1057,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                 <button
                   type="button"
                   onClick={() => centerOnGeo(rtkFix.lon, rtkFix.lat)}
-                  className="px-2.5 h-8 bg-ms-surface text-ms-brand font-medium hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
+                  className="px-2.5 h-8 bg-ms-surface text-ms-link font-medium hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
                 >
                   Center
                 </button>
@@ -1044,7 +1076,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-1 text-[11px] tabular-nums">
               <div className="p-2 bg-ms-surface">
                 <div className="text-ms-muted">Fix Mode</div>
-                <div className="font-bold text-ms-brand">{rtkFix.fixQuality}</div>
+                <div className="font-bold text-ms-link">{rtkFix.fixQuality}</div>
               </div>
               <div className="p-2 bg-ms-surface">
                 <div className="text-ms-muted">Satellites / HDOP</div>
@@ -1076,7 +1108,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
       {/* Interactive SVG Viewport */}
       <div
         className={`relative flex-1 select-none ${theme.bg} ${
-          isFullscreen ? 'min-h-0' : 'min-h-[450px]'
+          isFullscreen || embeddedExplorer ? 'min-h-0 h-full' : 'min-h-[450px]'
         }`}
       >
         <svg
@@ -1177,9 +1209,9 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                         <path
                           key={`pg-${fIdx}`}
                           d={buildPolygonPath(geom.coordinates as Position[][])}
-                          fill={layer.color || '#2451a6'}
+                          fill={layer.color || '#2354AC'}
                           fillOpacity={0.12}
-                          stroke={layer.color || '#2451a6'}
+                          stroke={layer.color || '#2354AC'}
                           strokeWidth={1.5}
                         />
                       );
@@ -1269,7 +1301,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                   d={buildPolygonPath(poly)}
                   fill="rgba(36, 81, 166, 0.08)"
                   fillRule="evenodd"
-                  stroke="#2451a6"
+                  stroke="#FF6500"
                   strokeWidth={2}
                   strokeDasharray="7 4"
                   strokeLinejoin="round"
@@ -1289,10 +1321,25 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                   extMetrics.width >= 110 && extMetrics.height >= 48 && !hasHolesInPart;
                 return (
                   <g key={`part-${pIdx}`} opacity={isFocusedPart ? 1 : 0.35}>
+                    {/* Brand v2.1 geospatial casing: white outer halo -> charcoal ink casing -> safety orange boundary */}
+                    <path
+                      d={buildPolygonPath(poly)}
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeWidth={6}
+                      strokeLinejoin="round"
+                    />
                     <path
                       d={buildPolygonPath(poly)}
                       fill={theme.selectedFill}
                       fillRule="evenodd"
+                      stroke="#191F24"
+                      strokeWidth={4}
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d={buildPolygonPath(poly)}
+                      fill="none"
                       stroke={theme.selectedStroke}
                       strokeWidth={2.25}
                       strokeLinejoin="round"
@@ -1495,6 +1542,11 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               const [bx, by] = toScreen([pt.lon, pt.lat]);
               if (bx < -40 || bx > CANVAS_W + 40 || by < -40 || by > CANVAS_H + 40) return null;
               const isSelected = selectedBeacon?.id === pt.id;
+              const prov = classifySurveyPointProvenance(pt);
+              const isSample = prov.kind === 'synthetic_sample';
+              const tagText = isSample ? `${pt.code} · Sample` : pt.code;
+              const badgeFill = isSelected ? '#FF6500' : isSample ? '#44484E' : '#2354AC';
+              const badgeTextFill = isSelected ? '#191F24' : '#ffffff';
               return (
                 <g
                   key={`bcn-${pt.id}`}
@@ -1507,25 +1559,26 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                 >
                   <polygon
                     points={`${bx},${by - 7} ${bx + 7},${by} ${bx},${by + 7} ${bx - 7},${by}`}
-                    fill={isSelected ? '#a15810' : '#2451a6'}
+                    fill={badgeFill}
                     stroke="#ffffff"
                     strokeWidth={1.5}
                   />
                   <rect
                     x={bx + 9}
                     y={by - 8}
-                    width={Math.max(54, pt.code.length * 6.3 + 10)}
+                    width={Math.max(54, tagText.length * 6.2 + 12)}
                     height={16}
-                    fill={isSelected ? '#a15810' : '#2451a6'}
+                    rx={3}
+                    fill={badgeFill}
                   />
                   <text
                     x={bx + 14}
                     y={by + 3.5}
                     fontSize={9.5}
                     fontWeight={700}
-                    fill="#ffffff"
+                    fill={badgeTextFill}
                   >
-                    {pt.code}
+                    {tagText}
                   </text>
                 </g>
               );
@@ -1658,7 +1711,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                 type="button"
                 disabled={drawPoints.length < 3}
                 onClick={handleCommitDrawnParcel}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-ms-brand text-white text-[11.5px] font-medium disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-ms-brand text-ms-brand-fg font-semibold text-[11.5px] font-medium disabled:opacity-40"
               >
                 <Check className="w-3.5 h-3.5" />
                 Save Parcel
@@ -1721,7 +1774,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
         {selectedBeacon && !drawMode && !rulerMode && (
           <div className="absolute top-2.5 left-2.5 max-w-xs bg-ms-surface/95 px-3 py-2 text-[11.5px] space-y-1 shadow-sm">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-ms-brand">◆ {selectedBeacon.code}</span>
+              <span className="font-bold text-ms-link">◆ {selectedBeacon.code}</span>
               <button
                 type="button"
                 onClick={() => setSelectedBeacon(null)}
@@ -1811,15 +1864,34 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           </div>
         )}
 
-        {/* Top-right North Arrow & WGS84 Basis */}
-        <div
-          className={`absolute top-2.5 right-2.5 px-2.5 py-1 text-[11px] font-medium flex items-center gap-1.5 ${theme.hudBg}`}
-        >
-          <Compass className="w-3.5 h-3.5 text-ms-brand" />
-          <span>True North · WGS84</span>
-        </div>
+        {/* Top-right North Arrow & WGS84 Basis (hidden in embedded explorer where map controls occupy upper right) */}
+        {!embeddedExplorer && (
+          <div
+            className={`absolute top-2.5 right-2.5 px-2.5 py-1 text-[11px] font-medium flex items-center gap-1.5 ${theme.hudBg}`}
+          >
+            <Compass className="w-3.5 h-3.5 text-ms-link" />
+            <span>True North · WGS84</span>
+          </div>
+        )}
 
-        {/* Bottom-left SVG Scale Bar + Clickable CRS Readout + Copy */}
+        {/* Bottom-left Dynamic Scale Bar */}
+        {embeddedExplorer ? (
+          <div className="absolute bottom-4 left-4 px-3 py-1.5 rounded-[6px] bg-[#191F24]/92 text-white font-mono text-[12px] flex items-center gap-3 shadow-md">
+            <span className="tabular-nums leading-none shrink-0">{scaleBar.label}</span>
+            <svg width={scaleBar.widthPx} height={8} aria-hidden="true">
+              <line x1={0.5} y1={1} x2={0.5} y2={7} stroke="#FFFFFF" strokeWidth={1.5} />
+              <line
+                x1={scaleBar.widthPx - 0.5}
+                y1={1}
+                x2={scaleBar.widthPx - 0.5}
+                y2={7}
+                stroke="#FFFFFF"
+                strokeWidth={1.5}
+              />
+              <line x1={0} y1={6.5} x2={scaleBar.widthPx} y2={6.5} stroke="#FFFFFF" strokeWidth={1.5} />
+            </svg>
+          </div>
+        ) : (
         <div
           className={`absolute bottom-2.5 left-2.5 px-3 py-1.5 text-[11px] flex flex-wrap items-center gap-3 ${theme.hudBg}`}
         >
@@ -1847,7 +1919,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                 m === 'utm' ? 'arc1960' : m === 'arc1960' ? 'dd' : m === 'dd' ? 'dms' : 'utm'
               )
             }
-            className="tabular-nums hover:text-ms-brand transition-colors"
+            className="tabular-nums hover:text-ms-link transition-colors"
             title="Click to cycle coordinate format (UTM / Arc 1960 / DD / DMS)"
           >
             {crsLabel}
@@ -1856,7 +1928,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           <button
             type="button"
             onClick={handleCopyCrs}
-            className="inline-flex items-center gap-1 text-[10.5px] text-ms-secondary hover:text-ms-brand"
+            className="inline-flex items-center gap-1 text-[10.5px] text-ms-secondary hover:text-ms-link"
             title="Copy active coordinate"
           >
             {copiedCoords ? <Check className="w-3 h-3 text-ms-success" /> : <Copy className="w-3 h-3" />}
@@ -1869,6 +1941,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             </span>
           )}
         </div>
+        )}
       </div>
     </div>
   );
