@@ -463,7 +463,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-3 text-[11.5px] text-ms-secondary">
+        <div className="flex items-center gap-3 text-[12px] text-ms-secondary">
           {workspaceSettings && (
             <span className="font-mono">
               Closure 1:{workspaceSettings.closureToleranceRatio.toLocaleString()} · Area ±
@@ -495,7 +495,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                       isSel ? 'bg-ms-brand-subtle' : 'hover:bg-ms-surface-hover'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                    <div className="flex items-center justify-between gap-2 text-[13px]">
                       <span className="font-semibold text-ms-ink truncate">
                         {p.revision.alias}
                       </span>
@@ -511,7 +511,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
             </div>
           </div>
 
-          <div className="bg-ms-surface p-4 space-y-3 text-[12.5px]">
+          <div className="bg-ms-surface p-4 space-y-3 text-[13px]">
             {!selectedParcel || !qaAnalysis ? (
               <EmptyState
                 title="No parcel revision selected"
@@ -632,7 +632,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         placeholder="Record verification remarks, beacon closure checks, or required corrections…"
-                        className="w-full px-2.5 py-1.5 text-[12.5px] text-ms-ink placeholder:text-ms-muted"
+                        className="w-full px-2.5 py-1.5 text-[13px] text-ms-ink placeholder:text-ms-muted"
                       />
                     </label>
 
@@ -644,7 +644,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
                         value={overrideReason}
                         onChange={(e) => setOverrideReason(e.target.value)}
                         placeholder="Min 8 chars — written permanently to Tenant Audit Log"
-                        className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink placeholder:text-ms-muted"
+                        className="w-full h-8 px-2.5 text-[13px] text-ms-ink placeholder:text-ms-muted"
                       />
                     </label>
 
@@ -698,7 +698,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
             </NoticeBanner>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-[12.5px]">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-[13px]">
             {/* Cloud Sync Panel */}
             <div className="bg-ms-surface p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -771,7 +771,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
 
           {/* Open Sync Conflict Resolution Queue */}
           <div className="bg-ms-surface overflow-hidden">
-            <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 flex items-center justify-between text-[12.5px]">
+            <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 flex items-center justify-between text-[13px]">
               <span className="font-semibold text-ms-ink inline-flex items-center gap-2">
                 <GitBranch className="w-3.5 h-3.5 text-ms-link" />
                 Sync Conflict Resolution Queue ({openConflicts.length} open)
@@ -851,7 +851,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
           {/* Deleted Parcels Tombstone Recovery */}
           {deletedParcels.length > 0 && (
             <div className="bg-ms-surface overflow-hidden">
-              <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 text-[12.5px] font-semibold text-ms-ink">
+              <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 text-[13px] font-semibold text-ms-ink">
                 Recently Deleted Parcels — Recovery Queue ({deletedParcels.length})
               </div>
               <div className="divide-y divide-ms-surface-secondary text-xs">
@@ -919,7 +919,7 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
 
             return (
               <div className="bg-ms-surface overflow-hidden">
-                <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 flex items-center justify-between gap-2 text-[12.5px]">
+                <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 flex items-center justify-between gap-2 text-[13px]">
                   <span className="font-semibold text-ms-ink">
                     Tenant &amp; API Audit Ledger ({mergedAuditRows.length} events)
                   </span>

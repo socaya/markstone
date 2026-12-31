@@ -227,7 +227,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                     onDirtyChange?.(true);
                   }}
                   placeholder="Acacia Estates Ltd"
-                  className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+                  className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
                 />
               </label>
               <label className="space-y-1 text-[12px]">
@@ -241,7 +241,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                     onDirtyChange?.(true);
                   }}
                   placeholder="contact@acacia.example"
-                  className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+                  className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
                 />
               </label>
               <label className="space-y-1 text-[12px]">
@@ -250,7 +250,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="+256 700 000 000"
-                  className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+                  className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
                 />
               </label>
               <label className="space-y-1 text-[12px]">
@@ -260,7 +260,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                   onChange={(e) =>
                     setNewOrgType(e.target.value as ClientDirectoryRecord['organisationType'])
                   }
-                  className="w-full h-8 px-2 text-[12.5px] text-ms-ink"
+                  className="w-full h-8 px-2 text-[13px] text-ms-ink"
                 >
                   <option value="developer">Developer</option>
                   <option value="cooperative">Cooperative</option>
@@ -297,10 +297,10 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search clients by name, contact, or type…"
-                className="w-full h-8 pl-8 pr-2.5 text-[12.5px] text-ms-ink"
+                className="w-full h-8 pl-8 pr-2.5 text-[13px] text-ms-ink"
               />
             </div>
-            <span className="text-[11.5px] text-ms-muted tabular-nums">
+            <span className="text-[12px] text-ms-muted tabular-nums">
               {filteredClients.length} client(s)
             </span>
           </div>
@@ -462,7 +462,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
               onClick={() =>
                 onNavigate({ surface: 'workspace', workspaceId, destination: 'clients' })
               }
-              className="inline-flex items-center gap-1 text-[11.5px] text-ms-secondary hover:text-ms-link"
+              className="inline-flex items-center gap-1 text-[12px] text-ms-secondary hover:text-ms-link"
             >
               <ArrowLeft className="w-3 h-3" />
               All Clients
@@ -504,7 +504,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={`px-3 py-1.5 text-[12.5px] transition-colors ${
+                className={`px-3 py-1.5 text-[13px] transition-colors ${
                   active
                     ? 'bg-ms-brand-subtle text-ms-link font-semibold border-b-2 border-ms-brand'
                     : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-secondary'
@@ -520,7 +520,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setMoreOpen((o) => !o)}
-                className={`px-3 py-1.5 text-[12.5px] inline-flex items-center gap-1 transition-colors ${
+                className={`px-3 py-1.5 text-[13px] inline-flex items-center gap-1 transition-colors ${
                   overflowSelected
                     ? 'bg-ms-brand-subtle text-ms-link font-semibold border-b-2 border-ms-brand'
                     : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-secondary'
@@ -569,7 +569,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                   onDirtyChange?.(true);
                 }}
                 placeholder="Boundary opening & subdivision design"
-                className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+                className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
               />
             </label>
             <label className="space-y-1 text-[12px]">
@@ -578,7 +578,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                 type="date"
                 value={projDue}
                 onChange={(e) => setProjDue(e.target.value)}
-                className="w-full h-8 px-2 text-[12.5px] text-ms-ink"
+                className="w-full h-8 px-2 text-[13px] text-ms-ink"
               />
             </label>
           </div>
@@ -625,7 +625,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
                             tab: 'overview',
                           })
                         }
-                        className="text-[12.5px] font-semibold text-ms-ink hover:text-ms-link"
+                        className="text-[13px] font-semibold text-ms-ink hover:text-ms-link"
                       >
                         {p.code} · {p.title}
                       </button>
@@ -687,10 +687,10 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
               {clientProjects.map((p) => (
                 <div key={p.id} className="py-2.5 flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-[12.5px] font-semibold text-ms-ink">
+                    <div className="text-[13px] font-semibold text-ms-ink">
                       {p.code} — {p.title}
                     </div>
-                    <div className="text-[11.5px] text-ms-secondary">
+                    <div className="text-[12px] text-ms-secondary">
                       Lead: {p.leadSurveyor} · Due: {p.dueDate}
                     </div>
                   </div>
@@ -732,8 +732,8 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
               {clientProperties.map((pr) => (
                 <div key={pr.id} className="py-2.5 flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-[12.5px] font-semibold text-ms-ink">{pr.title}</div>
-                    <div className="text-[11.5px] text-ms-secondary">
+                    <div className="text-[13px] font-semibold text-ms-ink">{pr.title}</div>
+                    <div className="text-[12px] text-ms-secondary">
                       Relationship: Commissioning client on project · Tenure: {pr.tenureType} · Ref:{' '}
                       {pr.registryReference}
                     </div>
@@ -881,7 +881,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
               <div className="text-[13px] font-semibold text-ms-ink">
                 Portal Access &amp; Explicit Revision Share Grants
               </div>
-              <p className="text-[11.5px] text-ms-secondary">
+              <p className="text-[12px] text-ms-secondary">
                 Invite, Share revision, and Revoke are independent actions.
               </p>
             </div>
@@ -950,7 +950,7 @@ export const ClientDetailWorkspace: React.FC<ClientDetailWorkspaceProps> = ({
       {(currentTab === 'contacts' ||
         currentTab === 'communications' ||
         currentTab === 'activity') && (
-        <div className="bg-ms-surface p-4 space-y-2 text-[12.5px]">
+        <div className="bg-ms-surface p-4 space-y-2 text-[13px]">
           <div className="text-[13px] font-semibold text-ms-ink">{TAB_LABELS[currentTab]}</div>
           {currentTab === 'contacts' && (
             <div className="space-y-1 text-ms-secondary">

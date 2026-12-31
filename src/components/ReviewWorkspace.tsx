@@ -555,7 +555,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         </div>
 
         {/* Firm Seal & Mandatory Indicative Disclosure */}
-        <div className="pt-2.5 border-t border-[#d5dbe1] flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#4f5966]">
+        <div className="pt-2.5 border-t border-[#d5dbe1] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4f5966]">
           <span>
             <strong>Indicative measurement:</strong> Source methods ({rev.methods.join(', ')}).
             Vector plan does not establish a legal cadastral boundary without registry approval.

@@ -194,7 +194,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
       {/* Narrow-screen single-column section picker (v3.0 Beyond the mock-ups) */}
       <div className="lg:hidden bg-ms-surface border border-ms-border rounded-[6px] p-2.5">
         <label className="block space-y-1">
-          <span className="text-[11.5px] font-semibold text-ms-secondary">Settings section</span>
+          <span className="text-[12px] font-semibold text-ms-secondary">Settings section</span>
           <select
             aria-label="Select settings section"
             value={currentSection}
@@ -239,7 +239,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
                     settingsSection: sec,
                   })
                 }
-                className={`flex items-center gap-2 px-2.5 py-2 text-[12.5px] whitespace-nowrap text-left border-l-[3px] cursor-pointer ${
+                className={`flex items-center gap-2 px-2.5 py-2 text-[13px] whitespace-nowrap text-left border-l-[3px] cursor-pointer ${
                   active
                     ? 'bg-ms-brand-subtle text-ms-ink border-l-[var(--msb-action)] font-bold'
                     : 'text-ms-secondary border-l-transparent font-medium hover:bg-ms-surface-hover hover:text-ms-ink'
@@ -271,7 +271,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
 
               <section className="bg-ms-surface border border-ms-border p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-0.5">
-                  <h3 className="text-[13.5px] font-semibold text-ms-ink">
+                  <h3 className="text-[14px] font-semibold text-ms-ink">
                     Navigation Shell Feature Flag (Rollback Control)
                   </h3>
                   <p className="text-[12px] text-ms-secondary">
@@ -325,11 +325,11 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
           )}
 
           {currentSection === 'survey-defaults' && (
-            <section className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[12.5px]">
+            <section className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[13px]">
               <h2 className="text-[14px] font-semibold text-ms-ink">Survey Capture Defaults</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="space-y-1">
-                  <span className="text-[11.5px] font-medium text-ms-secondary">
+                  <span className="text-[12px] font-medium text-ms-secondary">
                     Default GNSS Accuracy Gate
                   </span>
                   <select
@@ -356,13 +356,13 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
           )}
 
           {currentSection === 'units-crs' && (
-            <section className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[12.5px]">
+            <section className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[13px]">
               <h2 className="text-[14px] font-semibold text-ms-ink">
                 Measurement Units &amp; Coordinate Display
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="space-y-1">
-                  <span className="text-[11.5px] font-medium text-ms-secondary">Area Unit</span>
+                  <span className="text-[12px] font-medium text-ms-secondary">Area Unit</span>
                   <select
                     value={areaUnit}
                     onChange={(e) => onChangeAreaUnit(e.target.value as AreaUnit)}
@@ -376,7 +376,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
                   </select>
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11.5px] font-medium text-ms-secondary">Length Unit</span>
+                  <span className="text-[12px] font-medium text-ms-secondary">Length Unit</span>
                   <select
                     value={lengthUnit}
                     onChange={(e) => onChangeLengthUnit(e.target.value as LengthUnit)}
@@ -389,7 +389,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
                   </select>
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11.5px] font-medium text-ms-secondary">Coordinate Format</span>
+                  <span className="text-[12px] font-medium text-ms-secondary">Coordinate Format</span>
                   <select
                     value={preferences.coordFormat}
                     onChange={(e) =>
@@ -450,7 +450,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
                     No pending device sync operations. Local edits are safely saved on this device.
                   </p>
                 ) : (
-                  <div className="divide-y divide-ms-border text-[12.5px]">
+                  <div className="divide-y divide-ms-border text-[13px]">
                     {syncQueue.map((item) => (
                       <div key={item.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
                         <div>
@@ -489,7 +489,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
 
               {syncConflicts.filter((c) => c.status === 'open').length > 0 && (
                 <section className="bg-ms-surface border border-ms-border p-4 space-y-2.5">
-                  <h3 className="text-[13.5px] font-semibold text-ms-ink">
+                  <h3 className="text-[14px] font-semibold text-ms-ink">
                     Open Sync Conflicts ({syncConflicts.filter((c) => c.status === 'open').length})
                   </h3>
                   {syncConflicts
@@ -520,7 +520,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
 
               {deletedParcels.length > 0 && (
                 <section className="bg-ms-surface border border-ms-border p-4 space-y-2">
-                  <h3 className="text-[13.5px] font-semibold text-ms-ink">
+                  <h3 className="text-[14px] font-semibold text-ms-ink">
                     Recoverable Deleted Parcels ({deletedParcels.length})
                   </h3>
                   {deletedParcels.map((p) => (
@@ -538,7 +538,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
           )}
 
           {currentSection === 'security' && (
-            <section className="bg-ms-surface border border-ms-border p-4 space-y-2 text-[12.5px]">
+            <section className="bg-ms-surface border border-ms-border p-4 space-y-2 text-[13px]">
               <h2 className="text-[14px] font-semibold text-ms-ink">Account &amp; Local Privacy</h2>
               <p className="text-ms-secondary">
                 Signed-in account: <strong className="text-ms-ink">{userEmail || 'Local Offline Mode (No Cloud Account)'}</strong>
@@ -593,7 +593,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
           )}
 
           {currentSection === 'integrations' && (
-            <section className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[12.5px]">
+            <section className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[13px]">
               <h2 className="text-[14px] font-semibold text-ms-ink">GIS &amp; Receiver Integrations</h2>
               <p className="text-ms-secondary">
                 Manage WMS/XYZ basemaps under Maps &amp; Offline, or configure REST API keys and outbound

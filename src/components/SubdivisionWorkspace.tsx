@@ -443,7 +443,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                   setRoadNetworkMode('auto-network');
                   if (roadSide === 'none') setRoadSide('west');
                 }}
-                className={`flex-1 py-1 text-[11.5px] font-medium whitespace-nowrap ${
+                className={`flex-1 py-1 text-[12px] font-medium whitespace-nowrap ${
                   roadNetworkMode === 'auto-network'
                     ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                     : 'text-ms-secondary hover:text-ms-ink'
@@ -454,7 +454,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setRoadNetworkMode('perimeter-only')}
-                className={`flex-1 py-1 text-[11.5px] font-medium whitespace-nowrap ${
+                className={`flex-1 py-1 text-[12px] font-medium whitespace-nowrap ${
                   roadNetworkMode === 'perimeter-only'
                     ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                     : 'text-ms-secondary hover:text-ms-ink'
@@ -563,7 +563,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setMode('rectangular')}
-                className={`flex-1 py-1 text-[11.5px] font-medium ${
+                className={`flex-1 py-1 text-[12px] font-medium ${
                   mode === 'rectangular' ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                 }`}
               >
@@ -572,7 +572,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setMode('equal-area')}
-                className={`flex-1 py-1 text-[11.5px] font-medium ${
+                className={`flex-1 py-1 text-[12px] font-medium ${
                   mode === 'equal-area' ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                 }`}
               >
@@ -586,28 +586,28 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => applyPreset(50, 100)}
-                    className="py-1 bg-ms-surface-secondary hover:bg-ms-surface-hover font-mono text-[10.5px]"
+                    className="py-1 bg-ms-surface-secondary hover:bg-ms-surface-hover font-mono text-[11px]"
                   >
                     50×100ft
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPreset(100, 100)}
-                    className="py-1 bg-ms-surface-secondary hover:bg-ms-surface-hover font-mono text-[10.5px]"
+                    className="py-1 bg-ms-surface-secondary hover:bg-ms-surface-hover font-mono text-[11px]"
                   >
                     100×100ft
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPreset(49.2126, 98.4252)}
-                    className="py-1 bg-ms-surface-secondary hover:bg-ms-surface-hover font-mono text-[10.5px]"
+                    className="py-1 bg-ms-surface-secondary hover:bg-ms-surface-hover font-mono text-[11px]"
                   >
                     15×30m
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPreset(65.6168, 131.2336)}
-                    className="py-1 bg-ms-surface-secondary hover:bg-ms-surface-hover font-mono text-[10.5px]"
+                    className="py-1 bg-ms-surface-secondary hover:bg-ms-surface-hover font-mono text-[11px]"
                   >
                     20×40m
                   </button>
@@ -809,7 +809,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('diagram')}
-                className={`px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap ${
+                className={`px-2.5 py-1 text-[12px] font-medium whitespace-nowrap ${
                   viewMode === 'diagram'
                     ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                     : 'text-ms-secondary hover:text-ms-ink'
@@ -820,7 +820,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('satellite')}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap ${
                   viewMode === 'satellite'
                     ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                     : 'text-ms-secondary hover:text-ms-ink'

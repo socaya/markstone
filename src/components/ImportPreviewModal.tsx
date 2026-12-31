@@ -50,7 +50,7 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
         </>
       }
     >
-      <div className="p-4 space-y-3 text-[12.5px]">
+      <div className="p-4 space-y-3 text-[13px]">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 p-3 bg-ms-surface-secondary text-xs">
           <div>
             <dt className="text-ms-muted">Source File</dt>
@@ -85,7 +85,7 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
             value={alias}
             onChange={(e) => setAlias(e.target.value)}
             maxLength={100}
-            className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+            className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
           />
         </label>
 

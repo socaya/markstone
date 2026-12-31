@@ -197,7 +197,7 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
               role="tab"
               aria-selected={active}
               onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-[12.5px] font-medium border-b-2 whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-[13px] font-medium border-b-2 whitespace-nowrap ${
                 active
                   ? 'border-ms-brand text-ms-link'
                   : 'border-transparent text-ms-secondary hover:text-ms-ink'
@@ -250,7 +250,7 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
                 <option value="coordinate_schedule_csv">CSV Coordinates</option>
               </select>
             </div>
-            <span className="text-[11.5px] text-ms-muted">
+            <span className="text-[12px] text-ms-muted">
               {filteredDeliverables.length} canonical output(s)
             </span>
           </div>
@@ -323,7 +323,7 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
                       {surv.title} ({d.surveyRevisionId})
                     </button>
                   ) : (
-                    <span className="font-mono text-[11.5px] text-ms-secondary">
+                    <span className="font-mono text-[12px] text-ms-secondary">
                       {d.surveyId} ({d.surveyRevisionId})
                     </span>
                   );
@@ -381,7 +381,7 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
                 cell: (d) => (
                   <>
                     <div className="uppercase font-mono text-[11px] text-ms-ink">{d.format}</div>
-                    <div className="text-[10.5px] font-mono text-ms-muted">
+                    <div className="text-[11px] font-mono text-ms-muted">
                       {d.byteLength ? `${d.byteLength.toLocaleString()} B` : 'On-demand'}
                       {d.checksumSha256 ? ` · ${d.checksumSha256.slice(0, 10)}…` : ''}
                     </div>
@@ -491,7 +491,7 @@ export const ReportsHubWorkspace: React.FC<ReportsHubWorkspaceProps> = ({
               description="Issue a revision-pinned client share from a Project's Deliverables tab."
             />
           ) : (
-            <div className="divide-y divide-ms-border text-[12.5px]">
+            <div className="divide-y divide-ms-border text-[13px]">
               {shareGrants.map((g) => (
                 <div key={g.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div>

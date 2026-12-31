@@ -152,7 +152,7 @@ const ColumnVisibilityMenu = <Row,>({
         aria-expanded={open}
         aria-label="Configure visible columns"
         title="Configure visible columns"
-        className="inline-flex items-center gap-1 h-7 px-2 text-[11.5px] font-medium bg-ms-surface border border-ms-border text-ms-ink hover:bg-ms-surface-hover"
+        className="inline-flex items-center gap-1 h-7 px-2 text-[12px] font-medium bg-ms-surface border border-ms-border text-ms-ink hover:bg-ms-surface-hover"
       >
         <Columns3 className="w-3.5 h-3.5" />
         Columns
@@ -168,7 +168,7 @@ const ColumnVisibilityMenu = <Row,>({
           aria-label="Column visibility"
           className="absolute right-0 top-full mt-1 z-20 min-w-[200px] bg-ms-surface border border-ms-border shadow-md py-1 text-[12px]"
         >
-          <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wide text-ms-muted border-b border-ms-border">
+          <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-ms-muted border-b border-ms-border">
             Visible columns
           </div>
           <ul className="max-h-72 overflow-y-auto">
@@ -373,10 +373,10 @@ export function Table<Row>({
             {toolbarStart}
             {selectable && selectedCount > 0 && (
               <span
-                className="inline-flex items-center gap-1 text-[11.5px] font-medium text-ms-ink"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-ms-ink"
                 aria-live="polite"
               >
-                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 bg-ms-brand text-ms-brand-fg font-semibold text-[10.5px] font-semibold">
+                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 bg-ms-brand text-ms-brand-fg font-semibold text-[11px] font-semibold">
                   {selectedCount}
                 </span>
                 selected
@@ -448,7 +448,7 @@ export function Table<Row>({
                     key={col.id}
                     scope="col"
                     style={{ width: col.width, minWidth: col.minWidth }}
-                    className={`${cellPad} ${ALIGN_CLASS[col.align ?? (col.numeric ? 'right' : 'left')]} text-[11.5px] font-semibold uppercase tracking-wide text-ms-secondary border-b border-ms-border ${col.headerClassName ?? ''}`}
+                    className={`${cellPad} ${ALIGN_CLASS[col.align ?? (col.numeric ? 'right' : 'left')]} text-[12px] font-semibold uppercase tracking-wide text-ms-secondary border-b border-ms-border ${col.headerClassName ?? ''}`}
                     aria-sort={
                       active ? (dir === 'asc' ? 'ascending' : 'descending') : col.sortable ? 'none' : undefined
                     }
@@ -457,7 +457,7 @@ export function Table<Row>({
                       <button
                         type="button"
                         onClick={() => toggleSort(col)}
-                        className="inline-flex items-center gap-1 text-[11.5px] font-semibold uppercase tracking-wide text-ms-secondary hover:text-ms-ink focus:outline-none focus:text-ms-ink"
+                        className="inline-flex items-center gap-1 text-[12px] font-semibold uppercase tracking-wide text-ms-secondary hover:text-ms-ink focus:outline-none focus:text-ms-ink"
                         aria-label={`Sort by ${columnMenuLabel(col)}`}
                       >
                         <span>{col.header}</span>
@@ -482,7 +482,7 @@ export function Table<Row>({
               <tr>
                 <td
                   colSpan={visibleColumns.length + (selectable ? 1 : 0)}
-                  className="px-3 py-6 text-center text-[12.5px] text-ms-muted"
+                  className="px-3 py-6 text-center text-[13px] text-ms-muted"
                 >
                   {empty ?? 'No rows to display.'}
                 </td>
@@ -547,7 +547,7 @@ export function Table<Row>({
 
       {paginate && totalRows > 0 && (
         <nav
-          className="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 bg-ms-surface border border-ms-border text-[11.5px] text-ms-secondary"
+          className="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 bg-ms-surface border border-ms-border text-[12px] text-ms-secondary"
           aria-label="Table pagination"
         >
           <div className="flex items-center gap-2">
@@ -563,7 +563,7 @@ export function Table<Row>({
                   setPageIndex(0);
                 }}
                 aria-label="Rows per page"
-                className="h-6 px-1.5 text-[11.5px] text-ms-ink"
+                className="h-6 px-1.5 text-[12px] text-ms-ink"
               >
                 {pageSizeOptions.map((size) => (
                   <option key={size} value={size}>

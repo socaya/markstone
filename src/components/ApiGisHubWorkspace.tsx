@@ -81,7 +81,7 @@ interface WebhookDeliveryItem {
 }
 
 const INPUT_CLASS =
-  'w-full h-8 px-2.5 text-[12.5px] text-ms-ink placeholder:text-ms-muted';
+  'w-full h-8 px-2.5 text-[13px] text-ms-ink placeholder:text-ms-muted';
 
 export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
   workspaceId = 'ws-meridian',
@@ -687,7 +687,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
       {/* TAB 1: LIVE API EXPLORER, MASTER KEY & SCOPED TOKENS */}
       {activeTab === 'api' && (
         <div className="space-y-3">
-          <div className="bg-ms-surface p-4 space-y-3 text-[12.5px]">
+          <div className="bg-ms-surface p-4 space-y-3 text-[13px]">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1 max-w-2xl">
                 <h2 className="text-sm font-semibold text-ms-ink flex items-center gap-2">
@@ -786,7 +786,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-3">
             {/* Scoped Integration Token Manager */}
-            <div className="bg-ms-surface p-4 space-y-3 text-[12.5px]">
+            <div className="bg-ms-surface p-4 space-y-3 text-[13px]">
               <div>
                 <h2 className="text-sm font-semibold text-ms-ink flex items-center gap-1.5">
                   <KeyRound className="w-4 h-4 text-ms-link" />
@@ -939,7 +939,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
       {activeTab === 'webhooks' && (
         <div className="space-y-3">
           {/* Persistent Webhook Subscriptions Manager */}
-          <div className="bg-ms-surface p-4 space-y-3 text-[12.5px]">
+          <div className="bg-ms-surface p-4 space-y-3 text-[13px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-ms-ink flex items-center gap-1.5">
@@ -1031,7 +1031,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-[370px_minmax(0,1fr)] gap-3">
-            <div className="bg-ms-surface p-4 space-y-3 text-[12.5px] h-fit">
+            <div className="bg-ms-surface p-4 space-y-3 text-[13px] h-fit">
               <div>
                 <h2 className="text-sm font-semibold text-ms-ink">
                   Boundary Package &amp; On-Demand Dispatch
@@ -1183,7 +1183,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
               </div>
 
               <div className="bg-ms-surface overflow-hidden">
-                <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 text-[12.5px] font-semibold text-ms-ink">
+                <div className="px-3.5 py-2.5 bg-ms-surface-secondary/70 text-[13px] font-semibold text-ms-ink">
                   Webhook &amp; API Delivery Log ({deliveries.length})
                 </div>
                 <Table<WebhookDeliveryItem>
@@ -1248,7 +1248,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
       {/* TAB 3: ESRI SHAPEFILE & AUTOCAD DXF STUDIO */}
       {activeTab === 'shapefiles' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <div className="bg-ms-surface p-4 space-y-3 text-[12.5px]">
+          <div className="bg-ms-surface p-4 space-y-3 text-[13px]">
             <div>
               <h2 className="text-sm font-semibold text-ms-ink">
                 Batch Export ESRI Shapefile (.zip) &amp; AutoCAD DXF
@@ -1327,7 +1327,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
           </div>
 
           {/* Import & Inspect Existing Shapefile with .prj CRS Reprojection */}
-          <div className="bg-ms-surface p-4 space-y-3 text-[12.5px]">
+          <div className="bg-ms-surface p-4 space-y-3 text-[13px]">
             <div>
               <h2 className="text-sm font-semibold text-ms-ink">
                 Inspect &amp; Import ESRI Shapefile (.zip)
@@ -1376,7 +1376,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                   </div>
                 </div>
                 {shpInspectSummary.reprojectedFromCrs && (
-                  <div className="text-[11.5px] text-ms-success">
+                  <div className="text-[12px] text-ms-success">
                     Auto-reprojected coordinates from {shpInspectSummary.reprojectedFromCrs} to
                     canonical WGS84 (EPSG:4326).
                   </div>

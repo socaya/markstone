@@ -168,18 +168,18 @@ export const AuthAccountModal: React.FC<Props> = ({
         </div>
 
         <div className="space-y-1.5">
-          <div className="text-[11.5px] font-semibold text-ms-secondary flex items-center gap-1">
+          <div className="text-[12px] font-semibold text-ms-secondary flex items-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-ms-link" />
             Active Role Permissions ({perms.length})
           </div>
           <div className="flex flex-wrap gap-1">
             {perms.length === 0 ? (
-              <span className="text-[11.5px] text-ms-muted">Read-only Client Portal viewer</span>
+              <span className="text-[12px] text-ms-muted">Read-only Client Portal viewer</span>
             ) : (
               perms.map((p) => (
                 <span
                   key={p}
-                  className="px-1.5 py-0.5 rounded bg-ms-surface-secondary font-mono text-[10.5px] text-ms-secondary"
+                  className="px-1.5 py-0.5 rounded bg-ms-surface-secondary font-mono text-[11px] text-ms-secondary"
                 >
                   {p}
                 </span>

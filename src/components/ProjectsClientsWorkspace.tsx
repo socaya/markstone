@@ -47,7 +47,7 @@ interface ProjectsClientsWorkspaceProps {
 }
 
 const INPUT_CLASS =
-  'w-full h-8 px-2.5 text-[12.5px] text-ms-ink placeholder:text-ms-muted';
+  'w-full h-8 px-2.5 text-[13px] text-ms-ink placeholder:text-ms-muted';
 
 export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> = ({
   workspaceId,
@@ -341,7 +341,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
             );
           })}
         </div>
-        <div className="text-[11.5px] text-ms-secondary">
+        <div className="text-[12px] text-ms-secondary">
           Sharing is strictly owner-controlled by explicit parcel revision grant.
         </div>
       </div>
@@ -351,10 +351,10 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
         <div className="grid grid-cols-1 lg:grid-cols-[330px_minmax(0,1fr)] gap-3">
           <form
             onSubmit={handleSaveProject}
-            className="bg-ms-surface p-3.5 space-y-2.5 text-[12.5px] h-fit"
+            className="bg-ms-surface p-3.5 space-y-2.5 text-[13px] h-fit"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-[13.5px] font-semibold text-ms-ink">
+              <h2 className="text-[14px] font-semibold text-ms-ink">
                 {editingProjectId ? 'Edit Survey Project' : 'Create Survey Project'}
               </h2>
               {editingProjectId && (
@@ -371,7 +371,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               )}
             </div>
             <label className="block space-y-1">
-              <span className="text-[11.5px] font-medium text-ms-ink">Project Title</span>
+              <span className="text-[12px] font-medium text-ms-ink">Project Title</span>
               <input
                 required
                 value={projTitle}
@@ -381,7 +381,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[11.5px] font-medium text-ms-ink">Client</span>
+              <span className="text-[12px] font-medium text-ms-ink">Client</span>
               <select
                 value={projClientId}
                 onChange={(e) => setProjClientId(e.target.value)}
@@ -395,7 +395,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-[11.5px] font-medium text-ms-ink">Property Holding</span>
+              <span className="text-[12px] font-medium text-ms-ink">Property Holding</span>
               <select
                 value={projPropId}
                 onChange={(e) => setProjPropId(e.target.value)}
@@ -410,7 +410,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
             </label>
             <div className="grid grid-cols-2 gap-2">
               <label className="block space-y-1">
-                <span className="text-[11.5px] font-medium text-ms-ink">Budget (USD)</span>
+                <span className="text-[12px] font-medium text-ms-ink">Budget (USD)</span>
                 <input
                   type="number"
                   min={0}
@@ -420,7 +420,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-[11.5px] font-medium text-ms-ink">Target Date</span>
+                <span className="text-[12px] font-medium text-ms-ink">Target Date</span>
                 <input
                   type="date"
                   value={projDue}
@@ -498,7 +498,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                 <div
                   key={proj.id}
                   onContextMenu={(e) => openItemContextMenu(e, projCtxItems)}
-                  className="bg-ms-surface p-3.5 space-y-2.5 text-[12.5px]"
+                  className="bg-ms-surface p-3.5 space-y-2.5 text-[13px]"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
@@ -506,7 +506,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                         <span className="font-mono text-[11px] text-ms-muted">{proj.code}</span>
                         <StatusIndicator status={statusMeta.status} label={statusMeta.label} />
                         {linkedJobsCount > 0 && (
-                          <span className="text-[10.5px] font-mono text-ms-muted">
+                          <span className="text-[11px] font-mono text-ms-muted">
                             · {linkedJobsCount} dispatch job{linkedJobsCount === 1 ? '' : 's'}
                           </span>
                         )}
@@ -622,10 +622,10 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
         <div className="grid grid-cols-1 lg:grid-cols-[330px_minmax(0,1fr)] gap-3">
           <form
             onSubmit={handleSaveClient}
-            className="bg-ms-surface p-3.5 space-y-2.5 text-[12.5px] h-fit"
+            className="bg-ms-surface p-3.5 space-y-2.5 text-[13px] h-fit"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-[13.5px] font-semibold text-ms-ink">
+              <h2 className="text-[14px] font-semibold text-ms-ink">
                 {editingClientId ? 'Edit Client Organisation' : 'Add Client Organisation'}
               </h2>
               {editingClientId && (
@@ -643,7 +643,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               )}
             </div>
             <label className="block space-y-1">
-              <span className="text-[11.5px] font-medium text-ms-ink">Client Name</span>
+              <span className="text-[12px] font-medium text-ms-ink">Client Name</span>
               <input
                 required
                 value={clientName}
@@ -653,7 +653,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[11.5px] font-medium text-ms-ink">Contact Email</span>
+              <span className="text-[12px] font-medium text-ms-ink">Contact Email</span>
               <input
                 type="email"
                 required
@@ -664,7 +664,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[11.5px] font-medium text-ms-ink">Phone</span>
+              <span className="text-[12px] font-medium text-ms-ink">Phone</span>
               <input
                 value={clientPhone}
                 onChange={(e) => setClientPhone(e.target.value)}
@@ -672,7 +672,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[11.5px] font-medium text-ms-ink">Client Type</span>
+              <span className="text-[12px] font-medium text-ms-ink">Client Type</span>
               <select
                 value={clientType}
                 onChange={(e) =>
@@ -754,7 +754,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                   );
                   const cliBilled = cliInvoices.reduce((s, inv) => s + inv.grandTotal, 0);
                   return (
-                    <span className="font-mono text-[11.5px] tabular-nums text-ms-secondary">
+                    <span className="font-mono text-[12px] tabular-nums text-ms-secondary">
                       {cliJobs.length} jobs · ${cliBilled.toLocaleString()}
                     </span>
                   );
@@ -851,19 +851,19 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
         <div className="grid grid-cols-1 lg:grid-cols-[350px_minmax(0,1fr)] gap-3">
           <form
             onSubmit={handleCreateShare}
-            className="bg-ms-surface p-3.5 space-y-2.5 text-[12.5px] h-fit"
+            className="bg-ms-surface p-3.5 space-y-2.5 text-[13px] h-fit"
           >
             <div>
-              <h2 className="text-[13.5px] font-semibold text-ms-ink">
+              <h2 className="text-[14px] font-semibold text-ms-ink">
                 Grant Explicit Revision Share
               </h2>
-              <p className="text-[11.5px] text-ms-secondary mt-0.5">
+              <p className="text-[12px] text-ms-secondary mt-0.5">
                 Clients only see parcel revisions explicitly granted here. Revocation takes effect
                 immediately in the Client Portal and writes an audit event.
               </p>
             </div>
             <label className="block space-y-1">
-              <span className="text-[11.5px] font-medium text-ms-ink">Recipient Client</span>
+              <span className="text-[12px] font-medium text-ms-ink">Recipient Client</span>
               <select
                 value={shareClientId}
                 onChange={(e) => setShareClientId(e.target.value)}
@@ -877,7 +877,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-[11.5px] font-medium text-ms-ink">Parcel</span>
+              <span className="text-[12px] font-medium text-ms-ink">Parcel</span>
               <select
                 value={shareParcelId}
                 onChange={(e) => setShareParcelId(e.target.value)}
@@ -892,7 +892,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
             </label>
             {selectedShareParcel && (
               <label className="block space-y-1">
-                <span className="text-[11.5px] font-medium text-ms-ink">Specific Revision</span>
+                <span className="text-[12px] font-medium text-ms-ink">Specific Revision</span>
                 <select
                   value={shareRevisionId}
                   onChange={(e) => setShareRevisionId(e.target.value)}
@@ -908,7 +908,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
             )}
             <div className="grid grid-cols-2 gap-2">
               <label className="block space-y-1">
-                <span className="text-[11.5px] font-medium text-ms-ink">Access Scope</span>
+                <span className="text-[12px] font-medium text-ms-ink">Access Scope</span>
                 <select
                   value={shareScope}
                   onChange={(e) => setShareScope(e.target.value as ShareGrantRecord['scope'])}
@@ -919,7 +919,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="text-[11.5px] font-medium text-ms-ink">Validity (Days)</span>
+                <span className="text-[12px] font-medium text-ms-ink">Validity (Days)</span>
                 <input
                   type="number"
                   min={1}
@@ -1003,7 +1003,7 @@ export const ProjectsClientsWorkspace: React.FC<ProjectsClientsWorkspaceProps> =
                         label={g.status === 'active' ? 'Active' : 'Revoked'}
                       />
                       {g.revokedAtUtc && (
-                        <div className="text-[10.5px] font-mono text-ms-muted mt-0.5">
+                        <div className="text-[11px] font-mono text-ms-muted mt-0.5">
                           Revoked {g.revokedAtUtc.slice(0, 10)}
                         </div>
                       )}

@@ -149,7 +149,7 @@ export const Dialog: React.FC<DialogProps> = ({
               {title}
             </h2>
             {description && (
-              <p id={descId} className="mt-0.5 text-[11.5px] text-ms-secondary">
+              <p id={descId} className="mt-0.5 text-[12px] text-ms-secondary">
                 {description}
               </p>
             )}

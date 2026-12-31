@@ -636,7 +636,7 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
           ) : (
             grouped.map((section) => (
               <div key={section.group} className="space-y-0.5">
-                <div className="px-2 pt-1 pb-0.5 text-[10.5px] font-semibold text-ms-muted">
+                <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold text-ms-muted">
                   {section.group}
                 </div>
                 {section.rows.map(({ item, flatIdx }) => {
@@ -654,9 +654,9 @@ export const QuickCommandModal: React.FC<QuickCommandModalProps> = ({
                       <div className="flex items-center gap-2 min-w-0">
                         {groupIcon(item.group)}
                         <div className="min-w-0">
-                          <div className="text-[12.5px] font-medium truncate">{item.label}</div>
+                          <div className="text-[13px] font-medium truncate">{item.label}</div>
                           {item.subtitle && (
-                            <div className="text-[11.5px] text-ms-secondary truncate">{item.subtitle}</div>
+                            <div className="text-[12px] text-ms-secondary truncate">{item.subtitle}</div>
                           )}
                         </div>
                       </div>
@@ -712,7 +712,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
     >
       <div className="p-4 flex items-start gap-2.5">
         <AlertTriangle className="w-4 h-4 text-ms-warning shrink-0 mt-0.5" aria-hidden="true" />
-        <p className="text-[12.5px] text-ms-secondary leading-snug">
+        <p className="text-[13px] text-ms-secondary leading-snug">
           You have unsaved edits in <strong className="text-ms-ink">{contextLabel}</strong>. Leaving
           now will discard unsaved form edits unless you save first.
         </p>
@@ -759,9 +759,9 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
       title="Switch Workspace & View Context"
       size="md"
     >
-      <div className="p-4 space-y-3 text-[12.5px]">
+      <div className="p-4 space-y-3 text-[13px]">
         <div className="space-y-1.5">
-          <span className="text-[11.5px] font-medium text-ms-secondary block">Workspaces</span>
+          <span className="text-[12px] font-medium text-ms-secondary block">Workspaces</span>
           <div className="space-y-1">
             {workspaces.map((ws) => {
               const active = ws.id === activeWorkspaceId;
@@ -795,11 +795,11 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
         </div>
 
         <label className="block space-y-1">
-          <span className="text-[11.5px] font-medium text-ms-secondary">Active RBAC Role</span>
+          <span className="text-[12px] font-medium text-ms-secondary">Active RBAC Role</span>
           <select
             value={currentRole}
             onChange={(e) => onSelectRole(e.target.value as WorkspaceRole)}
-            className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+            className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
           >
             {(Object.keys(ROLE_LABELS) as WorkspaceRole[]).map((roleKey) => (
               <option key={roleKey} value={roleKey}>
@@ -810,7 +810,7 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
         </label>
 
         <div className="space-y-1">
-          <span className="text-[11.5px] font-medium text-ms-secondary block">Active Surface</span>
+          <span className="text-[12px] font-medium text-ms-secondary block">Active Surface</span>
           <div className="grid grid-cols-2 gap-1.5">
             <Button
               variant={surface === 'workspace' ? 'primary' : 'outline'}
@@ -986,7 +986,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
             </div>
           ))}
         </div>
-        <div className="bg-ms-surface-secondary rounded-[6px] p-3 text-[11.5px] text-ms-secondary space-y-1">
+        <div className="bg-ms-surface-secondary rounded-[6px] p-3 text-[12px] text-ms-secondary space-y-1">
           <div className="font-semibold text-ms-ink flex items-center gap-1">
             <HelpCircle className="w-3.5 h-3.5 text-ms-link" />
             Offline-First &amp; Cloud Sync Posture

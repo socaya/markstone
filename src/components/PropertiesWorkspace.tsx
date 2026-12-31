@@ -168,7 +168,7 @@ const DOC_STATUS_OPTIONS: {
 const MAX_LOCAL_FILE_BYTES = 20 * 1024 * 1024; // 20 MB per IndexedDB offline vault file
 
 const INPUT_CLASS =
-  'w-full h-8 px-2.5 text-[12.5px] text-ms-ink placeholder:text-ms-muted';
+  'w-full h-8 px-2.5 text-[13px] text-ms-ink placeholder:text-ms-muted';
 
 function labelFor<T extends string>(options: { value: T; label: string }[], value?: T): string {
   if (!value) return '—';
@@ -862,7 +862,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
       {formMode !== 'closed' && (
         <form
           onSubmit={handleSaveProperty}
-          className="bg-ms-surface overflow-hidden text-[12.5px]"
+          className="bg-ms-surface overflow-hidden text-[13px]"
         >
           <div className="px-3.5 py-2.5 bg-ms-surface-secondary flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -871,7 +871,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                   ? `Edit Property Dossier — ${selectedProp?.title}`
                   : 'Register Complete Land Property Dossier'}
               </h2>
-              <p className="text-[11.5px] text-ms-secondary">
+              <p className="text-[12px] text-ms-secondary">
                 Capture jurisdiction, land title register numbers, proprietor &amp; sales agreement
                 particulars, and encumbrances.
               </p>
@@ -1395,7 +1395,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-[296px_minmax(0,1fr)] gap-2.5">
         {/* Left Register Column */}
         <div className="bg-ms-surface overflow-hidden flex flex-col">
-          <div className="px-3 py-2 bg-ms-surface-secondary text-[12.5px] font-semibold text-ms-ink flex items-center justify-between">
+          <div className="px-3 py-2 bg-ms-surface-secondary text-[13px] font-semibold text-ms-ink flex items-center justify-between">
             <span className="font-display">
               Property Register ({filteredProperties.length}
               {filteredProperties.length !== properties.length ? ` of ${properties.length}` : ''})
@@ -1412,14 +1412,14 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search title, Vol/Folio…"
-                className="w-full h-7 pl-7 pr-2 text-[11.5px] bg-ms-surface! text-ms-ink placeholder:text-ms-muted"
+                className="w-full h-7 pl-7 pr-2 text-[12px] bg-ms-surface! text-ms-ink placeholder:text-ms-muted"
               />
             </div>
             <select
               aria-label="Filter by tenure regime"
               value={tenureFilter}
               onChange={(e) => setTenureFilter(e.target.value)}
-              className="h-7 px-1.5 text-[11.5px] bg-ms-surface! text-ms-ink"
+              className="h-7 px-1.5 text-[12px] bg-ms-surface! text-ms-ink"
             >
               <option value="all">All tenure</option>
               {TENURE_OPTIONS.map((t) => (
@@ -1455,18 +1455,18 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                       isSel ? 'bg-ms-brand-subtle' : 'hover:bg-ms-surface-hover'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                    <div className="flex items-center justify-between gap-2 text-[13px]">
                       <span className="font-semibold text-ms-ink truncate">{prop.title}</span>
-                      <span className="font-mono text-[11.5px] tabular-nums font-semibold text-ms-link shrink-0">
+                      <span className="font-mono text-[12px] tabular-nums font-semibold text-ms-link shrink-0">
                         {formatArea(totalM2, areaUnit)}
                       </span>
                     </div>
-                    <div className="text-[11.5px] text-ms-secondary truncate">
+                    <div className="text-[12px] text-ms-secondary truncate">
                       {prop.district} · {prop.blockNumber} / {prop.plotNumber}
                     </div>
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <StatusIndicator status={vMeta.status} label={vMeta.label} />
-                      <span className="font-mono text-[10.5px] text-ms-muted">
+                      <span className="font-mono text-[11px] text-ms-muted">
                         {docCount} doc{docCount === 1 ? '' : 's'}
                       </span>
                     </div>
@@ -1478,7 +1478,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
         </div>
 
         {/* Right Detailed Property Dossier Inspector */}
-        <div className="bg-ms-surface overflow-hidden flex flex-col text-[12.5px]">
+        <div className="bg-ms-surface overflow-hidden flex flex-col text-[13px]">
           {!selectedProp ? (
             <EmptyState
               title="No property selected"
@@ -1491,7 +1491,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                 <div className="flex flex-wrap items-start justify-between gap-2.5">
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-display text-[16.5px] font-bold text-ms-ink">
+                      <h2 className="font-display text-[16px] font-bold text-ms-ink">
                         {selectedProp.title}
                       </h2>
                       <StatusIndicator
@@ -1499,7 +1499,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                         label={verificationIndicator(selectedProp.verificationStatus).label}
                       />
                     </div>
-                    <div className="text-[11.5px] text-ms-secondary">
+                    <div className="text-[12px] text-ms-secondary">
                       Proprietor:{' '}
                       <strong className="text-ms-ink font-medium">
                         {selectedProp.ownerClaimant}
@@ -1549,27 +1549,27 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                 </div>
 
                 {/* Compact Evidence & Measurement Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-[11.5px]">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-[12px]">
                   <div className="bg-ms-surface px-2.5 py-1.5">
-                    <div className="text-[10.5px] text-ms-muted">Measured WGS84 Area</div>
+                    <div className="text-[11px] text-ms-muted">Measured WGS84 Area</div>
                     <div className="font-mono font-semibold text-[13px] tabular-nums text-ms-link mt-0.5">
                       {formatArea(computeLinkedAreaM2(selectedProp), areaUnit)}
                     </div>
                   </div>
                   <div className="bg-ms-surface px-2.5 py-1.5">
-                    <div className="text-[10.5px] text-ms-muted">Declared Title Area</div>
+                    <div className="text-[11px] text-ms-muted">Declared Title Area</div>
                     <div className="font-medium text-ms-ink mt-0.5 truncate">
                       {selectedProp.declaredAreaText || 'Not specified'}
                     </div>
                   </div>
                   <div className="bg-ms-surface px-2.5 py-1.5">
-                    <div className="text-[10.5px] text-ms-muted">Proof of Ownership</div>
+                    <div className="text-[11px] text-ms-muted">Proof of Ownership</div>
                     <div className="font-mono font-semibold text-ms-ink mt-0.5">
                       {docs.length} document{docs.length === 1 ? '' : 's'} attached
                     </div>
                   </div>
                   <div className="bg-ms-surface px-2.5 py-1.5">
-                    <div className="text-[10.5px] text-ms-muted">Encumbrance Posture</div>
+                    <div className="text-[11px] text-ms-muted">Encumbrance Posture</div>
                     <div className="mt-0.5">
                       <StatusIndicator
                         status={encumbranceIndicator(selectedProp.encumbranceStatus).status}
@@ -1605,7 +1605,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                         key={t.id}
                         type="button"
                         onClick={() => setDetailTab(t.id)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap transition-colors ${
                           detailTab === t.id
                             ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                             : 'text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink'

@@ -1096,7 +1096,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {isPrimary && (
                           <span
-                            className={`px-1 py-0.2 text-[9.5px] font-bold ${
+                            className={`px-1 py-0.2 text-[10px] font-bold ${
                               prov.showOfficialBadge
                                 ? 'bg-[#1e3a8a] text-white'
                                 : 'bg-ms-warning-subtle text-ms-warning border border-ms-border'
@@ -1134,7 +1134,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                             ? 'Primary Markstone'
                             : POINT_TYPE_LABELS[pt.pointType]}
                       </Badge>
-                      <div className="text-[10.5px] text-ms-muted mt-0.5">
+                      <div className="text-[11px] text-ms-muted mt-0.5">
                         {pt.authority
                           ? `${pt.authority}${pt.controlOrder ? ` · ${pt.controlOrder.replace(/_/g, ' ')}` : ''}`
                           : MONUMENT_LABELS[pt.monumentType]}
@@ -1268,7 +1268,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
               Delete {bulkDeleteConfirm.length} survey station
               {bulkDeleteConfirm.length === 1 ? '' : 's'}?
             </div>
-            <div className="text-[11.5px] text-ms-secondary">
+            <div className="text-[12px] text-ms-secondary">
               {bulkDeleteConfirm
                 .slice(0, 5)
                 .map((p) => p.code)

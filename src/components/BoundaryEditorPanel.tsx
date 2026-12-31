@@ -343,7 +343,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => handleSetTool(t.id)}
-                className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium cursor-pointer ${
                   active
                     ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                     : 'bg-ms-surface text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover'
@@ -359,7 +359,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
             type="button"
             disabled={session.selectedVertexIds.length === 0}
             onClick={handleToggleLockSelected}
-            className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium bg-ms-surface text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium bg-ms-surface text-ms-ink hover:bg-ms-surface-hover disabled:opacity-40 cursor-pointer"
           >
             {allSelectedLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
             {allSelectedLocked ? 'Unlock' : 'Lock'}
@@ -371,7 +371,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
             disabled={session.selectedVertexIds.length === 0}
             onClick={handleDeleteSelected}
             title="Delete selected unlocked point(s)"
-            className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium bg-ms-surface text-ms-error hover:bg-ms-error-subtle disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium bg-ms-surface text-ms-error hover:bg-ms-error-subtle disabled:opacity-40 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -408,7 +408,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                   ? 'Map dragging is locked for precise vertex editing — click to temporarily pan the map'
                   : 'Pan mode active — click to lock map dragging while editing corners'
               }
-              className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium cursor-pointer ml-1 ${
+              className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium cursor-pointer ml-1 ${
                 mapLockedForEdit
                   ? 'bg-ms-ink text-white'
                   : 'bg-ms-warning text-white'
@@ -424,7 +424,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
               type="button"
               onClick={() => onToggleSnapToNeighbors(!snapToNeighbors)}
               title="Snap dragged corners to nearby plot boundaries within 2 m"
-              className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium cursor-pointer ${
                 snapToNeighbors
                   ? 'bg-ms-brand-subtle text-ms-link border border-ms-brand/30'
                   : 'bg-ms-surface text-ms-secondary hover:text-ms-ink'
@@ -440,7 +440,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
               type="button"
               onClick={() => onTogglePreventOverlap(!preventOverlap)}
               title="Block saving while overlapping neighboring plots or road reserves"
-              className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium cursor-pointer ${
                 preventOverlap
                   ? 'bg-ms-brand-subtle text-ms-link border border-ms-brand/30'
                   : 'bg-ms-surface text-ms-secondary hover:text-ms-ink'
@@ -453,7 +453,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="text-[11.5px] tabular-nums text-ms-secondary flex items-center gap-2">
+          <div className="text-[12px] tabular-nums text-ms-secondary flex items-center gap-2">
             <span className="font-semibold text-ms-ink">
               {formatArea(metrics.areaM2, areaUnit)}
             </span>
@@ -467,7 +467,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex items-center gap-1 px-2.5 h-7 text-[11.5px] font-medium bg-ms-surface text-ms-secondary hover:text-ms-ink cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 h-7 text-[12px] font-medium bg-ms-surface text-ms-secondary hover:text-ms-ink cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
             Cancel
@@ -481,7 +481,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                 : 'Save boundary revision'
             }
             onClick={onSaveRevision}
-            className="inline-flex items-center gap-1 px-3 h-7 text-[11.5px] font-medium bg-ms-brand text-ms-brand-fg font-semibold hover:bg-ms-brand-hover disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 h-7 text-[12px] font-medium bg-ms-brand text-ms-brand-fg font-semibold hover:bg-ms-brand-hover disabled:opacity-40 cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             Save revision
@@ -493,7 +493,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
       {activeError && (
         <div
           role="alert"
-          className="px-3 py-1.5 bg-ms-error-subtle text-ms-error text-[11.5px] flex items-center justify-between gap-2"
+          className="px-3 py-1.5 bg-ms-error-subtle text-ms-error text-[12px] flex items-center justify-between gap-2"
         >
           <span className="inline-flex items-center gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -510,7 +510,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
       )}
 
       {hasBlockingOverlap && (
-        <div className="px-3 py-1.5 bg-ms-warning-subtle text-ms-ink text-[11.5px] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-3 py-1.5 bg-ms-warning-subtle text-ms-ink text-[12px] flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 flex-wrap">
             <AlertTriangle className="w-3.5 h-3.5 text-ms-warning shrink-0" />
             <span>
@@ -576,7 +576,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
         {/* Coordinate Table */}
         <div className="xl:col-span-8 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="text-[11.5px] font-semibold text-ms-ink flex items-center gap-1">
+            <div className="text-[12px] font-semibold text-ms-ink flex items-center gap-1">
               <span>Boundary Coordinates (EPSG:4326 / UTM)</span>
               <InfoHint
                 label="Coordinate editing"
@@ -734,7 +734,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                               tool: 'move_edge',
                             })
                           }
-                          className={`px-1.5 py-0.5 text-[10.5px] cursor-pointer ${
+                          className={`px-1.5 py-0.5 text-[11px] cursor-pointer ${
                             isEdgeSelected
                               ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                               : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
@@ -851,7 +851,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
         {/* Parallel Edge Resize Studio */}
         <div className="xl:col-span-4 bg-ms-surface-secondary p-2.5 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-ms-ink text-[11.5px] inline-flex items-center gap-1">
+            <span className="font-semibold text-ms-ink text-[12px] inline-flex items-center gap-1">
               Move Edge (Parallel)
               <InfoHint
                 label="Parallel edge resize"
@@ -912,7 +912,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                       aria-label="Parallel edge offset in metres"
                       value={moveDistInput}
                       onChange={(e) => setMoveDistInput(e.target.value)}
-                      className="flex-1 h-7 px-2 bg-ms-surface font-mono text-[11.5px]"
+                      className="flex-1 h-7 px-2 bg-ms-surface font-mono text-[12px]"
                     />
                     <span className="text-[11px] text-ms-secondary">m</span>
                     <button

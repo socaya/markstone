@@ -1904,7 +1904,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       </div>
 
                       <div className="pt-1.5 border-t border-ms-border">
-                        <div className="text-[10.5px] font-semibold uppercase tracking-wide text-ms-muted mb-1">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-ms-muted mb-1">
                           NTRIP correction stream
                         </div>
                         <div className="grid grid-cols-[1fr_80px] gap-2">
@@ -1992,7 +1992,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                       </div>
 
                       <div className="pt-1.5 border-t border-ms-border">
-                        <div className="text-[10.5px] font-semibold uppercase tracking-wide text-ms-muted mb-1">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-ms-muted mb-1">
                           Accuracy gate
                         </div>
                         <div className="grid grid-cols-2 gap-2">
@@ -2309,7 +2309,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                         const cKey = `${draft.activePart}-${draft.activeRing}-${idx}`;
                         const meta = cornerEvidence[cKey];
                         return (
-                          <div className="mt-1 flex items-center justify-between gap-2 text-[10.5px] text-ms-muted">
+                          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-ms-muted">
                             <input
                               type="text"
                               value={meta?.monumentTag ?? ''}
@@ -2320,7 +2320,7 @@ export const FieldCaptureWorkspace: React.FC<FieldCaptureWorkspaceProps> = ({
                                 }))
                               }
                               placeholder="Monument tag (e.g. Markstone #1 / Iron Pin)"
-                              className="flex-1 h-6 px-1.5 bg-ms-surface-secondary text-ms-ink text-[10.5px]"
+                              className="flex-1 h-6 px-1.5 bg-ms-surface-secondary text-ms-ink text-[11px]"
                             />
                             <label className="inline-flex items-center gap-1 px-1.5 h-6 bg-ms-surface-secondary text-ms-link cursor-pointer hover:bg-ms-surface-hover shrink-0">
                               <Camera className="w-3 h-3" />

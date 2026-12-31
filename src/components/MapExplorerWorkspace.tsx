@@ -593,7 +593,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
             <button
               type="button"
               onClick={onOpenWorkspaceModal}
-              className="hidden sm:inline-flex items-center gap-2 text-[14.5px] font-medium text-white/95 hover:text-white px-2 py-1.5 rounded-[6px] hover:bg-white/10 truncate max-w-[200px] cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-2 text-[14px] font-medium text-white/95 hover:text-white px-2 py-1.5 rounded-[6px] hover:bg-white/10 truncate max-w-[200px] cursor-pointer"
               title="Switch workspace or project"
             >
               <span className="truncate">{activeWorkspace.name}</span>
@@ -617,7 +617,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                       destination: dest.id,
                     })
                   }
-                  className={`relative h-full inline-flex items-center text-[14.5px] transition-colors cursor-pointer ${
+                  className={`relative h-full inline-flex items-center text-[14px] transition-colors cursor-pointer ${
                     isActive
                       ? 'text-white font-bold'
                       : 'text-[#D2D5D8] font-medium hover:text-white'
@@ -704,9 +704,9 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
               onClick={onOpenCommandModal}
               aria-label="Global workspace search"
               title="Global search (⌘K)"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-full text-[#D2D5D8] hover:text-white hover:bg-white/10 cursor-pointer"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-[6px] text-[#D2D5D8] hover:text-white hover:bg-white/10 cursor-pointer"
             >
-              <Search className="w-[17px] h-[17px]" aria-hidden="true" />
+              <Search className="w-5 h-5" aria-hidden="true" />
             </button>
 
             {onOpenNotifications && (
@@ -715,9 +715,9 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                 onClick={onOpenNotifications}
                 aria-label={`Notifications (${notificationCount})`}
                 title="Workspace alerts"
-                className="relative inline-flex items-center justify-center w-9 h-9 rounded-full text-[#D2D5D8] hover:text-white hover:bg-white/10 cursor-pointer"
+                className="relative inline-flex items-center justify-center w-9 h-9 rounded-[6px] text-[#D2D5D8] hover:text-white hover:bg-white/10 cursor-pointer"
               >
-                <Bell className="w-[17px] h-[17px]" aria-hidden="true" />
+                <Bell className="w-5 h-5" aria-hidden="true" />
                 {notificationCount > 0 && (
                   <span
                     className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--msb-action)]"
@@ -733,12 +733,12 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
               onClick={onToggleTheme}
               aria-label={darkTheme ? 'Switch to light appearance' : 'Switch to dark appearance'}
               title={darkTheme ? 'Switch to light appearance' : 'Switch to dark appearance'}
-              className="inline-flex items-center justify-center w-9 h-9 rounded-full text-white hover:bg-white/10 cursor-pointer"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-[6px] text-white hover:bg-white/10 cursor-pointer"
             >
               {darkTheme ? (
-                <Sun className="w-[18px] h-[18px]" aria-hidden="true" />
+                <Sun className="w-5 h-5" aria-hidden="true" />
               ) : (
-                <Moon className="w-[18px] h-[18px]" aria-hidden="true" />
+                <Moon className="w-5 h-5" aria-hidden="true" />
               )}
             </button>
 
@@ -746,9 +746,9 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
               type="button"
               onClick={onOpenAccountModal}
               aria-label="Account and workspace settings"
-              className="inline-flex items-center gap-1.5 rounded-full pl-1 pr-2 py-1 hover:bg-white/10 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-[6px] px-1 py-1 hover:bg-white/10 cursor-pointer"
             >
-              <span className="w-8 h-8 rounded-full bg-[#44484E] text-white text-[12.5px] font-bold inline-flex items-center justify-center">
+              <span className="w-8 h-8 rounded-[6px] bg-[#44484E] text-white text-[13px] font-bold inline-flex items-center justify-center">
                 {userInitials}
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-[#D2D5D8]" aria-hidden="true" />
@@ -885,7 +885,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                   onChange={(e) => setLayerFilter(e.target.value)}
                   placeholder="Find a layer"
                   aria-label="Find a layer or parcel"
-                  className="w-full h-9 pl-9 pr-3 text-[13.5px] rounded-[6px] bg-[var(--msb-subtle)] border border-transparent focus:border-[var(--msb-focus)] text-[var(--msb-text)] placeholder:text-[var(--msb-secondary)]"
+                  className="w-full h-9 pl-9 pr-3 text-[14px] rounded-[6px] bg-[var(--msb-subtle)] border border-transparent focus:border-[var(--msb-focus)] text-[var(--msb-text)] placeholder:text-[var(--msb-secondary)]"
                 />
               </div>
 
@@ -951,7 +951,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                 </div>
                 <div className="space-y-1 -mx-5">
                   {filteredDrawerParcels.length === 0 ? (
-                    <div className="px-5 py-3 text-[12.5px] text-[var(--msb-secondary)]">
+                    <div className="px-5 py-3 text-[13px] text-[var(--msb-secondary)]">
                       No matching parcels.
                     </div>
                   ) : (
@@ -985,7 +985,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                                 aria-hidden="true"
                               />
                               <span
-                                className={`text-[13.5px] leading-snug break-words ${
+                                className={`text-[14px] leading-snug break-words ${
                                   isSel
                                     ? 'font-bold text-[var(--msb-text)]'
                                     : 'font-medium text-[var(--msb-text)]'
@@ -994,7 +994,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                                 {p.revision.alias}
                               </span>
                             </span>
-                            <span className="font-mono text-[12.5px] text-[var(--msb-secondary)] shrink-0">
+                            <span className="font-mono text-[13px] text-[var(--msb-secondary)] shrink-0">
                               {formatArea(p.revision.metrics.netM2, areaUnit)}
                             </span>
                           </button>
@@ -1062,7 +1062,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                     type="button"
                     data-testid="reopen-layers-btn"
                     onClick={() => setLayersOpen(true)}
-                    className="h-9 px-3 rounded-[8px] shadow-md inline-flex items-center gap-1.5 text-[12.5px] font-bold cursor-pointer"
+                    className="h-9 px-3 rounded-[8px] shadow-md inline-flex items-center gap-1.5 text-[13px] font-bold cursor-pointer"
                     style={{
                       backgroundColor: 'var(--msb-map-plate)',
                       color: 'var(--msb-on-map-plate)',
@@ -1078,7 +1078,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                     type="button"
                     data-testid="reopen-details-btn"
                     onClick={() => setDetailsOpen(true)}
-                    className="h-9 px-3 rounded-[8px] shadow-md inline-flex items-center gap-1.5 text-[12.5px] font-bold cursor-pointer"
+                    className="h-9 px-3 rounded-[8px] shadow-md inline-flex items-center gap-1.5 text-[13px] font-bold cursor-pointer"
                     style={{
                       backgroundColor: 'var(--msb-map-plate)',
                       color: 'var(--msb-on-map-plate)',
@@ -1244,7 +1244,11 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                     <h3 className="font-display text-[22px] font-bold text-[var(--msb-text)] leading-tight break-words min-w-0">
                       {selectedParcel.revision.alias}
                     </h3>
-                    <span className="inline-flex items-center px-3 py-1 rounded-full text-[12px] font-bold bg-[var(--msb-subtle)] text-[var(--msb-warning)] shrink-0">
+                    <span className="inline-flex items-center gap-1.5 text-[13px] text-[var(--msb-warning)] shrink-0">
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-1.5 h-1.5 rounded-full shrink-0 bg-[var(--msb-warning)]"
+                      />
                       {selectedParcel.metadata?.archived ? 'Archived' : 'Draft'}
                     </span>
                   </div>
@@ -1260,7 +1264,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                 {/* Estimated Area Inset Metric Card */}
                 <div className="rounded-[8px] bg-[var(--msb-subtle)] p-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12.5px] text-[var(--msb-secondary)]">Estimated area</span>
+                    <span className="text-[13px] text-[var(--msb-secondary)]">Estimated area</span>
                     <select
                       aria-label="Area display unit"
                       value={areaUnit}
@@ -1322,7 +1326,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
 
                 {/* Source & Verification Disclaimer */}
                 <div className="space-y-0.5 pt-1">
-                  <div className="text-[14.5px] font-bold text-[var(--msb-text)]">
+                  <div className="text-[14px] font-bold text-[var(--msb-text)]">
                     {methodSourceLabel(activeRevision.methods)}
                   </div>
                   <div className="text-[13px] text-[var(--msb-secondary)]">
@@ -1380,7 +1384,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                     type="button"
                     aria-expanded={advancedDetailsOpen}
                     onClick={() => setAdvancedDetailsOpen((v) => !v)}
-                    className="w-full flex items-center justify-between text-[12.5px] font-bold text-[var(--msb-link)] hover:underline cursor-pointer"
+                    className="w-full flex items-center justify-between text-[13px] font-bold text-[var(--msb-link)] hover:underline cursor-pointer"
                   >
                     <span>Revisions, exports &amp; survey schedule</span>
                     <ChevronDown

@@ -1294,7 +1294,7 @@ export function App() {
         <div className="min-h-screen bg-ms-canvas text-ms-ink p-6 flex items-center justify-center">
           <div className="max-w-md w-full bg-ms-surface border border-ms-border p-5 space-y-3">
             <h1 className="text-[16px] font-semibold text-ms-ink">Developer Workspace Restricted</h1>
-            <p className="text-[12.5px] text-ms-secondary">
+            <p className="text-[13px] text-ms-secondary">
               Your current role ({ROLE_LABELS[currentRole]}) does not have independent Developer Workspace access for {activeWorkspace.name}.
             </p>
             <Button
@@ -1758,7 +1758,7 @@ export function App() {
               <>
                 <div className="min-w-0">
                   <div className="text-[12px] font-semibold text-white truncate">{activeWorkspace.name}</div>
-                  <div className="text-[10.5px] text-ms-rail-muted">
+                  <div className="text-[11px] text-ms-rail-muted">
                     {activeWorkspace.experience === 'personal' ? 'Personal Workspace' : 'Professional Workspace'}
                   </div>
                 </div>
@@ -1775,7 +1775,7 @@ export function App() {
               type="button"
               onClick={sidebarPrimaryCta.onClick}
               title={sidebarPrimaryCta.label}
-              className={`ms-btn-action w-full flex items-center justify-center gap-1.5 h-8 text-[12.5px] font-bold transition-colors cursor-pointer ${
+              className={`ms-btn-action w-full flex items-center justify-center gap-1.5 h-8 text-[13px] font-bold transition-colors cursor-pointer ${
                 sidebarCollapsed ? 'px-0' : 'px-2.5'
               }`}
             >
@@ -1809,7 +1809,7 @@ export function App() {
                     }
                     className={`w-full flex items-center ${
                       sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
-                    } py-2 text-[12.5px] font-medium transition-colors ${
+                    } py-2 text-[13px] font-medium transition-colors ${
                       active
                         ? 'bg-ms-rail-surface text-white border-l-[3px] border-l-[var(--msb-action)] font-bold'
                         : 'text-ms-rail-text/85 border-l-[3px] border-l-transparent hover:bg-ms-rail-hover hover:text-white'
@@ -1903,7 +1903,7 @@ export function App() {
                 }
                 className={`w-full flex items-center ${
                   sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
-                } py-2 text-[12.5px] font-medium transition-colors ${
+                } py-2 text-[13px] font-medium transition-colors ${
                   active
                     ? 'bg-ms-rail-surface text-white border-l-[3px] border-l-[var(--msb-action)] font-bold'
                     : 'text-ms-rail-text/85 border-l-[3px] border-l-transparent hover:bg-ms-rail-hover hover:text-white'
@@ -1939,7 +1939,7 @@ export function App() {
             </button>
 
             {/* Contextual Breadcrumbs */}
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1 min-w-0 text-[12.5px] overflow-x-auto">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1 min-w-0 text-[13px] overflow-x-auto">
               {breadcrumbs.map((seg, idx) => {
                 const isLast = idx === breadcrumbs.length - 1;
                 return (
@@ -2039,7 +2039,7 @@ export function App() {
               <h1 className="text-[15px] font-semibold text-ms-ink">
                 {scopedValidation.errorTitle || 'Item unavailable'}
               </h1>
-              <p className="text-[12.5px] text-ms-secondary">
+              <p className="text-[13px] text-ms-secondary">
                 {scopedValidation.errorDetail || 'This record cannot be opened in the current workspace or role.'}
               </p>
               <div className="flex items-center justify-center gap-2 pt-1">
@@ -2146,7 +2146,7 @@ export function App() {
                             <button
                               type="button"
                               onClick={() => setPlotsMapView('satellite')}
-                              className={`px-2 py-0.5 text-[11.5px] font-medium ${
+                              className={`px-2 py-0.5 text-[12px] font-medium ${
                                 plotsMapView === 'satellite' ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                               }`}
                             >
@@ -2155,7 +2155,7 @@ export function App() {
                             <button
                               type="button"
                               onClick={() => setPlotsMapView('vector')}
-                              className={`px-2 py-0.5 text-[11.5px] font-medium ${
+                              className={`px-2 py-0.5 text-[12px] font-medium ${
                                 plotsMapView === 'vector' ? 'bg-ms-brand text-ms-brand-fg font-semibold' : 'text-ms-secondary'
                               }`}
                             >
@@ -2193,7 +2193,7 @@ export function App() {
                           <button
                             type="button"
                             onClick={() => setShowPortfolioDrawer((v) => !v)}
-                            className="hidden lg:inline-flex items-center gap-1 px-2 py-1 text-[11.5px] bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink"
+                            className="hidden lg:inline-flex items-center gap-1 px-2 py-1 text-[12px] bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink"
                           >
                             <PanelLeft className="w-3.5 h-3.5" />
                             List
@@ -2201,7 +2201,7 @@ export function App() {
                           <button
                             type="button"
                             onClick={() => setShowInspectorDrawer((v) => !v)}
-                            className="hidden lg:inline-flex items-center gap-1 px-2 py-1 text-[11.5px] bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink"
+                            className="hidden lg:inline-flex items-center gap-1 px-2 py-1 text-[12px] bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink"
                           >
                             <PanelRight className="w-3.5 h-3.5" />
                             Inspector
@@ -2227,7 +2227,7 @@ export function App() {
                             key={pane}
                             type="button"
                             onClick={() => setMobilePlotsPane(pane)}
-                            className={`flex-1 py-1 text-[11.5px] font-medium capitalize ${
+                            className={`flex-1 py-1 text-[12px] font-medium capitalize ${
                               mobilePlotsPane === pane
                                 ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                                 : 'bg-ms-surface-secondary text-ms-secondary'
@@ -2283,7 +2283,7 @@ export function App() {
 
                           <div className="max-h-[68vh] overflow-y-auto space-y-1">
                             {filteredParcels.length === 0 ? (
-                              <div className="p-4 text-center text-[11.5px] text-ms-muted bg-ms-surface-secondary">
+                              <div className="p-4 text-center text-[12px] text-ms-muted bg-ms-surface-secondary">
                                 No parcels match filters.
                               </div>
                             ) : (
@@ -2399,11 +2399,11 @@ export function App() {
                                         <span className="text-[12px] font-semibold text-ms-ink truncate">
                                           {p.revision.alias}
                                         </span>
-                                        <span className="font-mono text-[10.5px] font-semibold text-ms-link shrink-0">
+                                        <span className="font-mono text-[11px] font-semibold text-ms-link shrink-0">
                                           {formatArea(p.revision.metrics.netM2, areaUnit)}
                                         </span>
                                       </div>
-                                      <div className="flex items-center justify-between text-[10.5px] text-ms-muted">
+                                      <div className="flex items-center justify-between text-[11px] text-ms-muted">
                                         <span className="truncate">
                                           {p.metadata?.primaryMarkstoneCode
                                             ? `▲ ${p.metadata.primaryMarkstoneCode} · `
@@ -2901,7 +2901,7 @@ export function App() {
                         role="tab"
                         aria-selected={toolsTab === 'cogo'}
                         onClick={() => setToolsTab('cogo')}
-                        className={`px-3 py-1 text-[12.5px] font-medium border-b-2 ${
+                        className={`px-3 py-1 text-[13px] font-medium border-b-2 ${
                           toolsTab === 'cogo'
                             ? 'border-ms-brand text-ms-link'
                             : 'border-transparent text-ms-secondary hover:text-ms-ink'
@@ -2914,7 +2914,7 @@ export function App() {
                         role="tab"
                         aria-selected={toolsTab === 'control-points'}
                         onClick={() => setToolsTab('control-points')}
-                        className={`px-3 py-1 text-[12.5px] font-medium border-b-2 ${
+                        className={`px-3 py-1 text-[13px] font-medium border-b-2 ${
                           toolsTab === 'control-points'
                             ? 'border-ms-brand text-ms-link'
                             : 'border-transparent text-ms-secondary hover:text-ms-ink'
@@ -2927,7 +2927,7 @@ export function App() {
                         role="tab"
                         aria-selected={toolsTab === 'subdivision'}
                         onClick={() => setToolsTab('subdivision')}
-                        className={`px-3 py-1 text-[12.5px] font-medium border-b-2 ${
+                        className={`px-3 py-1 text-[13px] font-medium border-b-2 ${
                           toolsTab === 'subdivision'
                             ? 'border-ms-brand text-ms-link'
                             : 'border-transparent text-ms-secondary hover:text-ms-ink'

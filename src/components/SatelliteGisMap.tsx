@@ -897,7 +897,7 @@ const MapReadyMarkers: React.FC<{
             title={`Corner ${formatCornerBadge(edge, isMultiRing)} (${edge.longitude.toFixed(6)}, ${edge.latitude.toFixed(6)})`}
           >
             <div
-              className={`min-w-5 h-5 px-1 flex items-center justify-center text-[9.5px] font-mono font-semibold shadow-sm ${
+              className={`min-w-5 h-5 px-1 flex items-center justify-center text-[10px] font-mono font-semibold shadow-sm ${
                 edge.ringKind === 'hole'
                   ? 'bg-ms-warning-subtle text-ms-warning'
                   : 'bg-ms-surface text-ms-ink'
@@ -979,7 +979,7 @@ const MapReadyMarkers: React.FC<{
               }}
             >
               <div
-                className={`px-1.5 py-0.5 text-[9.5px] font-semibold tabular-nums shadow-sm whitespace-nowrap flex items-center gap-1 ${
+                className={`px-1.5 py-0.5 text-[10px] font-semibold tabular-nums shadow-sm whitespace-nowrap flex items-center gap-1 ${
                   isMoveTool
                     ? edgeLocked
                       ? 'bg-ms-surface-secondary text-ms-muted cursor-not-allowed'
@@ -1014,7 +1014,7 @@ const MapReadyMarkers: React.FC<{
                   <span>{pt.code}</span>
                 </div>
               ) : (
-                <div className="px-1.5 py-0.5 bg-ms-brand text-ms-brand-fg font-semibold text-[9.5px] font-mono font-semibold shadow-sm whitespace-nowrap">
+                <div className="px-1.5 py-0.5 bg-ms-brand text-ms-brand-fg font-semibold text-[10px] font-mono font-semibold shadow-sm whitespace-nowrap">
                   ◆ {pt.code}
                 </div>
               )}
@@ -2104,7 +2104,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
     return (
       <div className={embeddedExplorer ? 'h-full flex flex-col bg-ms-surface overflow-hidden' : 'flex flex-col bg-ms-surface overflow-hidden'}>
         {!embeddedExplorer && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-ms-surface-secondary text-[11.5px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-ms-surface-secondary text-[12px]">
           <div className="flex items-center gap-2 text-ms-secondary min-w-0">
             <Layers className="w-3.5 h-3.5 text-ms-link shrink-0" />
             <span className="truncate">
@@ -2629,7 +2629,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
 
       {/* Inline Unsaved Boundary Edit Confirmation Bar (never window.confirm) */}
       {pendingLeaveConfirm && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-ms-warning-subtle/70 border-y border-ms-warning/40 text-[11.5px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-ms-warning-subtle/70 border-y border-ms-warning/40 text-[12px]">
           <span className="font-medium text-ms-ink">
             Unsaved boundary changes exist. Discard changes or continue editing?
           </span>
@@ -2654,7 +2654,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
 
       {/* Local Recovery Draft Banner (G16) */}
       {recoveryCandidate && !editSession && onSaveEditedParcel && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-ms-info-subtle/60 border-y border-ms-border text-[11.5px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-ms-info-subtle/60 border-y border-ms-border text-[12px]">
           <span className="text-ms-ink">
             Unsaved local boundary draft found for <strong>{selectedParcel?.revision.alias}</strong>.
           </span>
@@ -2683,7 +2683,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
       )}
 
       {editorSaveError && (
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2 bg-ms-error-subtle text-ms-error text-[11.5px]">
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2 bg-ms-error-subtle text-ms-error text-[12px]">
           <span>{editorSaveError}</span>
           <button
             type="button"
@@ -2702,7 +2702,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
         !locationFailure &&
         locationMode === 'idle' &&
         (permissionState === 'prompt' || permissionState === 'unknown') && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-1.5 bg-ms-surface border-b border-ms-border text-[11.5px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-1.5 bg-ms-surface border-b border-ms-border text-[12px]">
             <span className="text-ms-secondary">
               Center satellite map on your device location or search any area.
             </span>
@@ -2729,7 +2729,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
       {/* Live Location Readout, Diagnostics & Controls Strip (L02, L03, L05, L06) */}
       {(locationMode !== 'idle' || liveGps || locationFailure || locationNotice) && (
         <div
-          className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-ms-border text-[11.5px] ${
+          className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-ms-border text-[12px] ${
             locationFailure ? 'bg-ms-error-subtle/70' : 'bg-ms-surface'
           }`}
         >
@@ -2761,12 +2761,12 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                   {formatFixAge(liveGps, nowTickMs)}
                 </span>
                 {fixIsStale && (
-                  <span className="px-1.5 py-0.5 bg-ms-warning-subtle text-ms-warning text-[10.5px] font-medium">
+                  <span className="px-1.5 py-0.5 bg-ms-warning-subtle text-ms-warning text-[11px] font-medium">
                     Stale
                   </span>
                 )}
                 {locationMode === 'following' && followPausedByPan && (
-                  <span className="px-1.5 py-0.5 bg-ms-surface-secondary text-ms-secondary text-[10.5px]">
+                  <span className="px-1.5 py-0.5 bg-ms-surface-secondary text-ms-secondary text-[11px]">
                     Follow paused
                   </span>
                 )}
@@ -2909,7 +2909,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
 
       {/* Manual Coordinate Jump Fallback (L05) */}
       {showManualCoordJump && (
-        <div className="flex flex-wrap items-center gap-2 px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border text-[11.5px]">
+        <div className="flex flex-wrap items-center gap-2 px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border text-[12px]">
           <span className="font-medium text-ms-ink">Go to WGS84:</span>
           <input
             type="text"
@@ -3054,7 +3054,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
       >
         {(drawMode || showPlaceSearchBar) && (
           <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1.5 font-semibold text-ms-ink">
                   <PenTool className="w-3.5 h-3.5 text-ms-link" />
@@ -3304,13 +3304,13 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
           {mapLoadState === 'loading' && (
             <div className="absolute inset-0 z-20 bg-ms-surface-secondary flex flex-col items-center justify-center gap-2.5 p-6 text-center">
               <Loader2 className="w-5 h-5 text-ms-link animate-spin" />
-              <div className="text-[12.5px] font-semibold text-ms-ink">
+              <div className="text-[13px] font-semibold text-ms-ink">
                 Loading satellite basemap…
               </div>
               <button
                 type="button"
                 onClick={() => setMapLoadState('fallback')}
-                className="mt-1 px-3 h-7 bg-ms-surface text-ms-ink hover:bg-ms-surface-hover text-[11.5px] font-medium"
+                className="mt-1 px-3 h-7 bg-ms-surface text-ms-ink hover:bg-ms-surface-hover text-[12px] font-medium"
               >
                 Switch to CAD Vector
               </button>
@@ -3351,7 +3351,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                         {overlaps.length} Exact Overlap{overlaps.length === 1 ? '' : 's'} (
                         {formatArea(overlapAnalysis.multiplyCoveredAreaM2, areaUnit)} shared)
                       </div>
-                      <div className="text-[10.5px] opacity-90">{overlaps[0].detail}</div>
+                      <div className="text-[11px] opacity-90">{overlaps[0].detail}</div>
                     </div>
                     <button
                       type="button"
@@ -3528,7 +3528,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                         )}
                       </div>
                       {draftOverlapSummary.hasOverlap && (
-                        <div className="flex flex-col gap-1 px-2 py-1.5 bg-ms-error-subtle text-ms-error text-[10.5px]">
+                        <div className="flex flex-col gap-1 px-2 py-1.5 bg-ms-error-subtle text-ms-error text-[11px]">
                           <div className="flex items-center gap-1.5">
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                             <span>
@@ -3539,7 +3539,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                           <button
                             type="button"
                             onClick={() => handleAutoTrimDraftOverlap()}
-                            className="self-start inline-flex items-center gap-1 px-2 py-0.5 bg-ms-brand text-ms-brand-fg font-semibold text-[10.5px] font-medium"
+                            className="self-start inline-flex items-center gap-1 px-2 py-0.5 bg-ms-brand text-ms-brand-fg font-semibold text-[11px] font-medium"
                           >
                             <Scissors className="w-3 h-3" />
                             Auto-Trim Overlap
@@ -3654,7 +3654,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyCrs}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink text-[10.5px]"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink text-[11px]"
                   title="Copy coordinates"
                 >
                   {copiedCoords ? (
@@ -3709,7 +3709,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
 
       {/* Remote Plotting / Uganda Standard Plot / Satellite Road Marking Drawer */}
       {drawMode && (
-        <div className="bg-ms-surface-secondary p-3.5 space-y-2.5 text-[11.5px]">
+        <div className="bg-ms-surface-secondary p-3.5 space-y-2.5 text-[12px]">
           {roadNotice && (
             <div className="px-3 py-2 bg-ms-surface border border-ms-border text-ms-ink flex items-center justify-between gap-2">
               <span>{roadNotice}</span>
@@ -3739,7 +3739,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                       <div className="font-semibold text-ms-link">
                         {formatLength(roadCorridor.lengthM, lengthUnit)} · {roadWidthM} m wide
                       </div>
-                      <div className="text-[10.5px] text-ms-secondary">
+                      <div className="text-[11px] text-ms-secondary">
                         Road reserve {formatArea(roadCorridor.areaM2, areaUnit)}
                       </div>
                     </div>
@@ -3754,7 +3754,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                 ) : (
                   <div className="max-h-48 overflow-y-auto">
                     <table className="w-full text-left tabular-nums">
-                      <thead className="bg-ms-surface-secondary text-[10.5px] text-ms-muted uppercase">
+                      <thead className="bg-ms-surface-secondary text-[11px] text-ms-muted uppercase">
                         <tr>
                           <th className="py-1.5 px-2">Node</th>
                           <th className="py-1.5 px-2">Lat, Lon</th>
@@ -3791,17 +3791,17 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                 <div className="space-y-2">
                   <div className="font-semibold text-ms-ink">Save Road Reserve Layer</div>
                   <label className="block space-y-1">
-                    <span className="text-[10.5px] font-medium text-ms-secondary">Road Name</span>
+                    <span className="text-[11px] font-medium text-ms-secondary">Road Name</span>
                     <input
                       type="text"
                       value={roadName}
                       onChange={(e) => setRoadName(e.target.value)}
                       placeholder="e.g. Estate Access Road"
-                      className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                      className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[12px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
                     />
                   </label>
                   <div className="space-y-1">
-                    <span className="text-[10.5px] font-medium text-ms-secondary">
+                    <span className="text-[11px] font-medium text-ms-secondary">
                       Road Reserve Width
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -3821,7 +3821,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                       ))}
                     </div>
                   </div>
-                  <div className="text-[10.5px] text-ms-muted">
+                  <div className="text-[11px] text-ms-muted">
                     Saved as a GIS road reserve layer visible on Satellite &amp; Vector maps and
                     enforced by No Overlap checks.
                   </div>
@@ -3889,7 +3889,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <label className="space-y-0.5">
-                        <span className="text-[10.5px] text-ms-secondary">Width (ft)</span>
+                        <span className="text-[11px] text-ms-secondary">Width (ft)</span>
                         <input
                           type="number"
                           min={15}
@@ -3906,7 +3906,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                         />
                       </label>
                       <label className="space-y-0.5">
-                        <span className="text-[10.5px] text-ms-secondary">Length (ft)</span>
+                        <span className="text-[11px] text-ms-secondary">Length (ft)</span>
                         <input
                           type="number"
                           min={15}
@@ -3923,7 +3923,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                         />
                       </label>
                       <label className="space-y-0.5">
-                        <span className="text-[10.5px] text-ms-secondary inline-flex items-center gap-1">
+                        <span className="text-[11px] text-ms-secondary inline-flex items-center gap-1">
                           <RotateCw className="w-3 h-3" />
                           Rotation ({stdBearingDeg}°)
                         </span>
@@ -3957,7 +3957,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                       <div className="font-semibold text-ms-link">
                         {formatArea(draftStats.areaM2, areaUnit)}
                       </div>
-                      <div className="text-[10.5px] text-ms-secondary">
+                      <div className="text-[11px] text-ms-secondary">
                         Perimeter {formatLength(draftStats.perimeterM, lengthUnit)}
                       </div>
                     </div>
@@ -3965,7 +3965,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                 </div>
 
                 {drawPoints.length === 0 ? (
-                  <div className="p-4 bg-ms-surface-secondary text-ms-secondary text-center text-[11.5px]">
+                  <div className="p-4 bg-ms-surface-secondary text-ms-secondary text-center text-[12px]">
                     {plotToolMode === 'standard'
                       ? 'Click anywhere on the satellite view above (or click "Drop at Map Center") to place a 50×100 ft plot.'
                       : 'Click corners on the satellite map above to start plotting.'}
@@ -3973,7 +3973,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                 ) : (
                   <div className="max-h-52 overflow-y-auto">
                     <table className="w-full text-left tabular-nums">
-                      <thead className="bg-ms-surface-secondary text-[10.5px] text-ms-muted uppercase">
+                      <thead className="bg-ms-surface-secondary text-[11px] text-ms-muted uppercase">
                         <tr>
                           <th className="py-1.5 px-2">Point</th>
                           <th className="py-1.5 px-2">Lat, Lon</th>
@@ -4034,7 +4034,7 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                       <button
                         type="button"
                         onClick={() => handleAutoTrimDraftOverlap()}
-                        className="inline-flex items-center gap-1 px-2 h-6 bg-ms-brand text-ms-brand-fg font-semibold text-[10.5px] font-medium cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 h-6 bg-ms-brand text-ms-brand-fg font-semibold text-[11px] font-medium cursor-pointer"
                       >
                         <Scissors className="w-3 h-3" />
                         Auto-Trim
@@ -4043,17 +4043,17 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                   )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <label className="block space-y-1">
-                      <span className="text-[10.5px] font-medium text-ms-secondary">Plot Name</span>
+                      <span className="text-[11px] font-medium text-ms-secondary">Plot Name</span>
                       <input
                         type="text"
                         value={remotePlotAlias}
                         onChange={(e) => setRemotePlotAlias(e.target.value)}
                         placeholder={`Plot ${parcels.length + 1}`}
-                        className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                        className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[12px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="text-[10.5px] font-medium text-ms-secondary">
+                      <span className="text-[11px] font-medium text-ms-secondary">
                         Reference / Plot No.
                       </span>
                       <input
@@ -4061,27 +4061,27 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                         value={remotePlotRef}
                         onChange={(e) => setRemotePlotRef(e.target.value)}
                         placeholder="e.g. BLK-E-14"
-                        className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                        className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[12px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="text-[10.5px] font-medium text-ms-secondary">Locality</span>
+                      <span className="text-[11px] font-medium text-ms-secondary">Locality</span>
                       <input
                         type="text"
                         value={remotePlotLocation}
                         onChange={(e) => setRemotePlotLocation(e.target.value)}
                         placeholder="e.g. Ntinda, Kampala"
-                        className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                        className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[12px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="text-[10.5px] font-medium text-ms-secondary">Tenure</span>
+                      <span className="text-[11px] font-medium text-ms-secondary">Tenure</span>
                       <select
                         value={remotePlotTenure ?? ''}
                         onChange={(e) =>
                           setRemotePlotTenure(e.target.value as PropertyMetadata['tenure'])
                         }
-                        className="w-full h-8 px-2 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                        className="w-full h-8 px-2 bg-ms-surface-secondary text-ms-ink text-[12px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
                       >
                         <option value="">Unspecified</option>
                         <option value="Freehold">Freehold</option>
@@ -4093,16 +4093,16 @@ export const SatelliteGisMap: React.FC<SatelliteGisMapProps> = ({
                     </label>
                   </div>
                   <label className="block space-y-1">
-                    <span className="text-[10.5px] font-medium text-ms-secondary">Notes</span>
+                    <span className="text-[11px] font-medium text-ms-secondary">Notes</span>
                     <input
                       type="text"
                       value={remotePlotNotes}
                       onChange={(e) => setRemotePlotNotes(e.target.value)}
                       placeholder="Optional boundary notes"
-                      className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[11.5px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
+                      className="w-full h-8 px-2.5 bg-ms-surface-secondary text-ms-ink text-[12px] focus:outline-none focus:ring-1 focus:ring-ms-brand"
                     />
                   </label>
-                  <div className="text-[10.5px] text-ms-muted">
+                  <div className="text-[11px] text-ms-muted">
                     Saved as indicative WGS84 (<code>map</code>). Ground verification required for
                     legal cadastre.
                   </div>

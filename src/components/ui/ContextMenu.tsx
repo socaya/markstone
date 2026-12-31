@@ -84,7 +84,7 @@ const ContextMenuPortal: React.FC<{
       onContextMenu={(e) => e.preventDefault()}
     >
       {title && (
-        <div className="px-2.5 py-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-ms-muted border-b border-ms-border truncate">
+        <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ms-muted border-b border-ms-border truncate">
           {title}
         </div>
       )}

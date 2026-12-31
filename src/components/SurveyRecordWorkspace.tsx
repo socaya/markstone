@@ -559,9 +559,9 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
               </Button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12.5px]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[13px]">
               <label className="space-y-1">
-                <span className="text-[11.5px] font-medium text-ms-secondary">Survey Title</span>
+                <span className="text-[12px] font-medium text-ms-secondary">Survey Title</span>
                 <input
                   type="text"
                   value={newTitle}
@@ -572,7 +572,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
               </label>
 
               <label className="space-y-1">
-                <span className="text-[11.5px] font-medium text-ms-secondary">Survey Type</span>
+                <span className="text-[12px] font-medium text-ms-secondary">Survey Type</span>
                 <select
                   value={newType}
                   onChange={(e) => setNewType(e.target.value as SurveyType)}
@@ -589,14 +589,14 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
               {!isPersonal && (
                 <div className="space-y-1 md:col-span-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-medium text-ms-secondary">
+                    <span className="text-[12px] font-medium text-ms-secondary">
                       Parent Project (Required)
                     </span>
                     {canManageProjects && (
                       <button
                         type="button"
                         onClick={() => setShowInlineCreateProject((v) => !v)}
-                        className="text-[11.5px] font-medium text-ms-link hover:underline"
+                        className="text-[12px] font-medium text-ms-link hover:underline"
                       >
                         {showInlineCreateProject ? 'Cancel new project' : '+ Create project'}
                       </button>
@@ -661,7 +661,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
               )}
 
               <label className="space-y-1 md:col-span-2">
-                <span className="text-[11.5px] font-medium text-ms-secondary">
+                <span className="text-[12px] font-medium text-ms-secondary">
                   Linked Land Parcel (Optional)
                 </span>
                 <select
@@ -682,7 +682,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
 
               {!isPersonal && wsMembers.length > 0 && (
                 <label className="space-y-1 md:col-span-2">
-                  <span className="text-[11.5px] font-medium text-ms-secondary">
+                  <span className="text-[12px] font-medium text-ms-secondary">
                     Assigned Member (Stable Assignment Identity)
                   </span>
                   <select
@@ -849,7 +849,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                       s.revisions.find((r) => r.revisionId === s.currentRevisionId) ??
                       s.revisions[0];
                     return (
-                      <span className="font-mono text-[11.5px] text-ms-ink">
+                      <span className="font-mono text-[12px] text-ms-ink">
                         R{curRev?.versionNumber ?? 1}
                       </span>
                     );
@@ -871,7 +871,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                   sortable: true,
                   sortKey: (s) => s.syncState,
                   cell: (s) => (
-                    <span className="text-[11.5px] text-ms-secondary">
+                    <span className="text-[12px] text-ms-secondary">
                       {s.syncState === 'synced'
                         ? 'Synced'
                         : s.syncState === 'pending'
@@ -932,7 +932,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
         <h2 className="text-[15px] font-semibold text-ms-ink">
           {!activeSurvey ? 'Survey unavailable' : 'Survey revision unavailable'}
         </h2>
-        <p className="text-[12.5px] text-ms-secondary">
+        <p className="text-[13px] text-ms-secondary">
           {!activeSurvey
             ? 'This survey could not be found in your current workspace or you do not have access to it.'
             : `Revision "${requestedRevisionId}" does not exist on this survey. Markstone does not silently substitute another revision.`}
@@ -1557,7 +1557,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
       <div className="bg-ms-surface border border-ms-border p-3.5 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-ms-secondary">
+            <div className="flex flex-wrap items-center gap-2 text-[12px] text-ms-secondary">
               <button
                 type="button"
                 onClick={() =>
@@ -1591,7 +1591,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-[17px] font-bold text-ms-ink truncate">{activeSurvey.title}</h1>
               <StatusIndicator status={surveyStatusView.key} label={surveyStatusView.label} />
-              <span className="text-[11.5px] text-ms-secondary">
+              <span className="text-[12px] text-ms-secondary">
                 ·{' '}
                 {activeSurvey.syncState === 'synced'
                   ? 'Synced'
@@ -1742,7 +1742,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => navigateTab(tab)}
-                  className={`px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap border-b-2 transition-colors ${
+                  className={`px-3 py-1.5 text-[13px] font-medium whitespace-nowrap border-b-2 transition-colors ${
                     isActive
                       ? 'border-ms-brand text-ms-link'
                       : 'border-transparent text-ms-secondary hover:text-ms-ink'
@@ -1759,7 +1759,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                 role="tab"
                 aria-selected
                 onClick={() => navigateTab(currentTab)}
-                className="px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap border-b-2 border-ms-brand text-ms-link"
+                className="px-3 py-1.5 text-[13px] font-medium whitespace-nowrap border-b-2 border-ms-brand text-ms-link"
               >
                 {TAB_LABELS[currentTab]}
               </button>
@@ -1770,7 +1770,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                 type="button"
                 aria-expanded={moreOpen}
                 onClick={() => setMoreOpen((v) => !v)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[12.5px] font-medium text-ms-secondary hover:text-ms-ink"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[13px] font-medium text-ms-secondary hover:text-ms-ink"
               >
                 <MoreHorizontal className="w-3.5 h-3.5" />
                 More
@@ -1783,7 +1783,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                       key={tab}
                       type="button"
                       onClick={() => navigateTab(tab)}
-                      className={`w-full text-left px-3 py-1.5 text-[12.5px] hover:bg-ms-surface-hover ${
+                      className={`w-full text-left px-3 py-1.5 text-[13px] hover:bg-ms-surface-hover ${
                         currentTab === tab ? 'font-semibold text-ms-link bg-ms-brand-subtle' : 'text-ms-ink'
                       }`}
                     >
@@ -1869,7 +1869,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
             </div>
           </section>
 
-          <section className="bg-ms-surface border border-ms-border p-4 space-y-2.5 text-[12.5px]">
+          <section className="bg-ms-surface border border-ms-border p-4 space-y-2.5 text-[13px]">
             <h2 className="text-[14px] font-semibold text-ms-ink">Record Links</h2>
             <dl className="space-y-2 text-[12px]">
               {!isPersonal && canReadProjects && (
@@ -2082,7 +2082,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
         <div className="space-y-2.5">
           {isRevisionFrozen ? (
             <div className="bg-ms-surface border border-ms-border p-4 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[12.5px] text-ms-secondary">
+              <div className="text-[13px] text-ms-secondary">
                 <strong className="text-ms-ink">{revLabel} is frozen ({activeRevision.status}).</strong>{' '}
                 Capture is locked on frozen revisions to preserve observation lineage.
               </div>
@@ -2213,7 +2213,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
             Automated Quality &amp; Geometry Checks ({revLabel})
           </h2>
           {surveyAnalysis ? (
-            <div className="space-y-2 text-[12.5px]">
+            <div className="space-y-2 text-[13px]">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="bg-ms-surface-secondary p-2.5">
                   <div className="text-[11px] text-ms-muted">Geometry Status</div>
@@ -2261,7 +2261,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
 
           {qualityReviews.filter((r) => r.surveyId === activeSurvey.id || r.revisionId === activeRevision.revisionId).length > 0 && (
             <div className="border-t border-ms-border pt-3 space-y-1.5">
-              <h3 className="text-[12.5px] font-semibold text-ms-ink">Recorded QA Decisions</h3>
+              <h3 className="text-[13px] font-semibold text-ms-ink">Recorded QA Decisions</h3>
               {qualityReviews
                 .filter((r) => r.surveyId === activeSurvey.id || r.revisionId === activeRevision.revisionId)
                 .map((qr) => (
@@ -2355,7 +2355,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
               description="Upload monument photographs, PDFs, or record field witness notes pinned to this survey revision."
             />
           ) : (
-            <div className="divide-y divide-ms-border text-[12.5px]">
+            <div className="divide-y divide-ms-border text-[13px]">
               {scopedDocs.map((d) => {
                 const hasRealFile = Boolean(d.blobKey && d.fileSizeBytes && d.fileSizeBytes > 0);
                 const isNoteOnly = !d.fileName && !d.blobKey;
@@ -2370,7 +2370,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                         {` · ${d.uploadedBy} · ${d.uploadedAtUtc.slice(0, 10)}`}
                       </div>
                       {d.notes && (
-                        <div className="text-[11.5px] text-ms-secondary mt-0.5">{d.notes}</div>
+                        <div className="text-[12px] text-ms-secondary mt-0.5">{d.notes}</div>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -2407,7 +2407,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
             </h2>
 
             {isPersonal ? (
-              <div className="space-y-2.5 text-[12.5px] text-ms-secondary">
+              <div className="space-y-2.5 text-[13px] text-ms-secondary">
                 <p>
                   Revision <strong className="text-ms-ink">{revLabel}</strong> is currently{' '}
                   <strong className="text-ms-ink">{activeRevision.status}</strong>.
@@ -2423,7 +2423,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                 )}
               </div>
             ) : (
-              <div className="space-y-2.5 text-[12.5px]">
+              <div className="space-y-2.5 text-[13px]">
                 {!isRevisionFrozen && canEdit && (
                   <Button variant="primary" size="sm" onClick={handleSubmitReview}>
                     Freeze {revLabel} &amp; Submit for Review
@@ -2596,7 +2596,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
             </div>
 
             {surveyDeliverables.length > 0 && (
-              <div className="divide-y divide-ms-border text-[12.5px]">
+              <div className="divide-y divide-ms-border text-[13px]">
                 {surveyDeliverables.map((d) => (
                   <div key={d.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -2665,7 +2665,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
             Revision Lineage ({activeSurvey.revisions.length})
           </h2>
 
-          <div className="divide-y divide-ms-border text-[12.5px]">
+          <div className="divide-y divide-ms-border text-[13px]">
             {activeSurvey.revisions.map((rev) => {
               const isCurrent = rev.revisionId === activeRevision.revisionId;
               return (
@@ -2680,7 +2680,7 @@ export const SurveyRecordWorkspace: React.FC<SurveyRecordWorkspaceProps> = ({
                         <span className="text-[11px] text-ms-muted">Frozen</span>
                       )}
                     </div>
-                    <div className="text-[11.5px] text-ms-secondary">
+                    <div className="text-[12px] text-ms-secondary">
                       Saved by {rev.authorName} on {rev.savedAtUtc.slice(0, 10)}
                       {rev.metrics ? ` · ${formatArea(rev.metrics.netM2, areaUnit)}` : ' · No geometry'}
                       {rev.reviewDecision?.reason ? ` · "${rev.reviewDecision.reason}"` : ''}

@@ -133,9 +133,12 @@ const BUTTON_VARIANT_STYLES: Record<ButtonVariant, string> = {
     'bg-[var(--msb-danger)] text-[var(--msb-on-danger)] border border-transparent font-bold hover:opacity-90',
 };
 
+// Button heights match the canonical object scale: 36px / 40px — no other
+// sizes are allowed. Keep text sizing at 13px/14px so a sm button is
+// readable next to body copy without shrinking the interface.
 const BUTTON_SIZE_STYLES: Record<ButtonSize, string> = {
-  sm: 'h-8 px-2.5 text-[12.5px] gap-1.5 rounded-[6px]',
-  md: 'h-9 px-3.5 text-[13px] gap-1.5 rounded-[6px]',
+  sm: 'h-9 px-3 text-[13px] gap-1.5 rounded-[6px]',
+  md: 'h-10 px-4 text-[14px] gap-2 rounded-[6px]',
 };
 
 export const Button: React.FC<ButtonProps> = ({
@@ -154,13 +157,18 @@ export const Button: React.FC<ButtonProps> = ({
 
 export type BadgeTone = 'neutral' | 'brand' | 'info' | 'success' | 'warning' | 'error';
 
-const BADGE_STYLES: Record<BadgeTone, string> = {
-  neutral: 'bg-ms-surface-secondary text-ms-secondary border border-ms-border/60',
-  brand: 'bg-ms-brand-subtle text-ms-warning border border-ms-border/60',
-  info: 'bg-ms-info-subtle text-ms-info border border-ms-border/60',
-  success: 'bg-ms-success-subtle text-ms-success border border-ms-border/60',
-  warning: 'bg-ms-warning-subtle text-ms-warning border border-ms-border/60',
-  error: 'bg-ms-error-subtle text-ms-error border border-ms-border/60',
+// A Badge renders as a flat text label preceded by a small colored dot.
+// Pill/chip styling was removed on 2026-12-31 — product rule: routine data
+// should read as plain text, not as a decorative chip. Semantic tone drives
+// the dot color only; the label picks up the ambient text style so Badges
+// slot cleanly into tables, forms and inline captions without a shape.
+const BADGE_DOT_COLOR: Record<BadgeTone, string> = {
+  neutral: 'bg-ms-muted',
+  brand: 'bg-ms-brand',
+  info: 'bg-ms-info',
+  success: 'bg-ms-success',
+  warning: 'bg-ms-warning',
+  error: 'bg-ms-error',
 };
 
 export const Badge: React.FC<{
@@ -169,9 +177,13 @@ export const Badge: React.FC<{
   className?: string;
 }> = ({ tone = 'neutral', children, className = '' }) => (
   <span
-    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${BADGE_STYLES[tone]} ${className}`}
+    className={`inline-flex items-center gap-1.5 whitespace-nowrap text-inherit ${className}`}
   >
-    {children}
+    <span
+      aria-hidden="true"
+      className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${BADGE_DOT_COLOR[tone]}`}
+    />
+    <span>{children}</span>
   </span>
 );
 
@@ -216,19 +228,22 @@ const STATUS_TEXT_COLOR: Record<OperationalStatus, string> = {
   archived: 'text-ms-secondary',
 };
 
+// StatusIndicator — dot + plain text, 13px body size, no pill shape, no
+// uppercase, no emphasis weight. Matches the Badge visual so lists carry a
+// single quiet status language across every workspace.
 export const StatusIndicator: React.FC<{
   status: OperationalStatus;
   label: string;
   className?: string;
 }> = ({ status, label, className = '' }) => (
   <span
-    className={`inline-flex items-center gap-1.5 text-[11.5px] font-semibold whitespace-nowrap ${STATUS_TEXT_COLOR[status]} ${className}`}
+    className={`inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap text-ms-ink ${className}`}
   >
     <span
-      className={`w-2 h-2 rounded-full shrink-0 ${STATUS_MARK_COLOR[status]}`}
+      className={`w-1.5 h-1.5 rounded-full shrink-0 ${STATUS_MARK_COLOR[status]}`}
       aria-hidden="true"
     />
-    <span>{label}</span>
+    <span className={STATUS_TEXT_COLOR[status]}>{label}</span>
   </span>
 );
 
@@ -252,7 +267,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, hint
           {effectiveHint && <InfoHint label={title} content={effectiveHint} />}
         </div>
         {inlineSub && (
-          <p className="text-[12.5px] leading-snug text-ms-secondary truncate max-w-3xl mt-0.5">
+          <p className="text-[13px] leading-snug text-ms-secondary truncate max-w-3xl mt-0.5">
             {inlineSub}
           </p>
         )}
@@ -333,7 +348,7 @@ export const TabsBar: React.FC<{
             key={tabId}
             type="button"
             onClick={() => onChange(tabId)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[12.5px] transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[13px] transition-colors cursor-pointer ${
               active
                 ? 'bg-[var(--msb-action)] text-[var(--msb-on-action)] border border-[var(--msb-action-edge)] font-bold'
                 : 'bg-transparent text-ms-secondary border border-transparent font-medium hover:bg-ms-surface-secondary hover:text-ms-ink'
@@ -343,7 +358,7 @@ export const TabsBar: React.FC<{
             <span>{tab.label}</span>
             {typeof tab.count === 'number' && (
               <span
-                className={`font-mono text-[10.5px] px-1.5 py-0.25 rounded-full ${
+                className={`font-mono text-[11px] px-1.5 py-0.25 rounded-full ${
                   active
                     ? 'bg-black/15 text-[var(--msb-on-action)]'
                     : 'bg-ms-surface-secondary text-ms-secondary'
@@ -359,6 +374,11 @@ export const TabsBar: React.FC<{
   );
 };
 
+// A NoticeBanner is a thin inline notice — one line of text with a single
+// 2px left-border accent in the tone's semantic color. No card surface, no
+// rounded corners, no emoji, no bold title block. Multi-line callers can
+// still pass `description` or `children` which render underneath in the
+// same type scale; nothing is ever elevated off the page.
 export const NoticeBanner: React.FC<{
   tone: 'info' | 'warning' | 'error' | 'success';
   title?: string;
@@ -367,28 +387,30 @@ export const NoticeBanner: React.FC<{
   onDismiss?: () => void;
   className?: string;
 }> = ({ tone, title, description, children, onDismiss, className = '' }) => {
-  const styles = {
-    info: 'bg-ms-info-subtle text-ms-ink border-l-4 border-l-ms-info',
-    warning: 'bg-ms-warning-subtle text-ms-ink border-l-4 border-l-ms-warning',
-    error: 'bg-ms-error-subtle text-ms-error border-l-4 border-l-ms-error',
-    success: 'bg-ms-success-subtle text-ms-ink border-l-4 border-l-ms-success',
+  const accent = {
+    info: 'border-l-ms-info',
+    warning: 'border-l-ms-warning',
+    error: 'border-l-ms-error',
+    success: 'border-l-ms-success',
   }[tone];
 
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`px-3.5 py-2.5 rounded-[6px] text-[12.5px] flex items-center justify-between gap-3 ${styles} ${className}`}
+      className={`flex items-start justify-between gap-3 border-l-2 pl-3 py-1.5 text-[13px] text-ms-ink ${accent} ${className}`}
     >
-      <div className="leading-snug flex-1 min-w-0">
-        {title && <div className="font-bold">{title}</div>}
-        {description && <div className="text-ms-secondary">{description}</div>}
+      <div className="flex-1 min-w-0 leading-snug">
+        {title && <span className="text-ms-ink">{title}</span>}
+        {title && (description || children) && ' — '}
+        {description && <span className="text-ms-secondary">{description}</span>}
         {children}
       </div>
       {onDismiss && (
         <button
           type="button"
           onClick={onDismiss}
-          className="text-[12px] font-semibold text-ms-secondary hover:text-ms-ink px-2 py-1 rounded hover:bg-black/5 shrink-0 cursor-pointer"
+          aria-label="Dismiss notice"
+          className="text-[12px] text-ms-secondary hover:text-ms-ink shrink-0 cursor-pointer"
         >
           Dismiss
         </button>
@@ -406,7 +428,7 @@ export const EmptyState: React.FC<{
   <div className="py-8 px-6 text-center space-y-2 bg-ms-surface border border-ms-border rounded-[6px]">
     {icon && <div className="flex justify-center text-ms-secondary mb-1">{icon}</div>}
     <div className="font-display text-[15px] font-bold text-ms-ink">{title}</div>
-    <p className="text-[12.5px] text-ms-secondary max-w-md mx-auto">{description}</p>
+    <p className="text-[13px] text-ms-secondary max-w-md mx-auto">{description}</p>
     {action && <div className="pt-2">{action}</div>}
   </div>
 );

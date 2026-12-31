@@ -178,7 +178,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
   };
 
   return (
-    <div className="space-y-3 text-[11.5px]">
+    <div className="space-y-3 text-[12px]">
       {/* Readiness Header */}
       <div className="p-2.5 bg-ms-surface-secondary space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -229,7 +229,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
             aria-label="Primary Markstone Reference Station"
             value={primaryMarkstoneId}
             onChange={(e) => setPrimaryMarkstoneId(e.target.value)}
-            className="flex-1 h-8 px-2 bg-ms-surface-secondary text-ms-ink text-[11.5px]"
+            className="flex-1 h-8 px-2 bg-ms-surface-secondary text-ms-ink text-[12px]"
           >
             <option value="">
               {tie
@@ -273,7 +273,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
                 {tie.deltaArcNorthingM.toFixed(2)} m
               </div>
             </div>
-            <div className="col-span-2 text-[10.5px] text-ms-secondary flex flex-wrap items-center gap-1.5">
+            <div className="col-span-2 text-[11px] text-ms-secondary flex flex-wrap items-center gap-1.5">
               <span>
                 Station: <strong>{tie.station.code}</strong> ({tie.station.authority || 'Control'}) ·
                 E {tie.stationArc1960.easting.toFixed(2)} / N {tie.stationArc1960.northing.toFixed(2)}
@@ -299,13 +299,13 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
 
         <div className="grid grid-cols-2 gap-2">
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">District</span>
+            <span className="text-[11px] text-ms-secondary">District</span>
             <input
               list="uganda-districts-list"
               value={district}
               onChange={(e) => setDistrict(e.target.value)}
               placeholder="e.g. Kampala"
-              className="w-full h-7 px-2 bg-ms-surface-secondary text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary text-ms-ink text-[12px]"
             />
             <datalist id="uganda-districts-list">
               {UGANDA_DISTRICTS.map((d) => (
@@ -315,61 +315,61 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
           </label>
 
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">County / Municipality</span>
+            <span className="text-[11px] text-ms-secondary">County / Municipality</span>
             <input
               value={county}
               onChange={(e) => setCounty(e.target.value)}
               placeholder="e.g. Kyadondo"
-              className="w-full h-7 px-2 bg-ms-surface-secondary text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary text-ms-ink text-[12px]"
             />
           </label>
 
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">Sub-County / Division</span>
+            <span className="text-[11px] text-ms-secondary">Sub-County / Division</span>
             <input
               value={subCounty}
               onChange={(e) => setSubCounty(e.target.value)}
               placeholder="e.g. Nakawa Division"
-              className="w-full h-7 px-2 bg-ms-surface-secondary text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary text-ms-ink text-[12px]"
             />
           </label>
 
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">Parish / Ward</span>
+            <span className="text-[11px] text-ms-secondary">Parish / Ward</span>
             <input
               value={parish}
               onChange={(e) => setParish(e.target.value)}
               placeholder="e.g. Ntinda"
-              className="w-full h-7 px-2 bg-ms-surface-secondary text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary text-ms-ink text-[12px]"
             />
           </label>
 
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">Block No.</span>
+            <span className="text-[11px] text-ms-secondary">Block No.</span>
             <input
               value={blockNo}
               onChange={(e) => setBlockNo(e.target.value)}
               placeholder="e.g. 216"
-              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[12px]"
             />
           </label>
 
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">Plot No.</span>
+            <span className="text-[11px] text-ms-secondary">Plot No.</span>
             <input
               value={plotNo}
               onChange={(e) => setPlotNo(e.target.value)}
               placeholder="e.g. 1420"
-              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[12px]"
             />
           </label>
 
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">Tenure System</span>
+            <span className="text-[11px] text-ms-secondary">Tenure System</span>
             <select
               value={tenure ?? ''}
               onChange={(e) => setTenure(e.target.value as PropertyMetadata['tenure'])}
-              className="w-full h-7 px-2 bg-ms-surface-secondary text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary text-ms-ink text-[12px]"
             >
               <option value="">Select tenure…</option>
               <option value="Mailo">Mailo (Private / Official)</option>
@@ -381,69 +381,69 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
           </label>
 
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">FRV / LRV / Folio</span>
+            <span className="text-[11px] text-ms-secondary">FRV / LRV / Folio</span>
             <input
               value={frvLrvFolio}
               onChange={(e) => setFrvLrvFolio(e.target.value)}
               placeholder="e.g. FRV 412 Folio 18"
-              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[12px]"
             />
           </label>
 
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">Instruction to Survey (IS)</span>
+            <span className="text-[11px] text-ms-secondary">Instruction to Survey (IS)</span>
             <input
               value={instructionToSurveyNo}
               onChange={(e) => setInstructionToSurveyNo(e.target.value)}
               placeholder="e.g. IS-KMP-2026-0412"
-              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[12px]"
             />
           </label>
 
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">Job Record Jacket (JRJ)</span>
+            <span className="text-[11px] text-ms-secondary">Job Record Jacket (JRJ)</span>
             <input
               value={jobRecordJacketNo}
               onChange={(e) => setJobRecordJacketNo(e.target.value)}
               placeholder="e.g. JRJ-2026-881"
-              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[12px]"
             />
           </label>
 
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">District Land Board Minute</span>
+            <span className="text-[11px] text-ms-secondary">District Land Board Minute</span>
             <input
               value={landBoardMinuteRef}
               onChange={(e) => setLandBoardMinuteRef(e.target.value)}
               placeholder="e.g. DLB/MIN/04/2026"
-              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[12px]"
             />
           </label>
 
           <label className="space-y-0.5">
-            <span className="text-[10.5px] text-ms-secondary">Registered Surveyor (SRB)</span>
+            <span className="text-[11px] text-ms-secondary">Registered Surveyor (SRB)</span>
             <input
               value={surveyorRegNo}
               onChange={(e) => setSurveyorRegNo(e.target.value)}
               placeholder="e.g. SRB/LS/0419"
-              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[11.5px]"
+              className="w-full h-7 px-2 bg-ms-surface-secondary font-mono text-ms-ink text-[12px]"
             />
           </label>
         </div>
 
         {tenurePolicy && (
-          <div className="p-2 bg-ms-surface-secondary text-[10.5px] text-ms-secondary">
+          <div className="p-2 bg-ms-surface-secondary text-[11px] text-ms-secondary">
             <strong className="text-ms-ink">{tenurePolicy.tenure}:</strong> {tenurePolicy.boardRequirement}{' '}
             <span className="text-ms-muted">({tenurePolicy.governingLaw})</span>
           </div>
         )}
 
         <label className="block space-y-0.5">
-          <span className="text-[10.5px] text-ms-secondary">Land Board Workflow Stage</span>
+          <span className="text-[11px] text-ms-secondary">Land Board Workflow Stage</span>
           <select
             value={landBoardStage}
             onChange={(e) => setLandBoardStage(e.target.value as UgandaLandBoardStage)}
-            className="w-full h-8 px-2 bg-ms-surface-secondary text-ms-ink text-[11.5px]"
+            className="w-full h-8 px-2 bg-ms-surface-secondary text-ms-ink text-[12px]"
           >
             {UGANDA_LAND_BOARD_STAGES.map((st) => (
               <option key={st.id} value={st.id}>
@@ -495,7 +495,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
               )}
               <div className="min-w-0 flex-1">
                 <div className="font-medium text-ms-ink">{c.label}</div>
-                <div className="text-[10.5px] text-ms-secondary">{c.detail}</div>
+                <div className="text-[11px] text-ms-secondary">{c.detail}</div>
               </div>
             </div>
           ))}

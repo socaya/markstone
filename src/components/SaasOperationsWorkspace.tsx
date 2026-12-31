@@ -1661,7 +1661,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                         {selectedInvoice.payments!.map((pmt) => (
                           <div
                             key={pmt.id}
-                            className="px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]"
+                            className="px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px]"
                           >
                             <div>
                               <span className="font-mono text-ms-muted">{pmt.date}</span>
@@ -1829,7 +1829,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                         <h3 className="text-sm font-bold text-ms-ink">{plan.name}</h3>
                         {isCurrent && <Badge tone="brand">Active</Badge>}
                       </div>
-                      <div className="text-[11.5px] text-ms-secondary mt-0.5">{plan.tagline}</div>
+                      <div className="text-[12px] text-ms-secondary mt-0.5">{plan.tagline}</div>
                     </div>
 
                     <div className="flex items-baseline gap-1">
@@ -1841,7 +1841,7 @@ export const SaasOperationsWorkspace: React.FC<SaasOperationsWorkspaceProps> = (
                       </span>
                     </div>
 
-                    <div className="text-[11.5px] font-mono text-ms-secondary space-y-1 bg-ms-surface-secondary/60 p-2.5">
+                    <div className="text-[12px] font-mono text-ms-secondary space-y-1 bg-ms-surface-secondary/60 p-2.5">
                       <div>Seats: up to {plan.seatLimit}</div>
                       <div>Parcels: {plan.parcelLimitLabel}</div>
                       <div>API Quota: {plan.apiQuotaLabel}</div>

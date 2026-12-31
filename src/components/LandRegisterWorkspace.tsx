@@ -299,7 +299,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                 onClick={() =>
                   onNavigate({ surface: 'workspace', workspaceId: wsId, destination: 'land' })
                 }
-                className="inline-flex items-center gap-1 text-[11.5px] text-ms-secondary hover:text-ms-link"
+                className="inline-flex items-center gap-1 text-[12px] text-ms-secondary hover:text-ms-link"
               >
                 <ArrowLeft className="w-3 h-3" />
                 {isPersonal ? 'My Land' : 'Land & Properties'}
@@ -361,7 +361,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                     tab: t,
                   })
                 }
-                className={`px-3 py-1.5 text-[12.5px] ${
+                className={`px-3 py-1.5 text-[13px] ${
                   currentParcelTab === t
                     ? 'bg-ms-brand-subtle text-ms-link font-semibold border-b-2 border-ms-brand'
                     : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-secondary'
@@ -377,28 +377,28 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
 
         {/* Explicit Adopt Boundary Preview & Confirmation (N10) */}
         {adoptionPreview && candidateSurvey && adoptCandidate && (
-          <div className="bg-ms-surface p-4 border-l-4 border-ms-brand space-y-2.5 text-[12.5px]">
+          <div className="bg-ms-surface p-4 border-l-4 border-ms-brand space-y-2.5 text-[13px]">
             <div className="font-semibold text-ms-ink">
               Preview Boundary Adoption — {adoptionPreview.parcelAlias}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-ms-surface-secondary p-2.5 font-mono text-[12px]">
               <div>
-                <div className="text-[10.5px] text-ms-muted font-sans">Current Net Area</div>
+                <div className="text-[11px] text-ms-muted font-sans">Current Net Area</div>
                 <div>{formatArea(adoptionPreview.previousNetM2, areaUnit)}</div>
               </div>
               <div>
-                <div className="text-[10.5px] text-ms-muted font-sans">Proposed Net Area</div>
+                <div className="text-[11px] text-ms-muted font-sans">Proposed Net Area</div>
                 <div>{formatArea(adoptionPreview.proposedNetM2, areaUnit)}</div>
               </div>
               <div>
-                <div className="text-[10.5px] text-ms-muted font-sans">Delta</div>
+                <div className="text-[11px] text-ms-muted font-sans">Delta</div>
                 <div>
                   {adoptionPreview.areaDeltaM2 >= 0 ? '+' : ''}
                   {adoptionPreview.areaDeltaM2.toFixed(1)} m²
                 </div>
               </div>
             </div>
-            <p className="text-[11.5px] text-ms-secondary">
+            <p className="text-[12px] text-ms-secondary">
               Confirming creates a new attributed parcel revision preserving all prior revisions.
               Indicative WGS84 measurement — does not establish a legal cadastral title.
             </p>
@@ -438,7 +438,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
 
         {currentParcelTab === 'overview' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-            <div className="bg-ms-surface p-4 space-y-2 lg:col-span-2 text-[12.5px]">
+            <div className="bg-ms-surface p-4 space-y-2 lg:col-span-2 text-[13px]">
               <div className="text-[13px] font-semibold text-ms-ink">Parcel Details</div>
               <div className="grid grid-cols-2 gap-2 text-[12px]">
                 <div>
@@ -659,7 +659,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
         )}
 
         {currentParcelTab === 'linked' && (
-          <div className="bg-ms-surface p-4 space-y-3 text-[12.5px]">
+          <div className="bg-ms-surface p-4 space-y-3 text-[13px]">
             <div>
               <div className="font-semibold text-ms-ink mb-1">
                 Linked Properties ({linkedProps.length})
@@ -855,7 +855,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search parcels by name, location, or reference…"
                 aria-label="Search parcels"
-                className="w-full h-8 pl-8 pr-2.5 text-[12.5px] text-ms-ink"
+                className="w-full h-8 pl-8 pr-2.5 text-[13px] text-ms-ink"
               />
             </div>
             <SavedViews<{ search: string }>
@@ -865,7 +865,7 @@ export const LandRegisterWorkspace: React.FC<LandRegisterWorkspaceProps> = ({
               isEmpty={(s) => s.search.trim().length === 0}
               placeholder="All parcels"
             />
-            <span className="text-[11.5px] text-ms-muted tabular-nums">
+            <span className="text-[12px] text-ms-muted tabular-nums">
               {filteredParcels.length} parcel(s)
             </span>
           </div>

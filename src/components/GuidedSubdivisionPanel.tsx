@@ -842,12 +842,12 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                     <div>Roads: <strong>{formatLength(alt.totalRoadLengthM, lengthUnit)}</strong></div>
                   </div>
                   {alt.recommendationReason && (
-                    <div className="text-[10.5px] text-ms-text-secondary line-clamp-2">
+                    <div className="text-[11px] text-ms-text-secondary line-clamp-2">
                       {alt.recommendationReason}
                     </div>
                   )}
                   {alt.rejectionReasons.length > 0 && (
-                    <div className="text-[10.5px] text-ms-danger line-clamp-2">
+                    <div className="text-[11px] text-ms-danger line-clamp-2">
                       {alt.rejectionReasons[0]}
                     </div>
                   )}

@@ -184,7 +184,7 @@ export function SavedViews<State>({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Saved filter views"
-        className="inline-flex items-center gap-1.5 h-7 px-2 text-[11.5px] font-medium bg-ms-surface border border-ms-border text-ms-ink hover:bg-ms-surface-hover whitespace-nowrap"
+        className="inline-flex items-center gap-1.5 h-7 px-2 text-[12px] font-medium bg-ms-surface border border-ms-border text-ms-ink hover:bg-ms-surface-hover whitespace-nowrap"
       >
         <BookmarkPlus className="w-3.5 h-3.5 text-ms-link" />
         <span className="max-w-[160px] truncate">{triggerLabel}</span>
@@ -196,11 +196,11 @@ export function SavedViews<State>({
           aria-label="Saved views"
           className="absolute right-0 top-full mt-1 z-20 w-[260px] bg-ms-surface border border-ms-border shadow-md py-1 text-[12px]"
         >
-          <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wide text-ms-muted border-b border-ms-border">
+          <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-ms-muted border-b border-ms-border">
             Saved views
           </div>
           {views.length === 0 ? (
-            <div className="px-2.5 py-2 text-ms-muted text-[11.5px]">
+            <div className="px-2.5 py-2 text-ms-muted text-[12px]">
               No saved views yet.
             </div>
           ) : (
@@ -228,7 +228,7 @@ export function SavedViews<State>({
                           }}
                           maxLength={60}
                           aria-label="Rename view"
-                          className="flex-1 h-6 px-1.5 text-[11.5px] text-ms-ink border border-ms-border"
+                          className="flex-1 h-6 px-1.5 text-[12px] text-ms-ink border border-ms-border"
                         />
                         <button
                           type="submit"
@@ -297,7 +297,7 @@ export function SavedViews<State>({
             className="border-t border-ms-border p-2 space-y-1.5"
             aria-label="Save current filters as new view"
           >
-            <label className="block text-[10.5px] font-semibold uppercase tracking-wide text-ms-muted">
+            <label className="block text-[11px] font-semibold uppercase tracking-wide text-ms-muted">
               Save current filters as…
             </label>
             <div className="flex items-center gap-1">
@@ -310,7 +310,7 @@ export function SavedViews<State>({
                 maxLength={60}
                 disabled={!canSave}
                 aria-label="New saved-view name"
-                className="flex-1 h-7 px-1.5 text-[11.5px] text-ms-ink border border-ms-border disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 h-7 px-1.5 text-[12px] text-ms-ink border border-ms-border disabled:opacity-50 disabled:cursor-not-allowed"
               />
               <button
                 type="submit"
@@ -322,12 +322,12 @@ export function SavedViews<State>({
               </button>
             </div>
             {activeView && (
-              <div className="text-[10.5px] text-ms-muted">
+              <div className="text-[11px] text-ms-muted">
                 Current filters match the saved view <strong>{activeView.name}</strong>.
               </div>
             )}
             {!activeView && stateIsEmpty && (
-              <div className="text-[10.5px] text-ms-muted">
+              <div className="text-[11px] text-ms-muted">
                 Apply a search or filter first, then save as a view.
               </div>
             )}

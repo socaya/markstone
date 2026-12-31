@@ -483,7 +483,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                     onDirtyChange?.(true);
                   }}
                   placeholder="Kira Estate Boundary & Subdivision"
-                  className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+                  className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
                 />
               </label>
               <label className="space-y-1 text-[12px]">
@@ -492,7 +492,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                   type="date"
                   value={projDue}
                   onChange={(e) => setProjDue(e.target.value)}
-                  className="w-full h-8 px-2 text-[12.5px] text-ms-ink"
+                  className="w-full h-8 px-2 text-[13px] text-ms-ink"
                 />
               </label>
             </div>
@@ -503,7 +503,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setInlineClientMode((m) => !m)}
-                  className="text-ms-link hover:underline text-[11.5px]"
+                  className="text-ms-link hover:underline text-[12px]"
                 >
                   {inlineClientMode ? 'Choose existing client' : '+ Create client inline'}
                 </button>
@@ -514,21 +514,21 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                     value={inlineClientName}
                     onChange={(e) => setInlineClientName(e.target.value)}
                     placeholder="New client organisation name *"
-                    className="h-8 px-2.5 text-[12.5px] text-ms-ink bg-ms-surface!"
+                    className="h-8 px-2.5 text-[13px] text-ms-ink bg-ms-surface!"
                   />
                   <input
                     type="email"
                     value={inlineClientEmail}
                     onChange={(e) => setInlineClientEmail(e.target.value)}
                     placeholder="Primary contact email *"
-                    className="h-8 px-2.5 text-[12.5px] text-ms-ink bg-ms-surface!"
+                    className="h-8 px-2.5 text-[13px] text-ms-ink bg-ms-surface!"
                   />
                 </div>
               ) : (
                 <select
                   value={projClientId}
                   onChange={(e) => setProjClientId(e.target.value)}
-                  className="w-full h-8 px-2 text-[12.5px] text-ms-ink"
+                  className="w-full h-8 px-2 text-[13px] text-ms-ink"
                 >
                   <option value="">Select commissioning client…</option>
                   {clients.map((c) => (
@@ -546,7 +546,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                 <input
                   value={projLead}
                   onChange={(e) => setProjLead(e.target.value)}
-                  className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+                  className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
                 />
               </label>
             </div>
@@ -594,7 +594,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                     <div key={s.id} className="py-2.5 flex items-center justify-between gap-2">
                       <div>
                         <div className="text-[13px] font-semibold text-ms-ink">{s.title}</div>
-                        <div className="text-[11.5px] text-ms-secondary">
+                        <div className="text-[12px] text-ms-secondary">
                           {proj ? `${proj.code} · ${proj.title}` : 'Project'} · Type: {s.type} · Rev:{' '}
                           <span className="font-mono">{s.currentRevisionId}</span>
                         </div>
@@ -646,7 +646,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                   <div key={s.id} className="py-2.5 flex items-center justify-between gap-2">
                     <div>
                       <div className="text-[13px] font-semibold text-ms-ink">{s.title}</div>
-                      <div className="text-[11.5px] text-ms-secondary">
+                      <div className="text-[12px] text-ms-secondary">
                         Submitted by {s.assigneeName} · Rev{' '}
                         <span className="font-mono">{s.currentRevisionId}</span>
                       </div>
@@ -681,7 +681,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               <div className="text-[13px] font-semibold text-ms-ink">
                 Needs Linking — Unlinked Legacy Jobs ({unlinked.jobsWithoutProject.length})
               </div>
-              <p className="text-[11.5px] text-ms-secondary">
+              <p className="text-[12px] text-ms-secondary">
                 Existing professional jobs without a validated project link remain accessible here until explicitly confirmed.
               </p>
             </div>
@@ -711,7 +711,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                             [j.id]: e.target.value,
                           }))
                         }
-                        className="h-7 px-2 text-[11.5px] text-ms-ink"
+                        className="h-7 px-2 text-[12px] text-ms-ink"
                       >
                         <option value="">Select target project…</option>
                         {projects.map((p) => (
@@ -792,7 +792,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Filter by code, title, or lead…"
-                  className="w-full h-8 pl-8 pr-2.5 text-[12.5px] text-ms-ink"
+                  className="w-full h-8 pl-8 pr-2.5 text-[13px] text-ms-ink"
                 />
               </div>
               {canReadClients && (
@@ -1076,13 +1076,13 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               onClick={() =>
                 onNavigate({ surface: 'workspace', workspaceId: wsId, destination: 'projects' })
               }
-              className="inline-flex items-center gap-1 text-[11.5px] text-ms-secondary hover:text-ms-link"
+              className="inline-flex items-center gap-1 text-[12px] text-ms-secondary hover:text-ms-link"
             >
               <ArrowLeft className="w-3 h-3" />
               All Projects
             </button>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[11.5px] text-ms-muted">{selectedProject.code}</span>
+              <span className="font-mono text-[12px] text-ms-muted">{selectedProject.code}</span>
               <h1 className="text-[17px] font-semibold text-ms-ink">{selectedProject.title}</h1>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[12px] text-ms-secondary">
@@ -1136,7 +1136,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={`px-3 py-1.5 text-[12.5px] transition-colors ${
+                className={`px-3 py-1.5 text-[13px] transition-colors ${
                   active
                     ? 'bg-ms-brand-subtle text-ms-link font-semibold border-b-2 border-ms-brand'
                     : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-secondary'
@@ -1151,7 +1151,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setMoreOpen((o) => !o)}
-                className={`px-3 py-1.5 text-[12.5px] inline-flex items-center gap-1 transition-colors ${
+                className={`px-3 py-1.5 text-[13px] inline-flex items-center gap-1 transition-colors ${
                   overflowSelected
                     ? 'bg-ms-brand-subtle text-ms-link font-semibold border-b-2 border-ms-brand'
                     : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-secondary'
@@ -1193,14 +1193,14 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               <div className="text-[13px] font-semibold text-ms-ink">
                 Project Progress ({progressPct}% · {doneTasks}/{selectedProject.tasks.length} tasks)
               </div>
-              <span className="text-[11.5px] text-ms-secondary">
+              <span className="text-[12px] text-ms-secondary">
                 {projectSurveys.length} survey(s) · {projectParcels.length} linked parcel(s)
               </span>
             </div>
             {selectedProject.tasks.length === 0 ? (
               <p className="text-[12px] text-ms-muted">No tasks added yet. Add tasks under Planning.</p>
             ) : (
-              <ul className="space-y-1.5 text-[12.5px]">
+              <ul className="space-y-1.5 text-[13px]">
                 {selectedProject.tasks.map((t) => (
                   <li key={t.id} className="flex items-center gap-2">
                     <input
@@ -1284,7 +1284,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               <div className="text-[13px] font-semibold text-ms-ink">
                 Project Land &amp; Parcels ({projectParcels.length})
               </div>
-              <p className="text-[11.5px] text-ms-secondary">
+              <p className="text-[12px] text-ms-secondary">
                 Unlinking a parcel preserves the land record, its survey history, and historical outputs.
               </p>
             </div>
@@ -1337,10 +1337,10 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               {projectParcels.map((p) => (
                 <div key={p.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-[12.5px] font-semibold text-ms-ink">
+                    <div className="text-[13px] font-semibold text-ms-ink">
                       {p.revision.alias}
                     </div>
-                    <div className="text-[11.5px] text-ms-secondary font-mono">
+                    <div className="text-[12px] text-ms-secondary font-mono">
                       {formatArea(p.revision.metrics.netM2, areaUnit)} · Rev{' '}
                       {p.revision.revisionId.slice(0, 10)}
                     </div>
@@ -1399,7 +1399,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                     value={survTitle}
                     onChange={(e) => setSurvTitle(e.target.value)}
                     placeholder="Boundary Opening Survey"
-                    className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+                    className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
                   />
                 </label>
                 <label className="space-y-1 text-[12px]">
@@ -1407,7 +1407,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                   <select
                     value={survType}
                     onChange={(e) => setSurvType(e.target.value as SurveyType)}
-                    className="w-full h-8 px-2 text-[12.5px] text-ms-ink"
+                    className="w-full h-8 px-2 text-[13px] text-ms-ink"
                   >
                     <option value="boundary">Boundary Survey</option>
                     <option value="subdivision">Subdivision Design</option>
@@ -1421,7 +1421,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                   <select
                     value={survParcelId}
                     onChange={(e) => setSurvParcelId(e.target.value)}
-                    className="w-full h-8 px-2 text-[12.5px] text-ms-ink"
+                    className="w-full h-8 px-2 text-[13px] text-ms-ink"
                   >
                     <option value="">None (reconnaissance)</option>
                     {parcels.map((p) => (
@@ -1443,7 +1443,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                         const m = members.find((x) => x.id === e.target.value);
                         if (m) setSurvAssignee(m.fullName);
                       }}
-                      className="w-full h-8 px-2 text-[12.5px] text-ms-ink"
+                      className="w-full h-8 px-2 text-[13px] text-ms-ink"
                     >
                       <option value="">Unassigned / self ({actorName})</option>
                       {members.map((m) => (
@@ -1459,7 +1459,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                     <input
                       value={survAssignee}
                       onChange={(e) => setSurvAssignee(e.target.value)}
-                      className="w-full h-8 px-2.5 text-[12.5px] text-ms-ink"
+                      className="w-full h-8 px-2.5 text-[13px] text-ms-ink"
                     />
                   </label>
                 )}
@@ -1516,7 +1516,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                       >
                         {s.title}
                       </button>
-                      <div className="text-[11.5px] text-ms-secondary">
+                      <div className="text-[12px] text-ms-secondary">
                         Type: {s.type} · Assignee: {s.assigneeName} · Rev:{' '}
                         <span className="font-mono">{s.currentRevisionId}</span>
                       </div>
@@ -1611,7 +1611,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
             <div className="text-[13px] font-semibold text-ms-ink">
               Project Deliverables ({projectDeliverables.length})
             </div>
-            <p className="text-[11.5px] text-ms-secondary">
+            <p className="text-[12px] text-ms-secondary">
               Each deliverable is pinned to its source survey revision and file version. New revisions do not inherit earlier share grants automatically.
             </p>
           </div>
@@ -1629,7 +1629,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
                   <div key={d.id} className="py-2.5 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <div className="text-[12.5px] font-semibold text-ms-ink">
+                        <div className="text-[13px] font-semibold text-ms-ink">
                           {d.title}{' '}
                           {d.watermarked && (
                             <span className="text-[11px] font-normal text-ms-warning">
@@ -1784,14 +1784,14 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
 
       {/* TAB: MORE -> SETTINGS (Archive / Controlled Reopening) */}
       {currentTab === 'settings' && canManageProjects && (
-        <div className="bg-ms-surface p-4 space-y-3 text-[12.5px]">
+        <div className="bg-ms-surface p-4 space-y-3 text-[13px]">
           <div className="text-[13px] font-semibold text-ms-ink">Project Settings &amp; Lifecycle</div>
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-black/8">
             <div>
               <div className="font-medium text-ms-ink">
                 {selectedProject.archivedAtUtc ? 'Reopen archived project' : 'Archive project'}
               </div>
-              <p className="text-[11.5px] text-ms-secondary">
+              <p className="text-[12px] text-ms-secondary">
                 Archiving preserves all parcel history, restricted survey evidence, deliverables, and grant controls.
               </p>
             </div>

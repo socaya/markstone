@@ -191,7 +191,7 @@ export const SatellitePlaceSearch: React.FC<SatellitePlaceSearchProps> = ({
           }}
           placeholder="Search place, road, or lat, lon (e.g. Ntinda, Kampala or 0.3456, 32.5825)"
           aria-label="Search satellite location or coordinates"
-          className="w-full h-8 pl-8 pr-16 bg-ms-surface text-[11.5px] text-ms-ink placeholder:text-ms-muted focus:outline-none focus:ring-1 focus:ring-ms-brand"
+          className="w-full h-8 pl-8 pr-16 bg-ms-surface text-[12px] text-ms-ink placeholder:text-ms-muted focus:outline-none focus:ring-1 focus:ring-ms-brand"
         />
         {isLoading && (
           <Loader2 className="w-3.5 h-3.5 text-ms-link animate-spin absolute right-12" />
@@ -229,13 +229,13 @@ export const SatellitePlaceSearch: React.FC<SatellitePlaceSearchProps> = ({
                   key={s.placePrediction?.placeId ?? idx}
                   type="button"
                   onClick={() => void handleSelectSuggestion(s)}
-                  className="w-full text-left px-3 py-2 text-[11.5px] hover:bg-ms-surface-hover flex items-start gap-2"
+                  className="w-full text-left px-3 py-2 text-[12px] hover:bg-ms-surface-hover flex items-start gap-2"
                 >
                   <MapPin className="w-3.5 h-3.5 text-ms-link shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <div className="font-medium text-ms-ink truncate">{mainText}</div>
                     {secondaryText && (
-                      <div className="text-[10.5px] text-ms-secondary truncate">
+                      <div className="text-[11px] text-ms-secondary truncate">
                         {secondaryText}
                       </div>
                     )}
@@ -251,7 +251,7 @@ export const SatellitePlaceSearch: React.FC<SatellitePlaceSearchProps> = ({
         type="button"
         onClick={onLocateMe}
         title="Center satellite view on my current GPS location"
-        className="inline-flex items-center gap-1 px-2.5 h-8 bg-ms-surface text-ms-ink hover:bg-ms-surface-hover text-[11.5px] font-medium whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-1 px-2.5 h-8 bg-ms-surface text-ms-ink hover:bg-ms-surface-hover text-[12px] font-medium whitespace-nowrap shrink-0"
       >
         <Navigation className="w-3.5 h-3.5 text-ms-info" />
         My Location
@@ -261,7 +261,7 @@ export const SatellitePlaceSearch: React.FC<SatellitePlaceSearchProps> = ({
         type="button"
         onClick={onZoomCloseUp}
         title="Zoom in to close-up satellite view (level 19) so fences and plot boundaries are clearly visible"
-        className="inline-flex items-center gap-1 px-2.5 h-8 bg-ms-surface text-ms-ink hover:bg-ms-surface-hover text-[11.5px] font-medium whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-1 px-2.5 h-8 bg-ms-surface text-ms-ink hover:bg-ms-surface-hover text-[12px] font-medium whitespace-nowrap shrink-0"
       >
         Close-Up Zoom (19×)
       </button>

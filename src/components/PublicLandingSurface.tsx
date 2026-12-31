@@ -292,13 +292,13 @@ export const PublicLandingSurface: React.FC<Props> = ({
                       </div>
                     </div>
                     <p
-                      className={`text-[11.5px] leading-snug ${
+                      className={`text-[12px] leading-snug ${
                         featured ? 'text-ms-rail-muted' : 'text-ms-secondary'
                       }`}
                     >
                       {pkg.tagline}
                     </p>
-                    <ul className="space-y-1.5 pt-2 text-[11.5px]">
+                    <ul className="space-y-1.5 pt-2 text-[12px]">
                       {pkg.highlights.map((f) => (
                         <li key={f} className="flex items-start gap-1.5">
                           <Check className="w-3.5 h-3.5 text-ms-success shrink-0 mt-0.5" />

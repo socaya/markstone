@@ -422,7 +422,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
           <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-link">
             {formatArea(totalNetAreaM2, areaUnit)}
           </div>
-          <div className="text-[11.5px] text-ms-muted">
+          <div className="text-[12px] text-ms-muted">
             {activeParcels.length} parcel{activeParcels.length === 1 ? '' : 's'}
           </div>
         </button>
@@ -446,7 +446,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
               {visibleSurveys.length}
             </div>
-            <div className="text-[11.5px] text-ms-muted">
+            <div className="text-[12px] text-ms-muted">
               {draftSurveys.length} active draft{draftSurveys.length === 1 ? '' : 's'}
             </div>
           </button>
@@ -470,7 +470,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
               {canReadProjects ? activeProjects.length : visibleSurveys.length}
             </div>
-            <div className="text-[11.5px] text-ms-muted">
+            <div className="text-[12px] text-ms-muted">
               {canReadProjects
                 ? `${visibleSurveys.length} surveys · ${jobs.filter((j) => j.status !== 'completed').length} jobs`
                 : `${draftSurveys.length} active draft(s) assigned`}
@@ -497,7 +497,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
               {deliverables.length}
             </div>
-            <div className="text-[11.5px] text-ms-muted">Print plans, GeoJSON, DXF &amp; SHP</div>
+            <div className="text-[12px] text-ms-muted">Print plans, GeoJSON, DXF &amp; SHP</div>
           </button>
         ) : canApprove ? (
           <button
@@ -519,7 +519,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
               {reviewQueueSurveys.length}
             </div>
-            <div className="text-[11.5px] text-ms-muted">
+            <div className="text-[12px] text-ms-muted">
               {qualityReviews.filter((r) => r.status === 'approved').length} approved revisions
             </div>
           </button>
@@ -543,7 +543,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
               ${outstandingUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            <div className="text-[11.5px] text-ms-muted">{invoices.length} total invoices</div>
+            <div className="text-[12px] text-ms-muted">{invoices.length} total invoices</div>
           </button>
         ) : (
           <button
@@ -564,7 +564,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
             <div className="text-[20px] leading-snug font-bold tabular-nums text-ms-ink">
               {deliverables.length}
             </div>
-            <div className="text-[11.5px] text-ms-muted">Print plans &amp; CAD/GIS exports</div>
+            <div className="text-[12px] text-ms-muted">Print plans &amp; CAD/GIS exports</div>
           </button>
         )}
 
@@ -591,7 +591,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                 ? `${pendingQueueCount} Pending Sync`
                 : 'Saved on Device'}
           </div>
-          <div className="text-[11.5px] text-ms-muted truncate">
+          <div className="text-[12px] text-ms-muted truncate">
             {overlapFindings.length > 0
               ? `${overlapFindings.length} boundary overlap alert(s)`
               : lastCloudSyncUtc
@@ -603,7 +603,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
 
       {/* Direct Shortcuts Strip */}
       <section aria-label="Direct shortcuts" className="flex flex-wrap items-center justify-between gap-2 bg-ms-surface border border-ms-border px-3.5 py-2">
-        <span className="text-[11.5px] font-semibold text-ms-secondary">Direct shortcuts</span>
+        <span className="text-[12px] font-semibold text-ms-secondary">Direct shortcuts</span>
         <div className="flex flex-wrap items-center gap-1.5">
           {canEdit && (
             <Button variant="outline" size="sm" onClick={onStartNewSurvey}>
@@ -680,7 +680,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
         <section className="bg-ms-surface border border-ms-border flex flex-col">
           <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between gap-2">
-            <h2 className="text-[13.5px] font-semibold text-ms-ink">
+            <h2 className="text-[14px] font-semibold text-ms-ink">
               {isPersonal ? 'Active Survey Drafts' : 'Active Surveys'}
             </h2>
             <Button
@@ -697,7 +697,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
               View All →
             </Button>
           </div>
-          <div className="divide-y divide-ms-border text-[12.5px]">
+          <div className="divide-y divide-ms-border text-[13px]">
             {visibleSurveys.length === 0 ? (
               <div className="p-5 text-center text-ms-muted">No surveys started yet.</div>
             ) : (
@@ -728,7 +728,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <StatusIndicator status={st.key} label={st.label} />
-                      <span className="text-[11.5px] font-medium text-ms-link">
+                      <span className="text-[12px] font-medium text-ms-link">
                         {s.status === 'draft' || s.status === 'changes_requested' ? 'Resume' : 'Open'}
                       </span>
                     </div>
@@ -742,7 +742,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
         <section className="bg-ms-surface border border-ms-border flex flex-col">
           <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h2 className="text-[13.5px] font-semibold text-ms-ink">Spatial Footprint</h2>
+              <h2 className="text-[14px] font-semibold text-ms-ink">Spatial Footprint</h2>
               {overlapFindings.length > 0 && (
                 <Badge tone="warning">
                   <AlertTriangle className="w-3 h-3 mr-1 inline" />
@@ -811,7 +811,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
         <section className="bg-ms-surface border border-ms-border overflow-hidden flex flex-col">
           <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[13.5px] font-semibold text-ms-ink">
+            <h2 className="text-[14px] font-semibold text-ms-ink">
               {isPersonal ? 'My Land Parcels' : 'Land Register'}
             </h2>
             <div className="flex items-center gap-1.5">
@@ -823,13 +823,13 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                   value={parcelQuery}
                   onChange={(e) => setParcelQuery(e.target.value)}
                   placeholder="Filter parcels…"
-                  className="h-7 w-40 pl-7 pr-2 text-[11.5px] bg-ms-surface! text-ms-ink"
+                  className="h-7 w-40 pl-7 pr-2 text-[12px] bg-ms-surface! text-ms-ink"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => setSortBy((prev) => (prev === 'area' ? 'name' : 'area'))}
-                className="inline-flex items-center gap-1 h-7 px-2 text-[11.5px] font-medium bg-ms-surface text-ms-secondary hover:text-ms-ink"
+                className="inline-flex items-center gap-1 h-7 px-2 text-[12px] font-medium bg-ms-surface text-ms-secondary hover:text-ms-ink"
               >
                 <ArrowUpDown className="w-3 h-3" />
                 {sortBy === 'area' ? 'Area' : 'Name'}
@@ -872,7 +872,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                   header: '',
                   align: 'right',
                   cell: (p) => (
-                    <span className="whitespace-nowrap space-x-2 text-[11.5px]">
+                    <span className="whitespace-nowrap space-x-2 text-[12px]">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -905,7 +905,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
         {/* Activity Feed (strictly gated for audit.read in Professional, or local recent events in Personal) */}
         <section className="bg-ms-surface border border-ms-border flex flex-col">
           <div className="px-3.5 py-2 bg-ms-surface-secondary border-b border-ms-border flex items-center justify-between gap-2">
-            <h2 className="text-[13.5px] font-semibold text-ms-ink flex items-center gap-1.5">
+            <h2 className="text-[14px] font-semibold text-ms-ink flex items-center gap-1.5">
               <Activity className="w-3.5 h-3.5 text-ms-link" />
               {isPersonal ? 'Recent Local Activity' : canReadAudit ? 'Workspace Audit Activity' : 'Deliverables & Sync'}
             </h2>
@@ -935,7 +935,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                   <div key={d.id} className="px-3.5 py-2 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-ms-ink truncate">{d.title}</div>
-                      <div className="text-[10.5px] font-mono text-ms-muted">
+                      <div className="text-[11px] font-mono text-ms-muted">
                         {d.format.toUpperCase()} · {d.status}
                       </div>
                     </div>
@@ -950,7 +950,7 @@ export const SurveyDashboardWorkspace: React.FC<SurveyDashboardWorkspaceProps> =
                 <div key={ev.id} className="px-3.5 py-2 flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-ms-ink truncate">{ev.summary}</div>
-                    <div className="text-[10.5px] font-mono text-ms-muted">
+                    <div className="text-[11px] font-mono text-ms-muted">
                       {ev.actorName} · {ev.action}
                     </div>
                   </div>

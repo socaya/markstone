@@ -289,7 +289,7 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
             <div className="text-[13px] font-semibold truncate">
               Markstone Developer Workspace — {workspace.name}
             </div>
-            <div className="text-[10.5px] text-ms-rail-muted font-mono truncate">
+            <div className="text-[11px] text-ms-rail-muted font-mono truncate">
               Workspace {workspace.id} · Experience: {workspace.experience} · Role: {role}
             </div>
           </div>
@@ -302,7 +302,7 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-[225px_minmax(0,1fr)] min-h-0">
         {/* Developer Workspace Dedicated Left Rail */}
         <aside className="bg-ms-surface border-r border-ms-border p-2.5 space-y-1">
-          <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wide text-ms-muted">
+          <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-ms-muted">
             Developer Console
           </div>
           {DEV_NAV.map((item) => {
@@ -313,7 +313,7 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectSection(item.id)}
-                className={`w-full flex items-center gap-2 px-2.5 py-2 text-[12.5px] text-left transition-colors ${
+                className={`w-full flex items-center gap-2 px-2.5 py-2 text-[13px] text-left transition-colors ${
                   active
                     ? 'bg-ms-brand-subtle text-ms-link font-semibold'
                     : 'text-ms-secondary hover:bg-ms-surface-hover hover:text-ms-ink'
@@ -377,7 +377,7 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
                   </div>
                 </div>
               </div>
-              <section className="bg-ms-surface border border-ms-border p-4 space-y-2 text-[12.5px]">
+              <section className="bg-ms-surface border border-ms-border p-4 space-y-2 text-[13px]">
                 <h2 className="text-[14px] font-semibold text-ms-ink">
                   Workspace Boundary &amp; Security Guarantees
                 </h2>
@@ -401,7 +401,7 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
               {canManageApiKeys && (
                 <form
                   onSubmit={handleCreateApp}
-                  className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[12.5px]"
+                  className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[13px]"
                 >
                   <div className="font-semibold text-ms-ink">Register New Application</div>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -428,11 +428,11 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
                     </select>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11.5px] text-ms-secondary">Requested scopes:</span>
+                    <span className="text-[12px] text-ms-secondary">Requested scopes:</span>
                     {AVAILABLE_SCOPES.map((sc) => {
                       const checked = appScopes.includes(sc);
                       return (
-                        <label key={sc} className="inline-flex items-center gap-1 text-[11.5px] font-mono">
+                        <label key={sc} className="inline-flex items-center gap-1 text-[12px] font-mono">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -464,7 +464,7 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
                     description="Create a sandbox or production application above to manage scoped integrations."
                   />
                 ) : (
-                  <div className="divide-y divide-ms-border text-[12.5px]">
+                  <div className="divide-y divide-ms-border text-[13px]">
                     {apps.map((app) => (
                       <div key={app.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                         <div>
@@ -474,7 +474,7 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
                               {app.environment}
                             </Badge>
                           </div>
-                          <div className="text-[11.5px] text-ms-secondary">{app.description || 'No description'}</div>
+                          <div className="text-[12px] text-ms-secondary">{app.description || 'No description'}</div>
                           <div className="text-[11px] font-mono text-ms-muted mt-0.5">
                             ID: {app.id} · Scopes: {app.scopes.join(', ')}
                           </div>
@@ -554,8 +554,8 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
                 title="Interactive API Sandbox"
                 description="Execute authenticated workspace-scoped requests against the live Markstone API without exposing secrets in logs."
               />
-              <section className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[12.5px]">
-                <div className="flex flex-wrap gap-1.5 text-[11.5px]">
+              <section className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[13px]">
+                <div className="flex flex-wrap gap-1.5 text-[12px]">
                   {[
                     { label: 'Health', method: 'GET' as const, path: '/api/v1/health' },
                     { label: 'List Surveys', method: 'GET' as const, path: `/api/v1/surveys?workspaceId=${wsId}` },
@@ -603,13 +603,13 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
                     rows={5}
                     value={sandboxBody}
                     onChange={(e) => setSandboxBody(e.target.value)}
-                    className="w-full p-2.5 font-mono text-[11.5px] text-ms-ink"
+                    className="w-full p-2.5 font-mono text-[12px] text-ms-ink"
                   />
                 )}
 
                 {sandboxStatus !== null && (
                   <div className="space-y-1.5">
-                    <div className="text-[11.5px] font-mono text-ms-secondary">
+                    <div className="text-[12px] font-mono text-ms-secondary">
                       Response Status: <strong className="text-ms-ink">HTTP {sandboxStatus}</strong>
                     </div>
                     <pre className="bg-ms-surface-secondary p-3 text-[11px] font-mono overflow-x-auto max-h-80 text-ms-ink">
@@ -641,7 +641,7 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
                     description="Stage or dispatch a signed boundary package from the Webhooks section to view delivery telemetry."
                   />
                 ) : (
-                  <div className="divide-y divide-ms-border text-[12.5px]">
+                  <div className="divide-y divide-ms-border text-[13px]">
                     {deliveries.map((d) => (
                       <div key={d.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                         <div>
@@ -687,7 +687,7 @@ export const DeveloperWorkspace: React.FC<DeveloperWorkspaceProps> = ({
                 title="API Usage & Quotas"
                 description="Current workspace API consumption, active credentials, and webhook delivery reliability."
               />
-              <section className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[12.5px]">
+              <section className="bg-ms-surface border border-ms-border p-4 space-y-3 text-[13px]">
                 <dl className="grid grid-cols-2 md:grid-cols-3 gap-3">
                   <div>
                     <dt className="text-ms-muted">Quota Window</dt>

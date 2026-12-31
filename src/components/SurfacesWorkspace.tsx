@@ -296,7 +296,7 @@ export const ClientPortalSurface: React.FC<ClientPortalSurfaceProps> = ({
           {activeShares.map((grant) => {
             const parcel = parcels.find((p) => p.revision.parcelId === grant.parcelId);
             return (
-              <div key={grant.id} className="bg-ms-surface p-4 space-y-3 text-[12.5px]">
+              <div key={grant.id} className="bg-ms-surface p-4 space-y-3 text-[13px]">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h2 className="text-sm font-semibold text-ms-ink truncate">
@@ -414,7 +414,7 @@ export const ClientPortalSurface: React.FC<ClientPortalSurfaceProps> = ({
                             [grant.id]: e.target.value as ClientShareComment['decision'],
                           }))
                         }
-                        className="h-7 px-2 text-[11.5px]"
+                        className="h-7 px-2 text-[12px]"
                       >
                         <option value="comment">Comment</option>
                         <option value="approved_by_client">Client Sign-Off</option>
@@ -427,7 +427,7 @@ export const ClientPortalSurface: React.FC<ClientPortalSurfaceProps> = ({
                           setCommentDrafts((prev) => ({ ...prev, [grant.id]: e.target.value }))
                         }
                         placeholder="Add sign-off remark or question…"
-                        className="flex-1 min-w-[160px] h-7 px-2 text-[11.5px]"
+                        className="flex-1 min-w-[160px] h-7 px-2 text-[12px]"
                       />
                       <Button
                         variant="primary"
@@ -474,7 +474,7 @@ export const ClientPortalSurface: React.FC<ClientPortalSurfaceProps> = ({
                     </div>
                     <div className="space-y-1 pt-1">
                       {proj.tasks.map((t) => (
-                        <div key={t.id} className="flex items-center gap-1.5 text-[11.5px]">
+                        <div key={t.id} className="flex items-center gap-1.5 text-[12px]">
                           <CheckCircle2
                             className={`w-3.5 h-3.5 shrink-0 ${
                               t.done ? 'text-ms-success' : 'text-ms-muted/50'
@@ -805,7 +805,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
 
       {/* Tenant Workspaces */}
       <section className="bg-ms-surface overflow-hidden">
-        <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+        <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[13px]">
           <span className="font-semibold text-ms-ink inline-flex items-center gap-2">
             <Building2 className="w-4 h-4 text-ms-link" />
             Tenant Workspaces ({workspaces.length})
@@ -954,7 +954,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
 
       {/* Product Catalogue -> Price Settings (Authoritative Versioned Tariffs) */}
       <section className="bg-ms-surface overflow-hidden">
-        <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+        <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[13px]">
           <span className="font-semibold text-ms-ink inline-flex items-center gap-2">
             <Receipt className="w-4 h-4 text-ms-link" />
             Product Catalogue — Price Settings ({priceVersions.length} versions)
@@ -1206,7 +1206,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
               </Button>
             </div>
             {billingResult && (
-              <div className="w-full text-[11.5px] font-mono text-ms-ink pt-1">{billingResult}</div>
+              <div className="w-full text-[12px] font-mono text-ms-ink pt-1">{billingResult}</div>
             )}
           </div>
         </div>
@@ -1214,7 +1214,7 @@ export const PlatformOperatorSurface: React.FC<PlatformOperatorSurfaceProps> = (
 
       {/* Versioned Module Registry */}
       <section className="bg-ms-surface overflow-hidden">
-        <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+        <div className="px-4 py-2.5 bg-ms-surface-secondary/70 flex flex-wrap items-center justify-between gap-2 text-[13px]">
           <span className="font-semibold text-ms-ink inline-flex items-center gap-2">
             <Sliders className="w-4 h-4 text-ms-link" />
             Versioned Module Registry ({modules.filter((m) => m.enabled).length}/{modules.length}{' '}

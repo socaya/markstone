@@ -747,7 +747,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               key={s.id}
               type="button"
               onClick={() => setCanvasStyle(s.id)}
-              className={`px-2 py-1 text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+              className={`px-2 py-1 text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                 canvasStyle === s.id
                   ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                   : 'text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover'
@@ -763,7 +763,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           <button
             type="button"
             onClick={() => setShowNeighbors((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
               showNeighbors
                 ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -777,7 +777,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           <button
             type="button"
             onClick={() => setShowVertices((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
               showVertices
                 ? 'bg-[var(--msb-navigation)] text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -791,7 +791,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           <button
             type="button"
             onClick={() => setShowEdgeLabels((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
               showEdgeLabels
                 ? 'bg-[var(--msb-navigation)] text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -806,7 +806,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             <button
               type="button"
               onClick={() => setShowBeacons((v) => !v)}
-              className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
                 showBeacons
                   ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                   : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -819,7 +819,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           )}
 
           <label
-            className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-ms-ink bg-ms-surface"
+            className="inline-flex items-center gap-1 px-2 h-7 text-[12px] text-ms-ink bg-ms-surface"
             title="Preview building setback envelope inside active plot"
           >
             <Shield className="w-3.5 h-3.5 text-ms-link" />
@@ -827,7 +827,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               aria-label="Architectural setback envelope"
               value={setbackM}
               onChange={(e) => setSetbackM(Number(e.target.value))}
-              className="bg-transparent text-[11.5px] font-medium focus:outline-none"
+              className="bg-transparent text-[12px] font-medium focus:outline-none"
             >
               <option value={0}>Setback: Off</option>
               <option value={3}>Setback: 3 m</option>
@@ -845,7 +845,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                 if (drawMode) setDrawPoints([]);
                 setRulerMode(false);
               }}
-              className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
                 drawMode
                   ? 'bg-ms-warning text-white'
                   : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -864,7 +864,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               if (rulerMode) setRulerPoints([]);
               setDrawMode(false);
             }}
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
               rulerMode
                 ? 'bg-ms-warning text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -878,7 +878,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           <button
             type="button"
             onClick={toggleLiveGps}
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
               gpsActive || liveGps
                 ? 'bg-ms-info text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -892,7 +892,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           <button
             type="button"
             onClick={() => setShowRtkDrawer((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
               showRtkDrawer || rtkFix
                 ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -906,7 +906,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           <button
             type="button"
             onClick={() => setShowLegend((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
               showLegend
                 ? 'bg-ms-ink text-white'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
@@ -921,7 +921,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           <button
             type="button"
             onClick={handleFitSelection}
-            className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
             title="Center and zoom to the selected plot"
           >
             <Maximize2 className="w-3.5 h-3.5" />
@@ -931,7 +931,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           <button
             type="button"
             onClick={handleFitAll}
-            className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] font-medium bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
             title="Frame all plots in the portfolio"
           >
             <Scan className="w-3.5 h-3.5" />
@@ -984,7 +984,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
 
       {/* Live GPS Status / Error Strip */}
       {(gpsError || liveGps || gpsActive) && (
-        <div className="px-3 py-1.5 bg-ms-info-subtle text-ms-ink text-[11.5px] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-3 py-1.5 bg-ms-info-subtle text-ms-ink text-[12px] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <LocateFixed className="w-3.5 h-3.5 text-ms-link shrink-0" />
             {gpsError ? (
@@ -1052,7 +1052,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               value={nmeaInput}
               onChange={(e) => setNmeaInput(e.target.value)}
               placeholder="$GNGGA,..."
-              className="flex-1 h-8 px-2.5 bg-ms-surface text-[11.5px]"
+              className="flex-1 h-8 px-2.5 bg-ms-surface text-[12px]"
               style={{ fontFamily: 'var(--font-code)' }}
             />
             <button
@@ -1699,7 +1699,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               <PenTool className="w-3.5 h-3.5 text-ms-warning" />
               Draw New Parcel ({drawPoints.length} corner{drawPoints.length === 1 ? '' : 's'})
             </div>
-            <div className="text-[11.5px] text-ms-secondary">
+            <div className="text-[12px] text-ms-secondary">
               {draftPreview ? (
                 <span className="tabular-nums text-ms-ink font-medium">
                   Area: {formatArea(draftPreview.areaM2, areaUnit)} · Perimeter:{' '}
@@ -1720,7 +1720,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                 type="button"
                 disabled={drawPoints.length < 3}
                 onClick={handleCommitDrawnParcel}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-ms-brand text-ms-brand-fg font-semibold text-[11.5px] font-medium disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-ms-brand text-ms-brand-fg font-semibold text-[12px] font-medium disabled:opacity-40"
               >
                 <Check className="w-3.5 h-3.5" />
                 Save Parcel
@@ -1729,7 +1729,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                 type="button"
                 disabled={drawPoints.length === 0}
                 onClick={() => setDrawPoints((prev) => prev.slice(0, -1))}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-ink text-[11.5px] disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-ink text-[12px] disabled:opacity-40"
               >
                 <Undo2 className="w-3 h-3" />
                 Undo
@@ -1740,7 +1740,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                   setDrawPoints([]);
                   setDrawMode(false);
                 }}
-                className="px-2 py-1 bg-ms-surface-secondary text-ms-secondary text-[11.5px]"
+                className="px-2 py-1 bg-ms-surface-secondary text-ms-secondary text-[12px]"
               >
                 Cancel
               </button>
@@ -1754,7 +1754,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             <div className="space-y-0.5">
               <div className="font-bold">Geodesic Ruler (WGS84)</div>
               {rulerMeasurement ? (
-                <div className="tabular-nums text-[11.5px]">
+                <div className="tabular-nums text-[12px]">
                   Distance: <strong>{formatLength(rulerMeasurement.distanceM, lengthUnit)}</strong> · Bearing:{' '}
                   <strong>{formatBearing(rulerMeasurement.bearingDeg)}</strong>
                 </div>
@@ -1781,7 +1781,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
 
         {/* Selected Beacon Quick Inspector Popover */}
         {selectedBeacon && !drawMode && !rulerMode && (
-          <div className="absolute top-2.5 left-2.5 max-w-xs bg-ms-surface/95 px-3 py-2 text-[11.5px] space-y-1 shadow-sm">
+          <div className="absolute top-2.5 left-2.5 max-w-xs bg-ms-surface/95 px-3 py-2 text-[12px] space-y-1 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-ms-link">◆ {selectedBeacon.code}</span>
               <button
@@ -1805,7 +1805,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
 
         {/* Interactive Map Legend & Layer Control Popover */}
         {showLegend && (
-          <div className="absolute bottom-12 right-2.5 w-60 bg-ms-surface/95 p-2.5 text-[11.5px] space-y-1.5 text-ms-ink shadow-sm">
+          <div className="absolute bottom-12 right-2.5 w-60 bg-ms-surface/95 p-2.5 text-[12px] space-y-1.5 text-ms-ink shadow-sm">
             <div className="flex items-center justify-between gap-2 pb-1">
               <span className="font-bold">Map Legend &amp; Layers</span>
               <button
@@ -1850,7 +1850,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             )}
             {effectiveLayers.length > 0 && (
               <div className="pt-1.5 space-y-1">
-                <div className="text-[10.5px] font-bold text-ms-secondary">GIS Overlay Layers</div>
+                <div className="text-[11px] font-bold text-ms-secondary">GIS Overlay Layers</div>
                 {effectiveLayers.map((l) => (
                   <label key={l.id} className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -1937,7 +1937,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           <button
             type="button"
             onClick={handleCopyCrs}
-            className="inline-flex items-center gap-1 text-[10.5px] text-ms-secondary hover:text-ms-link"
+            className="inline-flex items-center gap-1 text-[11px] text-ms-secondary hover:text-ms-link"
             title="Copy active coordinate"
           >
             {copiedCoords ? <Check className="w-3 h-3 text-ms-success" /> : <Copy className="w-3 h-3" />}
