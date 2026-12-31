@@ -1096,9 +1096,9 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {isPrimary && (
                           <span
-                            className={`px-1 py-0.2 text-[10px] font-bold ${
+                            className={`px-1 py-0.2 text-[11px] font-bold ${
                               prov.showOfficialBadge
-                                ? 'bg-[#1e3a8a] text-white'
+                                ? 'bg-ms-info text-white'
                                 : 'bg-ms-warning-subtle text-ms-warning border border-ms-border'
                             }`}
                             title={prov.label}
@@ -1172,7 +1172,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                         Arc {arc.zone}
                         {arc.hemisphere}: {arc.easting.toFixed(1)}E · {arc.northing.toFixed(1)}N
                       </div>
-                      <div className="text-[10px] text-ms-muted">
+                      <div className="text-[11px] text-ms-muted">
                         WGS {u.zone}
                         {u.hemisphere}: {u.easting.toFixed(1)}E · {u.northing.toFixed(1)}N
                       </div>
@@ -1189,7 +1189,7 @@ export const SurveyPointsWorkspace: React.FC<Props> = ({
                   const prov = classifySurveyPointProvenance(pt);
                   if (prov.kind === 'synthetic_sample') {
                     return (
-                      <span className="inline-flex items-center px-2 py-1 rounded text-[11px] font-semibold bg-ms-warning-subtle text-ms-warning">
+                      <span className="inline-flex items-center px-2 py-1 text-[11px] font-semibold bg-ms-warning-subtle text-ms-warning">
                         Sample · unverified
                       </span>
                     );

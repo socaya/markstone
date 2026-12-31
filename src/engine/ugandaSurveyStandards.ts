@@ -613,7 +613,7 @@ export function buildUgandaDeedPlanSummaryText(
     `Cadastral Ref: ${[m.blockNo ? `Block ${m.blockNo}` : '', m.plotNo ? `Plot ${m.plotNo}` : '', m.frvLrvFolio || ''].filter(Boolean).join(' · ') || 'Pending'}`,
     `Tenure: ${m.tenure || 'Unspecified'} | IS No.: ${m.instructionToSurveyNo || 'Pending'} | JRJ: ${m.jobRecordJacketNo || 'Pending'}`,
     `DLB Minute: ${m.landBoardMinuteRef || 'Pending'} | SRB Surveyor: ${m.surveyorRegNo || 'Pending'}`,
-    `Area: ${formatArea(areaM2, 'm2')} (${acres.toFixed(4)} ac / ${decimals.toFixed(2)} decimals)`,
+    `Area: ${formatArea(areaM2, 'm2')} (${acres.toFixed(4)} acres / ${decimals.toFixed(2)} decimals)`,
     tie
       ? `Primary Markstone Tie: ${tie.station.code} (${tie.station.name}) -> P1: ${tie.tieDistanceM.toFixed(2)} m @ ${tie.forwardBearingDeg.toFixed(2)}° | Arc1960 Zone ${tie.stationArc1960.zone}${tie.stationArc1960.hemisphere} ΔE=${tie.deltaArcEastingM.toFixed(2)}m, ΔN=${tie.deltaArcNorthingM.toFixed(2)}m`
       : `Primary Markstone Tie: Not linked`,

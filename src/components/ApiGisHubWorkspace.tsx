@@ -604,7 +604,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
 
   const originUrl =
     typeof window !== 'undefined' ? window.location.origin : 'https://markstone.app';
-  const curlExample = `curl -H "Authorization: Bearer <MARKSTONE_API_KEY>" \\\n  -H "X-Workspace-Id: ${workspaceId}" \\\n  "${originUrl}/api/v1/parcels/${exportParcel?.revision.parcelId ?? '<parcelId>'}/boundary-package?setbackM=${setbackM}"`;
+  const curlExample = `curl -H "Authorization: Bearer <MARKSTONE_API_KEY>" \\\n -H "X-Workspace-Id: ${workspaceId}" \\\n  "${originUrl}/api/v1/parcels/${exportParcel?.revision.parcelId ?? '<parcelId>'}/boundary-package?setbackM=${setbackM}"`;
 
   return (
     <div className="flex flex-col gap-3">
@@ -926,7 +926,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                 </a>
               </div>
 
-              <pre className="flex-1 p-3.5 bg-[#181D23] text-slate-100 font-mono text-xs min-h-[320px] max-h-[460px] overflow-auto">
+              <pre className="flex-1 p-3.5 bg-ms-rail-bg text-ms-rail-text font-mono text-xs min-h-[320px] max-h-[460px] overflow-auto">
                 {explorerOutput ||
                   'Click "Run Request" to inspect live responses from the Markstone REST API v1 server.'}
               </pre>
@@ -1172,7 +1172,7 @@ export const ApiGisHubWorkspace: React.FC<ApiGisHubWorkspaceProps> = ({
                     {copiedId === 'curl' ? 'Copied' : 'Copy cURL'}
                   </button>
                 </div>
-                <pre className="p-3 bg-[#181D23] text-slate-100 text-xs font-mono overflow-x-auto">
+                <pre className="p-3 bg-ms-rail-bg text-ms-rail-text text-xs font-mono overflow-x-auto">
                   {curlExample}
                 </pre>
                 <pre className="p-3 bg-ms-surface-secondary text-ms-ink text-[11px] font-mono max-h-56 overflow-auto">

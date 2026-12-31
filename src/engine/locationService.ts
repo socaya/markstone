@@ -282,7 +282,7 @@ export async function queryBrowserLocationPermission(): Promise<LocationPermissi
  * Deterministic initial camera intent resolver (L01, L04, L07):
  * - Explicit parcel / plot / survey target ALWAYS wins.
  * - On a general map or empty plot, if permission is granted and startup preference is 'my-location',
- *   auto-locate once without defaulting to first parcel or Kampala.
+ * auto-locate once without defaulting to first parcel or Kampala.
  * - Never hijack the camera after user pan, search, selection, or boundary editing.
  */
 export function resolveInitialCameraIntent(params: {

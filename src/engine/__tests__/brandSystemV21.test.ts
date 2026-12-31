@@ -89,8 +89,7 @@ describe('Markstone Brand Identity v2.1 System', () => {
   });
 
   it('ships required web icons, manifest, and brand styles', () => {
-    // Self-hosted web fonts were removed on 2026-12-31 — the product uses
-    // Arial / system sans-serif only. Keep the icon + manifest checks.
+    // Self-hosted web fonts were removed — Markstone uses Arial / system sans-serif only.
     const requiredFiles = [
       'public/favicon.ico',
       'public/favicon.svg',

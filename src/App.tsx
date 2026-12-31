@@ -2,41 +2,22 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'firebase/auth';
 import {
   Archive,
-  Bell,
-  Briefcase,
-  Building,
-  Calculator,
-  ChevronDown,
   ChevronRight,
-  Compass,
   Copy,
   Edit3,
-  FileOutput,
   FolderOpen,
   Globe,
-  HelpCircle,
   Landmark,
-  LayoutDashboard,
   Lock,
   Map as MapIcon,
-  Menu,
-  Moon,
   PanelLeft,
-  PanelLeftClose,
-  PanelLeftOpen,
   PanelRight,
   Plus,
   Printer,
   RotateCcw,
-  Search,
-  Settings,
   Share2,
-  Sun,
   Trash2,
   Upload,
-  User as UserIcon,
-  Users,
-  X,
 } from 'lucide-react';
 import { AuthAccountModal } from './components/AuthAccountModal';
 import { ClientDetailWorkspace } from './components/ClientDetailWorkspace';
@@ -61,6 +42,7 @@ import { ReportsHubWorkspace } from './components/ReportsHubWorkspace';
 import { SatelliteGisMap, type RemotePlotMetadata } from './components/SatelliteGisMap';
 import { SettingsHubWorkspace } from './components/SettingsHubWorkspace';
 import { SubdivisionWorkspace } from './components/SubdivisionWorkspace';
+import { WorkspaceTopNav } from './components/WorkspaceTopNav';
 import {
   ClientPortalSurface,
   PlatformOperatorSurface,
@@ -76,7 +58,6 @@ import {
 import {
   Button,
   EmptyState,
-  MarkstoneLogo,
   NoticeBanner,
   StatusIndicator,
 } from './components/ui/DesignSystem';
@@ -107,15 +88,15 @@ import {
   getActiveSidebarDestination,
   getSidebarDestinations,
   isNavV2Enabled,
-  parseCanonicalHash,
+  parseBrowserLocation,
   setNavV2Enabled,
   translateLegacyRouteToCanonical,
   validateScopedLocation,
   type AccessContext,
   type AppSurface,
-  type CanonicalDestinationId,
   type CanonicalLocation,
   type NavRoute,
+  type PublicPageId,
 } from './engine/navigationRouter';
 import {
   hasDeveloperWorkspaceAccess,
@@ -154,33 +135,10 @@ import type {
   SaasTierId,
   SurveyProjectRecord,
   SurveyRecord,
+  WorkspaceExperience,
   WorkspaceRole,
   WorkspaceTenant,
 } from './types/parcel';
-
-function sidebarIconFor(id: CanonicalDestinationId): React.ComponentType<{ className?: string }> {
-  switch (id) {
-    case 'dashboard':
-      return LayoutDashboard;
-    case 'map':
-      return MapIcon;
-    case 'clients':
-      return Users;
-    case 'projects':
-      return Briefcase;
-    case 'land':
-      return Building;
-    case 'surveys':
-      return Compass;
-    case 'tools':
-      return Calculator;
-    case 'reports':
-      return FileOutput;
-    case 'settings':
-    default:
-      return Settings;
-  }
-}
 
 export function App() {
   const initialBootstrap = useMemo(() => {
@@ -190,7 +148,8 @@ export function App() {
     const defaultWs =
       migrated.state.workspaces.find((w) => w.id === migrated.state.activeWorkspaceId) ??
       migrated.state.workspaces[0];
-    const parsed = parseCanonicalHash(
+    const parsed = parseBrowserLocation(
+      typeof window !== 'undefined' ? window.location.pathname : '/',
       typeof window !== 'undefined' ? window.location.hash : '',
       defaultWs?.id ?? 'ws-meridian',
       defaultWs?.experience ?? 'professional'
@@ -218,14 +177,17 @@ export function App() {
   const [location, setLocation] = useState<CanonicalLocation>(initialBootstrap.initialLocation);
 
   // Per-workspace last safe location memory (N16)
-  const [lastSafeByWs, setLastSafeByWs] = useState<Record<string, CanonicalLocation>>(() => ({
-    [initialBootstrap.initialLocation.workspaceId ?? initialBootstrap.platform.activeWorkspaceId]:
-      initialBootstrap.initialLocation,
-  }));
+  const [lastSafeByWs, setLastSafeByWs] = useState<Record<string, CanonicalLocation>>(() =>
+    initialBootstrap.initialLocation.surface === 'workspace'
+      ? {
+          [initialBootstrap.initialLocation.workspaceId ??
+          initialBootstrap.platform.activeWorkspaceId]: initialBootstrap.initialLocation,
+        }
+      : {}
+  );
 
   const isPoppingHistoryRef = useRef(false);
   const workspaceSwitchSeqRef = useRef(0);
-  const mobileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const activeWorkspaceId =
     platformState.activeWorkspaceId || platformState.workspaces[0]?.id || 'ws-meridian';
@@ -255,10 +217,9 @@ export function App() {
   const [portalClientId, setPortalClientId] = useState<string>(
     () => initialBootstrap.platform.clients[0]?.id ?? 'cli-kira'
   );
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+  const [wideContent, setWideContent] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem('markstone_sidebar_collapsed') === '1';
+      return window.localStorage.getItem('markstone_wide_content') === '1';
     } catch {
       return false;
     }
@@ -372,14 +333,6 @@ export function App() {
   }, [darkTheme]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem('markstone_sidebar_collapsed', sidebarCollapsed ? '1' : '0');
-    } catch {
-      // ignore
-    }
-  }, [sidebarCollapsed]);
-
-  useEffect(() => {
     savePreferences({ ...preferences, areaUnit, lengthUnit });
   }, [areaUnit, lengthUnit, preferences]);
 
@@ -401,35 +354,68 @@ export function App() {
     }
   }, [currentRole, location.surface]);
 
-  // Mobile drawer Escape & focus return (N21)
-  useEffect(() => {
-    if (!sidebarOpen) return;
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setSidebarOpen(false);
-        setTimeout(() => mobileMenuBtnRef.current?.focus(), 0);
-      }
-    };
-    window.addEventListener('keydown', onEsc);
-    return () => window.removeEventListener('keydown', onEsc);
-  }, [sidebarOpen]);
-
-  // Sync canonical hash URL (pushState on navigation, never looping on popstate/hashchange)
+  // Sync browser URL (clean paths for public SaaS pages; canonical hash for app surfaces)
   useEffect(() => {
     if (isPoppingHistoryRef.current) {
       isPoppingHistoryRef.current = false;
       return;
     }
+    if (location.surface === 'public') {
+      const nextPath =
+        location.publicPage && location.publicPage !== 'home' ? `/${location.publicPage}` : '/';
+      if (window.location.pathname !== nextPath || window.location.hash !== '') {
+        try {
+          window.history.pushState(null, '', nextPath);
+        } catch {
+          const fallbackHash = buildCanonicalHash(location, activeWorkspace.id);
+          if (window.location.hash !== fallbackHash) {
+            window.history.pushState(null, '', fallbackHash);
+          }
+        }
+      }
+      return;
+    }
     const nextHash = buildCanonicalHash(location, activeWorkspace.id);
-    if (window.location.hash !== nextHash) {
-      window.history.pushState(null, '', nextHash);
+    if (window.location.hash !== nextHash || window.location.pathname !== '/') {
+      try {
+        const target = window.location.pathname !== '/' ? `/${nextHash}` : nextHash;
+        window.history.pushState(null, '', target);
+      } catch {
+        if (window.location.hash !== nextHash) {
+          window.history.pushState(null, '', nextHash);
+        }
+      }
     }
   }, [location, activeWorkspace.id]);
 
-  // Handle browser Back/Forward & external hash links (including legacy aliases)
+  // Sync document title across public SaaS pages and workspace surfaces
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (location.surface === 'public') {
+      const titles: Record<PublicPageId, string> = {
+        home: 'Markstone — Survey-Grade Land Mapping & Cadastre Platform',
+        features: 'Platform & Features — Markstone',
+        solutions: 'Solutions & Workflows — Markstone',
+        pricing: 'Pricing & Plans — Markstone',
+        mobile: 'Mobile Field Apps (Android & iOS) — Markstone',
+        enterprise: 'Enterprise, API & Security — Markstone',
+        contact: 'Contact & Book a Demo — Markstone',
+        login: 'Sign In — Markstone',
+        signup: 'Start Free — Markstone',
+        privacy: 'Privacy Policy — Markstone',
+        terms: 'Terms of Service — Markstone',
+      };
+      document.title = titles[location.publicPage ?? 'home'];
+      return;
+    }
+    document.title = 'Markstone — Survey-Grade Land Mapping & Cadastre Platform';
+  }, [location.surface, location.publicPage]);
+
+  // Handle browser Back/Forward & external links (clean paths + canonical/legacy hashes)
   useEffect(() => {
     const handleHashOrPop = () => {
-      const parsed = parseCanonicalHash(
+      const parsed = parseBrowserLocation(
+        window.location.pathname,
         window.location.hash,
         activeWorkspace.id,
         activeWorkspace.experience
@@ -671,7 +657,6 @@ export function App() {
         } else if (normalized.destination === 'tools') {
           setToolsTab('cogo');
         }
-        setSidebarOpen(false);
       });
     },
     [activeWorkspace.id, runGuardedNav]
@@ -733,9 +718,43 @@ export function App() {
         surface: nextSurface,
         workspaceId: activeWorkspace.id,
         destination: 'dashboard',
+        publicPage: nextSurface === 'public' ? 'home' : undefined,
       });
     },
     [currentRole, activeWorkspace.id, navigateCanonical]
+  );
+
+  const handleNavigatePublicPage = useCallback(
+    (page: PublicPageId) => {
+      navigateCanonical({
+        surface: 'public',
+        workspaceId: activeWorkspace.id,
+        destination: 'dashboard',
+        publicPage: page,
+      });
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    [activeWorkspace.id, navigateCanonical]
+  );
+
+  const handleEnterWorkspaceFromPublic = useCallback(
+    (requestedExperience?: WorkspaceExperience) => {
+      const targetWs = requestedExperience
+        ? (platformState.workspaces.find((w) => w.experience === requestedExperience) ??
+          activeWorkspace)
+        : activeWorkspace;
+      if (targetWs.id !== activeWorkspace.id) {
+        setPlatformState((prev) => ({ ...prev, activeWorkspaceId: targetWs.id }));
+      }
+      navigateCanonical({
+        surface: 'workspace',
+        workspaceId: targetWs.id,
+        destination: 'dashboard',
+      });
+    },
+    [platformState.workspaces, activeWorkspace, navigateCanonical]
   );
 
   // Start New Survey action (Personal creates durable draft immediately; Professional opens Project Picker)
@@ -1263,7 +1282,11 @@ export function App() {
     return (
       <PublicLandingSurface
         user={authUser}
-        onEnterWorkspace={() => switchSurface('workspace')}
+        activePage={location.publicPage ?? 'home'}
+        darkTheme={darkTheme}
+        onToggleTheme={() => setDarkTheme((prev) => !prev)}
+        onNavigatePage={handleNavigatePublicPage}
+        onEnterWorkspace={handleEnterWorkspaceFromPublic}
         onOpenPortal={() => switchSurface('client-portal')}
       />
     );
@@ -1566,7 +1589,27 @@ export function App() {
   const isMapExplorerFullBleed = location.destination === 'map' && scopedValidation.valid;
 
   return (
-    <div className={isMapExplorerFullBleed ? 'min-h-screen bg-ms-canvas text-ms-ink' : 'min-h-screen flex bg-ms-canvas text-ms-ink'}>
+    <div className="min-h-screen flex flex-col bg-ms-canvas text-ms-ink">
+      {mapsQuotaExceeded && (
+        <div
+          role="status"
+          className="no-print sticky top-0 z-50 bg-[var(--ms-warning-subtle)] text-[var(--msb-text)] px-4 py-2 text-[12px] flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            Google Maps Platform daily quota exceeded — showing offline CAD Vector fallback. To increase quota or attach billing, see the{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-[var(--msb-link)] underline"
+            >
+              Google Maps Platform quota guide
+            </a>
+            .
+          </span>
+        </div>
+      )}
+      <div className={isMapExplorerFullBleed ? 'flex-1 min-h-0 bg-ms-canvas text-ms-ink' : 'flex-1 min-h-0 flex flex-col bg-ms-canvas text-ms-ink'}>
       <input
         ref={importInputRef}
         type="file"
@@ -1595,6 +1638,8 @@ export function App() {
           onNavigateCanonical={navigateCanonical}
           pendingSyncCount={wsSyncQueue.filter((q) => q.status === 'pending' || q.status === 'failed').length}
           lastCloudSyncUtc={platformState.lastCloudSyncUtc}
+          notice={notice}
+          onDismissNotice={() => setNotice(null)}
           workspaceParcels={workspaceParcels}
           filteredParcels={filteredParcels}
           selectedParcel={selectedParcel}
@@ -1604,6 +1649,7 @@ export function App() {
           compareRevisionId={compareRevisionId}
           wsMapLayers={wsMapLayers}
           wsSurveyPoints={wsSurveyPoints}
+          wsProperties={wsProperties}
           linkedPropertyForSelected={linkedPropertyForSelected}
           areaUnit={areaUnit}
           lengthUnit={lengthUnit}
@@ -1650,6 +1696,8 @@ export function App() {
           onCreateDrawnParcel={canEditSurvey ? handleCreateDrawnParcel : undefined}
           onSaveRoadLayer={canEditSurvey ? handleSaveRoadLayer : undefined}
           onSaveEditedParcel={canEditSurvey ? handleSaveEditedParcel : undefined}
+          onCommitLotsToPortfolio={canEditSurvey ? handleCommitLotsToPortfolio : undefined}
+          onShapefileExported={() => setShapefileExportCount((c) => c + 1)}
           onShareParcel={(p) => {
             const url = `${window.location.origin}${window.location.pathname}#/w/${encodeURIComponent(activeWorkspace.id)}/map?parcel=${encodeURIComponent(p.id)}`;
             if (navigator.clipboard?.writeText) {
@@ -1671,361 +1719,73 @@ export function App() {
           onNotice={(tone, text) => setNotice({ tone, text })}
         />
       ) : (
-        <>
-
-      {/* Mobile Sidebar Backdrop */}
-      {sidebarOpen && (
         <div
-          className="no-print fixed inset-0 z-40 bg-black/40 lg:hidden"
-          onClick={() => {
-            setSidebarOpen(false);
-            setTimeout(() => mobileMenuBtnRef.current?.focus(), 0);
-          }}
-          aria-hidden
-        />
-      )}
-
-      {/* Slim, Experience-Specific Left Navigation Rail (240px / 60px collapsed) */}
-      <aside
-        aria-label="Primary navigation"
-        style={{
-          paddingTop: 'env(safe-area-inset-top)',
-          paddingBottom: 'env(safe-area-inset-bottom)',
-          paddingLeft: 'env(safe-area-inset-left)',
-        }}
-        className={`no-print fixed lg:sticky top-0 left-0 z-40 h-screen bg-ms-rail-bg text-ms-rail-text flex flex-col shrink-0 transition-all duration-150 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        } ${sidebarCollapsed ? 'w-[60px]' : 'w-[240px]'}`}
-      >
-        {/* Rail Brand & Collapse */}
-        <div className="h-12 px-3 flex items-center justify-between bg-[var(--msb-navigation)] border-b border-white/10 shrink-0">
-          <button
-            type="button"
-            onClick={() =>
-              navigateCanonical({
-                surface: 'workspace',
-                workspaceId: activeWorkspace.id,
-                destination: 'dashboard',
+          className="flex-1 min-w-0 flex flex-col"
+          style={{ paddingRight: 'env(safe-area-inset-right)' }}
+        >
+          {/* Unified Persistent 56px Charcoal Top Navigation Bar (identical to Map Explorer — zero sidebar/topbar switching) */}
+          <WorkspaceTopNav
+            activeWorkspace={activeWorkspace}
+            activeDestination={activeSidebarDest}
+            allowedDestinations={[...sidebarPrimary, ...sidebarFooter].map((item) => item.id)}
+            authUser={authUser}
+            darkTheme={darkTheme}
+            pendingSyncCount={wsSyncQueue.filter((q) => q.status === 'pending' || q.status === 'failed').length}
+            lastCloudSyncUtc={platformState.lastCloudSyncUtc}
+            notificationCount={workspaceNotifications.length}
+            primaryCta={sidebarPrimaryCta}
+            wideContent={wideContent}
+            onToggleWideContent={() =>
+              setWideContent((prev) => {
+                const next = !prev;
+                try {
+                  window.localStorage.setItem('markstone_wide_content', next ? '1' : '0');
+                } catch {
+                  // ignore
+                }
+                return next;
               })
             }
-            aria-label="Markstone home"
-            className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
-          >
-            <MarkstoneLogo
-              layout={sidebarCollapsed ? 'micro' : 'compact'}
-              treatment="reverse"
-              size="sm"
-              accessibilityLabel="Markstone home"
-            />
-          </button>
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed((c) => !c)}
-            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="hidden lg:inline-flex p-1 text-ms-rail-muted hover:text-ms-rail-text hover:bg-ms-rail-hover"
-          >
-            {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSidebarOpen(false);
-              setTimeout(() => mobileMenuBtnRef.current?.focus(), 0);
-            }}
-            aria-label="Close navigation menu"
-            className="lg:hidden p-1 text-ms-rail-muted hover:text-ms-rail-text"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+            onNavigateCanonical={navigateCanonical}
+            onOpenWorkspaceModal={() => setWorkspaceModalOpen(true)}
+            onOpenAccountModal={() => setAccountOpen(true)}
+            onOpenCommandModal={() => setCommandOpen(true)}
+            onOpenNotifications={() => setNotificationsOpen(true)}
+            onOpenHelp={() => setHelpOpen(true)}
+            onToggleTheme={() => setDarkTheme((d) => !d)}
+          />
 
-        {/* Workspace Switcher in Sidebar Header (separate from Account Menu) */}
-        <div className="px-2 pt-2 pb-1.5 border-b border-white/10">
-          <button
-            type="button"
-            onClick={() => setWorkspaceModalOpen(true)}
-            title={`Switch workspace (${activeWorkspace.name})`}
-            className={`w-full flex items-center ${
-              sidebarCollapsed ? 'justify-center px-1.5' : 'justify-between px-2'
-            } py-1.5 text-left bg-white/5 hover:bg-white/10 transition-colors`}
-          >
-            {sidebarCollapsed ? (
-              <span className="text-[11px] font-bold text-white">
-                {activeWorkspace.experience === 'personal' ? 'P' : 'W'}
-              </span>
-            ) : (
-              <>
-                <div className="min-w-0">
-                  <div className="text-[12px] font-semibold text-white truncate">{activeWorkspace.name}</div>
-                  <div className="text-[11px] text-ms-rail-muted">
-                    {activeWorkspace.experience === 'personal' ? 'Personal Workspace' : 'Professional Workspace'}
-                  </div>
-                </div>
-                <ChevronDown className="w-3.5 h-3.5 text-ms-rail-muted shrink-0" />
-              </>
-            )}
-          </button>
-        </div>
+          {/* Slim Contextual Breadcrumb Bar (shown only when inside nested detail views) */}
+          {breadcrumbs.length > 1 && (
+            <div className="no-print bg-ms-surface px-4 sm:px-6 h-9 flex items-center justify-between gap-2 text-[12px]">
+              <nav aria-label="Breadcrumb" className="flex items-center gap-1 min-w-0 overflow-x-auto">
+                {breadcrumbs.map((seg, idx) => {
+                  const isLast = idx === breadcrumbs.length - 1;
+                  return (
+                    <React.Fragment key={`${seg.label}-${idx}`}>
+                      {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-ms-muted shrink-0" />}
+                      {seg.location && !isLast ? (
+                        <button
+                          type="button"
+                          onClick={() => navigateCanonical(seg.location!)}
+                          className="text-ms-secondary hover:text-ms-ink whitespace-nowrap truncate max-w-[180px] cursor-pointer"
+                        >
+                          {seg.label}
+                        </button>
+                      ) : (
+                        <span className="font-semibold text-ms-ink whitespace-nowrap truncate max-w-[240px]">
+                          {seg.label}
+                        </span>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </nav>
+            </div>
+          )}
 
-        {/* Primary CTA above navigation */}
-        {sidebarPrimaryCta && (
-          <div className="px-2 pt-2">
-            <button
-              type="button"
-              onClick={sidebarPrimaryCta.onClick}
-              title={sidebarPrimaryCta.label}
-              className={`ms-btn-action w-full flex items-center justify-center gap-1.5 h-8 text-[13px] font-bold transition-colors cursor-pointer ${
-                sidebarCollapsed ? 'px-0' : 'px-2.5'
-              }`}
-            >
-              <Plus className="w-3.5 h-3.5 shrink-0" />
-              {!sidebarCollapsed && <span className="truncate">{sidebarPrimaryCta.label}</span>}
-            </button>
-          </div>
-        )}
-
-        {/* Navigation V2 vs Classic Rollback Shell (R11) */}
-        {navV2Enabled ? (
-          <nav className="flex-1 overflow-y-auto py-2 px-2 space-y-0.5">
-            {sidebarPrimary.map((item) => {
-              const Icon = sidebarIconFor(item.id);
-              const active = activeSidebarDest === item.id;
-              return (
-                <div
-                  key={item.id}
-                  className={item.gapAfter ? 'mb-2.5 pb-2.5 border-b border-white/10' : ''}
-                >
-                  <button
-                    type="button"
-                    title={sidebarCollapsed ? item.label : undefined}
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() =>
-                      navigateCanonical({
-                        surface: 'workspace',
-                        workspaceId: activeWorkspace.id,
-                        destination: item.id,
-                      })
-                    }
-                    className={`w-full flex items-center ${
-                      sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
-                    } py-2 text-[13px] font-medium transition-colors ${
-                      active
-                        ? 'bg-ms-rail-surface text-white border-l-[3px] border-l-[var(--msb-action)] font-bold'
-                        : 'text-ms-rail-text/85 border-l-[3px] border-l-transparent hover:bg-ms-rail-hover hover:text-white'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                  </button>
-                </div>
-              );
-            })}
-          </nav>
-        ) : (
-          <nav
-            aria-label="Classic Legacy Navigation"
-            className="flex-1 overflow-y-auto py-2 px-2 space-y-1"
-          >
-            {!sidebarCollapsed && (
-              <div className="px-2 py-1.5 mb-1.5 bg-ms-warning/15 border border-ms-warning/30 text-[11px] text-ms-warning space-y-1.5">
-                <div className="font-semibold">Classic Navigation (Rollback)</div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNavV2Enabled(true);
-                    setNavV2EnabledState(true);
-                    setNotice({
-                      tone: 'success',
-                      text: 'Restored Navigation V2 live without modifying saved records.',
-                    });
-                  }}
-                  className="underline text-white hover:opacity-80"
-                >
-                  Restore Navigation V2
-                </button>
-              </div>
-            )}
-            {(
-              [
-                { route: 'dashboard' as NavRoute, label: 'Dashboard', icon: LayoutDashboard },
-                { route: 'plots' as NavRoute, label: 'Plots & Map', icon: MapIcon },
-                { route: 'capture' as NavRoute, label: 'Field Capture', icon: Compass },
-                { route: 'cogo' as NavRoute, label: 'COGO & Traverse', icon: Calculator },
-                { route: 'control-points' as NavRoute, label: 'Control Points', icon: Compass },
-                ...(activeWorkspace.experience === 'professional' && hasPermission(currentRole, 'clients.read')
-                  ? [{ route: 'clients' as NavRoute, label: 'Clients', icon: Users }]
-                  : []),
-                ...(activeWorkspace.experience === 'professional' && hasPermission(currentRole, 'projects.read')
-                  ? [{ route: 'projects' as NavRoute, label: 'Projects', icon: Briefcase }]
-                  : []),
-                { route: 'properties' as NavRoute, label: 'Land & Properties', icon: Building },
-                { route: 'review' as NavRoute, label: 'Reports & Print', icon: FileOutput },
-                { route: 'sync-audit' as NavRoute, label: 'Offline & Sync', icon: RotateCcw },
-              ]
-            ).map((legacy) => {
-              const Icon = legacy.icon;
-              return (
-                <button
-                  key={legacy.route}
-                  type="button"
-                  onClick={() => navigateLegacyRoute(legacy.route)}
-                  className={`w-full flex items-center ${
-                    sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
-                  } py-1.5 text-[12px] font-medium text-ms-rail-text/85 hover:bg-ms-rail-hover hover:text-white`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  {!sidebarCollapsed && <span className="truncate">{legacy.label}</span>}
-                </button>
-              );
-            })}
-          </nav>
-        )}
-
-        {/* Footer: Settings Pinned */}
-        <div className="p-2 border-t border-white/10 space-y-1 shrink-0">
-          {sidebarFooter.map((item) => {
-            const Icon = sidebarIconFor(item.id);
-            const active = activeSidebarDest === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                title={sidebarCollapsed ? item.label : undefined}
-                aria-current={active ? 'page' : undefined}
-                onClick={() =>
-                  navigateCanonical({
-                    surface: 'workspace',
-                    workspaceId: activeWorkspace.id,
-                    destination: item.id,
-                    settingsSection: 'general',
-                  })
-                }
-                className={`w-full flex items-center ${
-                  sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2.5'
-                } py-2 text-[13px] font-medium transition-colors ${
-                  active
-                    ? 'bg-ms-rail-surface text-white border-l-[3px] border-l-[var(--msb-action)] font-bold'
-                    : 'text-ms-rail-text/85 border-l-[3px] border-l-transparent hover:bg-ms-rail-hover hover:text-white'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-              </button>
-            );
-          })}
-        </div>
-      </aside>
-
-      {/* Main Column */}
-      <div
-        className="flex-1 min-w-0 flex flex-col"
-        style={{ paddingRight: 'env(safe-area-inset-right)' }}
-      >
-        {/* Clean Contextual Top Bar */}
-        <header
-          style={{ paddingTop: 'env(safe-area-inset-top)' }}
-          className="no-print sticky top-0 z-30 min-h-11 bg-ms-surface border-b border-ms-border px-3 flex items-center justify-between gap-2"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              ref={mobileMenuBtnRef}
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Open navigation menu"
-              className="lg:hidden p-1.5 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-
-            {/* Contextual Breadcrumbs */}
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1 min-w-0 text-[13px] overflow-x-auto">
-              {breadcrumbs.map((seg, idx) => {
-                const isLast = idx === breadcrumbs.length - 1;
-                return (
-                  <React.Fragment key={`${seg.label}-${idx}`}>
-                    {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-ms-muted shrink-0" />}
-                    {seg.location && !isLast ? (
-                      <button
-                        type="button"
-                        onClick={() => navigateCanonical(seg.location!)}
-                        className="text-ms-secondary hover:text-ms-ink whitespace-nowrap truncate max-w-[160px]"
-                      >
-                        {seg.label}
-                      </button>
-                    ) : (
-                      <span className="font-semibold text-ms-ink whitespace-nowrap truncate max-w-[220px]">
-                        {seg.label}
-                      </span>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </nav>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {/* Global Search Trigger */}
-            <button
-              type="button"
-              onClick={() => setCommandOpen(true)}
-              className="inline-flex items-center gap-2 h-7 px-2.5 text-[12px] bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink border border-ms-border"
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Search…</span>
-              <kbd className="hidden md:inline font-mono text-[10px] text-ms-muted">⌘K</kbd>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setDarkTheme((d) => !d)}
-              title="Toggle light/dark theme"
-              aria-label="Toggle theme"
-              className="p-1.5 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
-            >
-              {darkTheme ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setHelpOpen(true)}
-              title="Keyboard shortcuts & help"
-              aria-label="Help"
-              className="p-1.5 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
-            >
-              <HelpCircle className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setNotificationsOpen(true)}
-              title="Workspace alerts"
-              aria-label="Notifications"
-              className="relative p-1.5 text-ms-secondary hover:text-ms-ink hover:bg-ms-surface-hover"
-            >
-              <Bell className="w-4 h-4" />
-              {workspaceNotifications.length > 0 && (
-                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-ms-warning" />
-              )}
-            </button>
-
-            {/* Account Menu (strictly separate from Workspace Switcher) */}
-            <button
-              type="button"
-              onClick={() => setAccountOpen(true)}
-              title="Account & sync status"
-              className="inline-flex items-center gap-1.5 h-7 px-2 text-[12px] bg-ms-surface-secondary text-ms-ink hover:bg-ms-surface-hover border border-ms-border"
-            >
-              <UserIcon className="w-3.5 h-3.5 text-ms-link" />
-              <span className="hidden md:inline max-w-[120px] truncate">
-                {authUser ? authUser.displayName || authUser.email : 'Local Device'}
-              </span>
-            </button>
-          </div>
-        </header>
-
-        {/* Main Workspace Canvas */}
-        <main className="flex-1 p-3 md:p-4 max-w-[1600px] w-full mx-auto space-y-3">
+          {/* Main Workspace Canvas (resizable full-width or standard width) */}
+          <main className={`flex-1 min-w-0 overflow-x-clip p-3 md:p-5 w-full mx-auto space-y-4 ${wideContent ? 'max-w-none' : 'max-w-[1600px]'}`}>
           {notice && (
             <NoticeBanner tone={notice.tone} onDismiss={() => setNotice(null)}>
               {notice.text}
@@ -3173,7 +2933,6 @@ export function App() {
           )}
         </main>
       </div>
-        </>
       )}
 
       {/* Overlays & Modals */}
@@ -3287,6 +3046,7 @@ export function App() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Check,
@@ -21,7 +22,6 @@ import {
   Ruler,
   Scan,
   Shield,
-  Trash2,
   Undo2,
   X,
 } from 'lucide-react';
@@ -164,7 +164,10 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
     [mapLayers, layerOverrides]
   );
 
-  // Interactive Tools: Ruler, Draw Parcel, My GPS, RTK
+  // Interactive Tools: Select/Pan mode, Ruler, Draw Parcel, My GPS, RTK
+  const [interactionMode, setInteractionMode] = useState<'select' | 'pan'>(
+    embeddedExplorer ? 'select' : 'pan'
+  );
   const [rulerMode, setRulerMode] = useState(false);
   const [rulerPoints, setRulerPoints] = useState<Position[]>([]);
   const [drawMode, setDrawMode] = useState(false);
@@ -309,6 +312,180 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
     setView(computeFitView(computeBoundsForParts(allParts), 0.78));
   };
 
+  const vectorCmdRef = useRef<{
+    fitPlot: () => void;
+    fitAll: () => void;
+    panTo: (lat: number, lng: number) => void;
+    setSetback: (m: number) => void;
+    toggleRuler: (active?: boolean) => void;
+    toggleDraw: (active?: boolean) => void;
+    toggleNeighbors: (active?: boolean) => void;
+    togglePins: (active?: boolean) => void;
+    toggleLegend: (active?: boolean) => void;
+    toggleRtk: (active?: boolean) => void;
+    locateMe: () => void;
+  }>({
+    fitPlot: () => {},
+    fitAll: () => {},
+    panTo: () => {},
+    setSetback: () => {},
+    toggleRuler: () => {},
+    toggleDraw: () => {},
+    toggleNeighbors: () => {},
+    togglePins: () => {},
+    toggleLegend: () => {},
+    toggleRtk: () => {},
+    locateMe: () => {},
+  });
+  vectorCmdRef.current = {
+    fitPlot: () => handleFitSelection(),
+    fitAll: () => {
+      setShowNeighbors(true);
+      handleFitAll();
+    },
+    panTo: (lat, lng) => centerOnGeo(lng, lat),
+    setSetback: (m) => setSetbackM(Number.isFinite(m) && m >= 0 ? m : 0),
+    toggleRuler: (active) => {
+      setRulerMode((prev) => {
+        const next = typeof active === 'boolean' ? active : !prev;
+        if (!next) setRulerPoints([]);
+        return next;
+      });
+      setDrawMode(false);
+    },
+    toggleDraw: (active) => {
+      if (!onCreateDrawnParcel) return;
+      setDrawMode((prev) => {
+        const next = typeof active === 'boolean' ? active : !prev;
+        if (!next) setDrawPoints([]);
+        return next;
+      });
+      setRulerMode(false);
+    },
+    toggleNeighbors: (active) => {
+      setShowNeighbors((prev) => (typeof active === 'boolean' ? active : !prev));
+    },
+    togglePins: (active) => {
+      setShowVertices((prev) => (typeof active === 'boolean' ? active : !prev));
+    },
+    toggleLegend: (active) => {
+      setShowLegend((prev) => (typeof active === 'boolean' ? active : !prev));
+    },
+    toggleRtk: (active) => {
+      setShowRtkDrawer((prev) => (typeof active === 'boolean' ? active : !prev));
+    },
+    locateMe: () => toggleLiveGps(),
+  };
+
+  useEffect(() => {
+    if (!embeddedExplorer) return;
+    const onFit = () => vectorCmdRef.current.fitPlot();
+    const onFitAll = () => vectorCmdRef.current.fitAll();
+    const onPanTo = (e: Event) => {
+      const detail = (e as CustomEvent<{ lat: number; lng: number }>).detail;
+      if (detail && Number.isFinite(detail.lat) && Number.isFinite(detail.lng)) {
+        vectorCmdRef.current.panTo(detail.lat, detail.lng);
+      }
+    };
+    const onSetback = (e: Event) => {
+      const m = (e as CustomEvent<number>).detail;
+      if (typeof m === 'number') vectorCmdRef.current.setSetback(m);
+    };
+    const onRuler = (e: Event) => {
+      const detail = (e as CustomEvent<boolean | undefined>).detail;
+      vectorCmdRef.current.toggleRuler(typeof detail === 'boolean' ? detail : undefined);
+    };
+    const onDraw = (e: Event) => {
+      const detail = (e as CustomEvent<boolean | undefined>).detail;
+      vectorCmdRef.current.toggleDraw(typeof detail === 'boolean' ? detail : undefined);
+    };
+    const onStartPlot = () => {
+      vectorCmdRef.current.toggleDraw(true);
+    };
+    const onLocateMe = () => {
+      vectorCmdRef.current.locateMe();
+    };
+    const onNeighbors = (e: Event) => {
+      const d = (e as CustomEvent<boolean | undefined>).detail;
+      vectorCmdRef.current.toggleNeighbors(typeof d === 'boolean' ? d : undefined);
+    };
+    const onPins = (e: Event) => {
+      const d = (e as CustomEvent<boolean | undefined>).detail;
+      vectorCmdRef.current.togglePins(typeof d === 'boolean' ? d : undefined);
+    };
+    const onLegend = (e: Event) => {
+      const d = (e as CustomEvent<boolean | undefined>).detail;
+      vectorCmdRef.current.toggleLegend(typeof d === 'boolean' ? d : undefined);
+    };
+    const onRtk = (e: Event) => {
+      const d = (e as CustomEvent<boolean | undefined>).detail;
+      vectorCmdRef.current.toggleRtk(typeof d === 'boolean' ? d : undefined);
+    };
+    const onInteractionMode = (e: Event) => {
+      const m = (e as CustomEvent<'select' | 'pan'>).detail;
+      if (m === 'select' || m === 'pan') setInteractionMode(m);
+    };
+    window.addEventListener('markstone:map-fit-plot', onFit);
+    window.addEventListener('markstone:map-fit-all', onFitAll);
+    window.addEventListener('markstone:map-pan-to', onPanTo);
+    window.addEventListener('markstone:map-setback', onSetback);
+    window.addEventListener('markstone:map-toggle-ruler', onRuler);
+    window.addEventListener('markstone:map-toggle-draw', onDraw);
+    window.addEventListener('markstone:map-start-plot', onStartPlot);
+    window.addEventListener('markstone:map-locate-me', onLocateMe);
+    window.addEventListener('markstone:map-toggle-neighbors', onNeighbors);
+    window.addEventListener('markstone:map-toggle-pins', onPins);
+    window.addEventListener('markstone:map-toggle-legend', onLegend);
+    window.addEventListener('markstone:map-toggle-rtk', onRtk);
+    window.addEventListener('markstone:map-interaction-mode', onInteractionMode);
+    return () => {
+      window.removeEventListener('markstone:map-fit-plot', onFit);
+      window.removeEventListener('markstone:map-fit-all', onFitAll);
+      window.removeEventListener('markstone:map-pan-to', onPanTo);
+      window.removeEventListener('markstone:map-setback', onSetback);
+      window.removeEventListener('markstone:map-toggle-ruler', onRuler);
+      window.removeEventListener('markstone:map-toggle-draw', onDraw);
+      window.removeEventListener('markstone:map-start-plot', onStartPlot);
+      window.removeEventListener('markstone:map-locate-me', onLocateMe);
+      window.removeEventListener('markstone:map-toggle-neighbors', onNeighbors);
+      window.removeEventListener('markstone:map-toggle-pins', onPins);
+      window.removeEventListener('markstone:map-toggle-legend', onLegend);
+      window.removeEventListener('markstone:map-toggle-rtk', onRtk);
+      window.removeEventListener('markstone:map-interaction-mode', onInteractionMode);
+    };
+  }, [embeddedExplorer]);
+
+  useEffect(() => {
+    if (!embeddedExplorer) return;
+    if (drawMode) {
+      window.dispatchEvent(
+        new CustomEvent('markstone:explorer-tool-panel', {
+          detail: { active: true, title: 'Plot on Map' },
+        })
+      );
+    } else if (showRtkDrawer) {
+      window.dispatchEvent(
+        new CustomEvent('markstone:explorer-tool-panel', {
+          detail: { active: true, title: 'GNSS / RTK Receiver' },
+        })
+      );
+    } else if (rulerMode) {
+      window.dispatchEvent(
+        new CustomEvent('markstone:explorer-tool-panel', {
+          detail: { active: true, title: 'Geodesic Ruler' },
+        })
+      );
+    }
+  }, [embeddedExplorer, drawMode, showRtkDrawer, rulerMode]);
+
+  const renderInExplorerPortal = (node: React.ReactNode) => {
+    if (embeddedExplorer && typeof document !== 'undefined') {
+      const target = document.getElementById('ms-explorer-tool-portal');
+      if (target) return createPortal(node, target);
+    }
+    return node;
+  };
+
   const handleZoom = (factor: number) => {
     setView((prev) => ({
       ...prev,
@@ -316,10 +493,8 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
     }));
   };
 
-  // React attaches `onWheel` as a passive listener in React 17+, which means
-  // calling `e.preventDefault()` on the synthetic event is ignored and the
-  // browser logs a warning on every tick. Attach a native non-passive
-  // listener instead so scroll-to-zoom works without scrolling the page.
+  // Attach a native non-passive wheel listener so scroll-to-zoom works
+  // without scrolling the host page or triggering passive listener warnings.
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
@@ -354,6 +529,11 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
     if (rulerMode) {
       const geo = screenToGeo(coords[0], coords[1]);
       setRulerPoints((prev) => (prev.length >= 2 ? [geo] : [...prev, geo]));
+      return;
+    }
+
+    // In Select mode, never pan-drag the map so users can accurately select corners & boundaries
+    if (interactionMode === 'select') {
       return;
     }
 
@@ -652,7 +832,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
   const theme = useMemo(() => {
     if (canvasStyle === 'dark') {
       return {
-        bg: 'bg-[#121923]',
+        bg: 'bg-ms-rail-bg',
         gridStroke: 'rgba(148, 163, 184, 0.14)',
         gridText: '#94a3b8',
         unselectedFill: 'rgba(148, 163, 184, 0.12)',
@@ -847,7 +1027,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
               }}
               className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
                 drawMode
-                  ? 'bg-ms-warning text-white'
+                  ? 'bg-ms-brand text-ms-brand-fg border border-ms-brand-edge'
                   : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
               }`}
               title="Click on the plan to draw a new parcel boundary"
@@ -866,7 +1046,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             }}
             className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
               rulerMode
-                ? 'bg-ms-warning text-white'
+                ? 'bg-ms-brand text-ms-brand-fg border border-ms-brand-edge'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
             }`}
             title="Measure geodesic distance and bearing between two clicks"
@@ -880,7 +1060,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             onClick={toggleLiveGps}
             className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
               gpsActive || liveGps
-                ? 'bg-ms-info text-white'
+                ? 'bg-ms-info-subtle text-ms-info border border-ms-info'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
             }`}
             title="Plot your live browser GNSS position"
@@ -908,7 +1088,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             onClick={() => setShowLegend((v) => !v)}
             className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium whitespace-nowrap shrink-0 ${
               showLegend
-                ? 'bg-ms-ink text-white'
+                ? 'bg-ms-rail-bg text-ms-rail-text border border-ms-rail-border'
                 : 'bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover'
             }`}
             title="Toggle legend and map overlay layers"
@@ -1029,91 +1209,218 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
         </div>
       )}
 
-      {/* External RTK / NMEA-0183 Decoder Drawer */}
-      {showRtkDrawer && (
-        <div className="px-3.5 py-2.5 bg-ms-surface-secondary/75 text-xs space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="font-bold text-ms-ink flex items-center gap-1.5">
-              <Radio className="w-3.5 h-3.5 text-ms-link" />
-              External GNSS / RTK NMEA-0183 Decoder ($GPGGA / $GNGGA)
+      {/* External RTK / NMEA-0183 Decoder Drawer (docked into Right Details Pane in Map Explorer) */}
+      {showRtkDrawer &&
+        renderInExplorerPortal(
+          <div className="p-3 bg-ms-surface-secondary text-xs space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-bold text-ms-ink flex items-center gap-1.5">
+                <Radio className="w-3.5 h-3.5 text-ms-link" />
+                GNSS / RTK NMEA-0183 Decoder ($GPGGA / $GNGGA)
+              </div>
+              <button
+                type="button"
+                onClick={() => setNmeaInput(SAMPLE_RTK_NMEA)}
+                className="text-[11px] text-ms-link hover:underline cursor-pointer"
+              >
+                Sample Fix
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setNmeaInput(SAMPLE_RTK_NMEA)}
-              className="text-[11px] text-ms-link hover:underline"
-            >
-              Load Sample Fix
-            </button>
-          </div>
 
-          <div className="flex flex-col sm:flex-row gap-1.5">
-            <input
-              type="text"
-              value={nmeaInput}
-              onChange={(e) => setNmeaInput(e.target.value)}
-              placeholder="$GNGGA,..."
-              className="flex-1 h-8 px-2.5 bg-ms-surface text-[12px]"
-              style={{ fontFamily: 'var(--font-code)' }}
-            />
-            <button
-              type="button"
-              onClick={handleParseNmea}
-              className="px-3 h-8 bg-ms-brand text-ms-brand-fg font-semibold font-medium hover:bg-ms-brand-hover whitespace-nowrap shrink-0"
-            >
-              Decode &amp; Plot Fix
-            </button>
+            <div className="flex flex-col gap-1.5">
+              <input
+                type="text"
+                value={nmeaInput}
+                onChange={(e) => setNmeaInput(e.target.value)}
+                placeholder="$GNGGA,..."
+                className="w-full h-8 px-2.5 bg-ms-surface text-[12px]"
+                style={{ fontFamily: 'var(--font-code)' }}
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleParseNmea}
+                  className="px-3 h-8 bg-ms-brand text-ms-brand-fg font-semibold hover:bg-ms-brand-hover whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Decode &amp; Plot Fix
+                </button>
+                {rtkFix && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => centerOnGeo(rtkFix.lon, rtkFix.lat)}
+                      className="px-2.5 h-8 bg-ms-surface text-ms-link font-medium hover:bg-ms-surface-hover whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Center
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRtkFix(null)}
+                      className="px-2.5 h-8 bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
             {rtkFix && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => centerOnGeo(rtkFix.lon, rtkFix.lat)}
-                  className="px-2.5 h-8 bg-ms-surface text-ms-link font-medium hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
-                >
-                  Center
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRtkFix(null)}
-                  className="px-2.5 h-8 bg-ms-surface text-ms-secondary hover:bg-ms-surface-hover whitespace-nowrap shrink-0"
-                >
-                  Clear
-                </button>
-              </>
+              <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px] tabular-nums">
+                <div className="p-2 bg-ms-surface">
+                  <div className="text-ms-muted">Fix Mode</div>
+                  <div className="font-bold text-ms-link">{rtkFix.fixQuality}</div>
+                </div>
+                <div className="p-2 bg-ms-surface">
+                  <div className="text-ms-muted">Satellites / HDOP</div>
+                  <div className="font-bold text-ms-ink">
+                    {rtkFix.satellites} SV · {rtkFix.hdop ?? '—'}
+                  </div>
+                </div>
+                <div className="p-2 bg-ms-surface">
+                  <div className="text-ms-muted">Est. Accuracy</div>
+                  <div className="font-bold text-ms-ink">±{rtkFix.estimatedAccuracyM} meters</div>
+                </div>
+                <div className="p-2 bg-ms-surface">
+                  <div className="text-ms-muted">Altitude (MSL)</div>
+                  <div className="font-bold text-ms-ink">
+                    {rtkFix.altitudeM !== null ? `${rtkFix.altitudeM.toFixed(2)} meters` : '—'}
+                  </div>
+                </div>
+                <div className="p-2 bg-ms-surface col-span-2">
+                  <div className="text-ms-muted">WGS84 Position</div>
+                  <div className="font-bold text-ms-ink truncate">
+                    {rtkFix.lat.toFixed(6)}, {rtkFix.lon.toFixed(6)}
+                  </div>
+                </div>
+              </div>
             )}
           </div>
+        )}
 
-          {rtkFix && (
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-1 text-[11px] tabular-nums">
-              <div className="p-2 bg-ms-surface">
-                <div className="text-ms-muted">Fix Mode</div>
-                <div className="font-bold text-ms-link">{rtkFix.fixQuality}</div>
+      {/* Docked Remote / CAD Plotting Panel (docked into Right Details Pane in Map Explorer so Map stays 100% visible) */}
+      {drawMode &&
+        renderInExplorerPortal(
+          <div
+            data-testid="remote-plot-bar"
+            className="p-3 bg-ms-warning-subtle text-ms-ink text-[12px] space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-bold">
+                <PenTool className="w-3.5 h-3.5 text-ms-warning shrink-0" />
+                <span>
+                  Plot on Map ({drawPoints.length} corner{drawPoints.length === 1 ? '' : 's'})
+                </span>
               </div>
-              <div className="p-2 bg-ms-surface">
-                <div className="text-ms-muted">Satellites / HDOP</div>
-                <div className="font-bold text-ms-ink">
-                  {rtkFix.satellites} SV · {rtkFix.hdop ?? '—'}
-                </div>
-              </div>
-              <div className="p-2 bg-ms-surface">
-                <div className="text-ms-muted">Est. Accuracy</div>
-                <div className="font-bold text-ms-ink">±{rtkFix.estimatedAccuracyM} m</div>
-              </div>
-              <div className="p-2 bg-ms-surface">
-                <div className="text-ms-muted">Altitude (MSL)</div>
-                <div className="font-bold text-ms-ink">
-                  {rtkFix.altitudeM !== null ? `${rtkFix.altitudeM.toFixed(2)} m` : '—'}
-                </div>
-              </div>
-              <div className="p-2 bg-ms-surface">
-                <div className="text-ms-muted">WGS84 Position</div>
-                <div className="font-bold text-ms-ink truncate">
-                  {rtkFix.lat.toFixed(6)}, {rtkFix.lon.toFixed(6)}
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawPoints([]);
+                  setDrawMode(false);
+                }}
+                className="px-2 h-6 bg-ms-surface text-ms-secondary hover:text-ms-ink text-[11px] cursor-pointer"
+              >
+                Close
+              </button>
             </div>
-          )}
-        </div>
-      )}
+            {draftPreview ? (
+              <div className="tabular-nums text-ms-secondary space-y-0.5">
+                <div>
+                  Area: <strong className="text-ms-ink">{formatArea(draftPreview.areaM2, areaUnit)}</strong>
+                </div>
+                <div>
+                  Perimeter: <strong className="text-ms-ink">{formatLength(draftPreview.perimeterM, lengthUnit)}</strong>
+                </div>
+              </div>
+            ) : (
+              <div className="text-ms-secondary">
+                Click at least 3 corners on the map canvas to trace a new parcel of any shape or size.
+              </div>
+            )}
+            {draftPreview?.overlapDetail && (
+              <div className="inline-flex items-center gap-1 text-ms-warning font-semibold">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                {draftPreview.overlapDetail}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={drawPoints.length < 3}
+                onClick={handleCommitDrawnParcel}
+                className="inline-flex items-center gap-1 px-2.5 h-7 bg-ms-brand text-ms-brand-fg font-semibold text-[12px] disabled:opacity-40 cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Save parcel
+              </button>
+              <button
+                type="button"
+                disabled={drawPoints.length === 0}
+                onClick={() => setDrawPoints((prev) => prev.slice(0, -1))}
+                className="inline-flex items-center gap-1 px-2 h-7 bg-ms-surface text-ms-ink text-[12px] disabled:opacity-40 cursor-pointer"
+              >
+                <Undo2 className="w-3 h-3" />
+                Undo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawPoints([]);
+                  setDrawMode(false);
+                }}
+                className="px-2 h-7 bg-ms-surface text-ms-secondary hover:text-ms-ink text-[12px] cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* Docked Geodesic Ruler Panel (docked into Right Details Pane in Map Explorer) */}
+      {rulerMode &&
+        !drawMode &&
+        renderInExplorerPortal(
+          <div
+            data-testid="ruler-bar"
+            className="p-3 bg-ms-warning-subtle text-ms-ink text-[12px] space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold">Geodesic Ruler (WGS84)</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setRulerPoints([]);
+                  setRulerMode(false);
+                }}
+                className="px-2 h-6 bg-ms-surface text-ms-secondary text-[11px] cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            {rulerMeasurement ? (
+              <div className="tabular-nums">
+                Distance: <strong>{formatLength(rulerMeasurement.distanceM, lengthUnit)}</strong> · Bearing:{' '}
+                <strong>{formatBearing(rulerMeasurement.bearingDeg)}</strong>
+              </div>
+            ) : (
+              <div className="text-ms-secondary">
+                {rulerPoints.length === 0
+                  ? 'Click two points on the plan to measure geodesic distance & bearing.'
+                  : 'Click a second point to complete the measurement.'}
+              </div>
+            )}
+            {rulerPoints.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setRulerPoints([])}
+                className="px-2.5 h-7 bg-ms-surface text-ms-warning text-[12px] font-medium cursor-pointer"
+                title="Clear ruler"
+              >
+                Clear points
+              </button>
+            )}
+          </div>
+        )}
 
       {/* Interactive SVG Viewport */}
       <div
@@ -1125,7 +1432,13 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           ref={svgRef}
           viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
           className={`w-full h-full block ${
-            drawMode || rulerMode ? 'cursor-crosshair' : isDragging ? 'cursor-grabbing' : 'cursor-grab'
+            drawMode || rulerMode
+              ? 'cursor-crosshair'
+              : interactionMode === 'select'
+                ? 'cursor-default'
+                : isDragging
+                  ? 'cursor-grabbing'
+                  : 'cursor-grab'
           }`}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -1415,7 +1728,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                 <path
                   d={buildPolygonPath([setbackResult.ring])}
                   fill="none"
-                  stroke="#0284c7"
+                  stroke="#2354AC"
                   strokeWidth={1.75}
                   strokeDasharray="5 3"
                 />
@@ -1490,6 +1803,44 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                 );
               })()}
 
+              {/* Clickable Boundary Edge Hit-Lines (Select mode inspects boundary length & bearing directly) */}
+              {!rulerMode &&
+                !drawMode &&
+                selectedAnalysis?.edges.map((edge) => {
+                  const [x1, y1] = toScreen([edge.longitude, edge.latitude]);
+                  const [x2, y2] = toScreen([edge.nextLongitude, edge.nextLatitude]);
+                  return (
+                    <line
+                      key={`edge-hit-${edge.id}`}
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke="transparent"
+                      strokeWidth={12}
+                      className="cursor-pointer"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectEdge(edge.id === selectedEdgeId ? null : edge.id);
+                        window.dispatchEvent(
+                          new CustomEvent('markstone:map-selected-feature', {
+                            detail: {
+                              kind: 'edge',
+                              label: `Boundary from Corner ${edge.sequence}`,
+                              lat: edge.latitude,
+                              lon: edge.longitude,
+                              lengthM: edge.outgoingLengthM,
+                              bearingDeg: edge.trueBearingDeg,
+                              edgeId: edge.id,
+                              parcelAlias: selectedParcel?.revision.alias,
+                            },
+                          })
+                        );
+                      }}
+                    />
+                  );
+                })}
+
               {/* Numbered Corner Markers */}
               {showVertices &&
                 selectedAnalysis?.edges.map((edge) => {
@@ -1512,6 +1863,20 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
                         if (rulerMode || drawMode) return;
                         e.stopPropagation();
                         onSelectEdge(edge.id === selectedEdgeId ? null : edge.id);
+                        window.dispatchEvent(
+                          new CustomEvent('markstone:map-selected-feature', {
+                            detail: {
+                              kind: 'corner',
+                              label: `Corner ${badgeLabel}`,
+                              lat: edge.latitude,
+                              lon: edge.longitude,
+                              lengthM: edge.outgoingLengthM,
+                              bearingDeg: edge.trueBearingDeg,
+                              edgeId: edge.id,
+                              parcelAlias: selectedParcel?.revision.alias,
+                            },
+                          })
+                        );
                       }}
                     >
                       <rect
@@ -1631,9 +1996,9 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             const [gx, gy] = toScreen([liveGps.lng, liveGps.lat]);
             return (
               <g pointerEvents="none">
-                <circle cx={gx} cy={gy} r={14} fill="rgba(37, 99, 235, 0.18)" stroke="#2563eb" strokeWidth={1.25} />
-                <circle cx={gx} cy={gy} r={4.5} fill="#2563eb" stroke="#ffffff" strokeWidth={1.75} />
-                <rect x={gx + 9} y={gy - 8} width={68} height={16} fill="#1d4ed8" />
+                <circle cx={gx} cy={gy} r={14} fill="rgba(37, 99, 235, 0.18)" stroke="#2354AC" strokeWidth={1.25} />
+                <circle cx={gx} cy={gy} r={4.5} fill="#2354AC" stroke="#ffffff" strokeWidth={1.75} />
+                <rect x={gx + 9} y={gy - 8} width={68} height={16} fill="#2354AC" />
                 <text x={gx + 14} y={gy + 3.5} fontSize={9} fontWeight={700} fill="#ffffff">
                   GPS ±{liveGps.accuracyM.toFixed(1)}m
                 </text>
@@ -1646,9 +2011,9 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             const [rx, ry] = toScreen([rtkFix.lon, rtkFix.lat]);
             return (
               <g pointerEvents="none">
-                <circle cx={rx} cy={ry} r={11} fill="rgba(27, 114, 66, 0.22)" stroke="#1b7242" strokeWidth={1.5} />
-                <circle cx={rx} cy={ry} r={4} fill="#1b7242" stroke="#ffffff" strokeWidth={1.5} />
-                <rect x={rx + 9} y={ry - 8} width={76} height={16} fill="#1b7242" />
+                <circle cx={rx} cy={ry} r={11} fill="rgba(27, 114, 66, 0.22)" stroke="#35662C" strokeWidth={1.5} />
+                <circle cx={rx} cy={ry} r={4} fill="#35662C" stroke="#ffffff" strokeWidth={1.5} />
+                <rect x={rx + 9} y={ry - 8} width={76} height={16} fill="#35662C" />
                 <text x={rx + 14} y={ry + 3.5} fontSize={9} fontWeight={700} fill="#ffffff">
                   {rtkFix.fixQuality}
                 </text>
@@ -1692,92 +2057,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           )}
         </svg>
 
-        {/* Direct Polygon Draw HUD */}
-        {drawMode && (
-          <div className="absolute top-2.5 left-2.5 bg-ms-surface/95 px-3 py-2 text-xs space-y-1.5 max-w-md shadow-sm">
-            <div className="font-bold text-ms-ink flex items-center gap-1.5">
-              <PenTool className="w-3.5 h-3.5 text-ms-warning" />
-              Draw New Parcel ({drawPoints.length} corner{drawPoints.length === 1 ? '' : 's'})
-            </div>
-            <div className="text-[12px] text-ms-secondary">
-              {draftPreview ? (
-                <span className="tabular-nums text-ms-ink font-medium">
-                  Area: {formatArea(draftPreview.areaM2, areaUnit)} · Perimeter:{' '}
-                  {formatLength(draftPreview.perimeterM, lengthUnit)}
-                </span>
-              ) : (
-                'Click at least 3 corners on vacant land to form a new parcel.'
-              )}
-            </div>
-            {draftPreview?.overlapDetail && (
-              <div className="px-2 py-1 bg-ms-warning-subtle text-ms-warning text-[11px] flex items-start gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                <span>{draftPreview.overlapDetail}</span>
-              </div>
-            )}
-            <div className="flex items-center gap-1.5 pt-0.5">
-              <button
-                type="button"
-                disabled={drawPoints.length < 3}
-                onClick={handleCommitDrawnParcel}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-ms-brand text-ms-brand-fg font-semibold text-[12px] font-medium disabled:opacity-40"
-              >
-                <Check className="w-3.5 h-3.5" />
-                Save Parcel
-              </button>
-              <button
-                type="button"
-                disabled={drawPoints.length === 0}
-                onClick={() => setDrawPoints((prev) => prev.slice(0, -1))}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-ms-surface-secondary text-ms-ink text-[12px] disabled:opacity-40"
-              >
-                <Undo2 className="w-3 h-3" />
-                Undo
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawPoints([]);
-                  setDrawMode(false);
-                }}
-                className="px-2 py-1 bg-ms-surface-secondary text-ms-secondary text-[12px]"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Session-local ruler readout */}
-        {rulerMode && !drawMode && (
-          <div className="absolute top-2.5 left-2.5 px-3 py-2 bg-ms-warning-subtle text-ms-ink text-xs flex items-center gap-3 shadow-sm">
-            <div className="space-y-0.5">
-              <div className="font-bold">Geodesic Ruler (WGS84)</div>
-              {rulerMeasurement ? (
-                <div className="tabular-nums text-[12px]">
-                  Distance: <strong>{formatLength(rulerMeasurement.distanceM, lengthUnit)}</strong> · Bearing:{' '}
-                  <strong>{formatBearing(rulerMeasurement.bearingDeg)}</strong>
-                </div>
-              ) : (
-                <div className="text-[11px] text-ms-secondary">
-                  {rulerPoints.length === 0
-                    ? 'Click two points on the plan to measure geodesic distance & bearing.'
-                    : 'Click a second point to complete the measurement.'}
-                </div>
-              )}
-            </div>
-            {rulerPoints.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setRulerPoints([])}
-                className="p-1.5 hover:bg-ms-surface text-ms-warning"
-                title="Clear ruler"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        )}
+        {/* Draw & Ruler bars are now cleanly docked above the SVG viewport to avoid overlaying parcels */}
 
         {/* Selected Beacon Quick Inspector Popover */}
         {selectedBeacon && !drawMode && !rulerMode && (
@@ -1844,7 +2124,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
             )}
             {setbackM > 0 && (
               <div className="flex items-center gap-2">
-                <span className="w-3 h-0.5 bg-[#0284c7] inline-block shrink-0" />
+                <span className="w-3 h-0.5 bg-ms-info inline-block shrink-0" />
                 <span>Setback ({setbackM} m)</span>
               </div>
             )}
@@ -1885,7 +2165,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
 
         {/* Bottom-left Dynamic Scale Bar */}
         {embeddedExplorer ? (
-          <div className="absolute bottom-4 left-4 px-3 py-1.5 rounded-[6px] bg-[#191F24]/92 text-white font-mono text-[12px] flex items-center gap-3 shadow-md">
+          <div className="absolute bottom-4 left-4 px-3 py-1.5 bg-[#191F24]/92 text-white font-mono text-[12px] flex items-center gap-3 shadow-md">
             <span className="tabular-nums leading-none shrink-0">{scaleBar.label}</span>
             <svg width={scaleBar.widthPx} height={8} aria-hidden="true">
               <line x1={0.5} y1={1} x2={0.5} y2={7} stroke="#FFFFFF" strokeWidth={1.5} />
@@ -1945,7 +2225,7 @@ export const ParcelVectorCanvas: React.FC<ParcelVectorCanvasProps> = ({
           </button>
 
           {setbackM > 0 && setbackResult.areaM2 > 0 && (
-            <span className="text-[#0284c7] font-medium tabular-nums">
+            <span className="text-ms-info font-medium tabular-nums">
               Buildable ({setbackM}m): {formatArea(setbackResult.areaM2, areaUnit)}
             </span>
           )}

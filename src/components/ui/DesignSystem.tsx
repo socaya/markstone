@@ -87,9 +87,9 @@ export const InfoHint: React.FC<{
         aria-expanded={open}
         aria-controls={open ? `hint-pop-${id}` : undefined}
         onClick={toggle}
-        className={`inline-flex items-center justify-center w-4 h-4 rounded text-ms-secondary hover:text-ms-ink focus:text-ms-ink transition-opacity cursor-pointer ${
+        className={`inline-flex items-center justify-center w-4 h-4 text-ms-secondary hover:text-ms-ink focus:text-ms-ink transition-opacity cursor-pointer ${
           revealOnActive && !open
-            ? 'opacity-50 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100'
+            ? 'opacity-60 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100'
             : 'opacity-85 hover:opacity-100'
         }`}
       >
@@ -100,7 +100,7 @@ export const InfoHint: React.FC<{
           id={`hint-pop-${id}`}
           role="dialog"
           aria-label={label}
-          className={`absolute top-full mt-1.5 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-[6px] bg-ms-surface text-ms-ink text-[12px] leading-snug p-3 shadow-lg border border-ms-border ${
+          className={`absolute top-full mt-1.5 z-50 w-64 max-w-[calc(100vw-2rem)] bg-ms-surface text-ms-ink text-[12px] leading-snug p-3 shadow-md ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >
@@ -122,23 +122,21 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const BUTTON_VARIANT_STYLES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--msb-action)] text-[var(--msb-on-action)] border border-[var(--msb-action-edge)] font-bold hover:bg-[var(--msb-hover)] active:bg-[var(--msb-pressed)] disabled:bg-[var(--msb-disabled)] disabled:text-[var(--msb-on-disabled)] disabled:border-[var(--msb-divider)]',
+    'bg-[var(--msb-action)] text-[var(--msb-on-action)] font-bold hover:bg-[var(--msb-hover)] active:bg-[var(--msb-pressed)] disabled:bg-[var(--msb-disabled)] disabled:text-[var(--msb-on-disabled)]',
   secondary:
-    'bg-[var(--msb-surface)] text-[var(--msb-text)] border border-[var(--msb-outline)] font-semibold hover:bg-[var(--msb-subtle)]',
+    'bg-[var(--msb-subtle)] text-[var(--msb-text)] font-semibold hover:bg-[var(--msb-disabled)]',
   outline:
-    'bg-[var(--msb-surface)] text-[var(--msb-text)] border border-[var(--msb-divider)] font-semibold hover:border-[var(--msb-outline)] hover:bg-[var(--msb-subtle)]',
+    'bg-[var(--msb-subtle)] text-[var(--msb-text)] font-semibold hover:bg-[var(--msb-disabled)]',
   ghost:
-    'bg-transparent text-[var(--msb-secondary)] border border-transparent font-medium hover:bg-[var(--msb-subtle)] hover:text-[var(--msb-text)]',
+    'bg-transparent text-[var(--msb-secondary)] font-medium hover:bg-[var(--msb-subtle)] hover:text-[var(--msb-text)]',
   destructive:
-    'bg-[var(--msb-danger)] text-[var(--msb-on-danger)] border border-transparent font-bold hover:opacity-90',
+    'bg-[var(--msb-danger)] text-[var(--msb-on-danger)] font-bold hover:opacity-90',
 };
 
-// Button heights match the canonical object scale: 36px / 40px — no other
-// sizes are allowed. Keep text sizing at 13px/14px so a sm button is
-// readable next to body copy without shrinking the interface.
+// Canonical object heights: 36px (sm) / 40px (md), 13px / 14px Arial text, flat geometry.
 const BUTTON_SIZE_STYLES: Record<ButtonSize, string> = {
-  sm: 'h-9 px-3 text-[13px] gap-1.5 rounded-[6px]',
-  md: 'h-10 px-4 text-[14px] gap-2 rounded-[6px]',
+  sm: 'h-9 px-3 text-[13px] gap-1.5',
+  md: 'h-10 px-4 text-[14px] gap-2',
 };
 
 export const Button: React.FC<ButtonProps> = ({
@@ -157,11 +155,7 @@ export const Button: React.FC<ButtonProps> = ({
 
 export type BadgeTone = 'neutral' | 'brand' | 'info' | 'success' | 'warning' | 'error';
 
-// A Badge renders as a flat text label preceded by a small colored dot.
-// Pill/chip styling was removed on 2026-12-31 — product rule: routine data
-// should read as plain text, not as a decorative chip. Semantic tone drives
-// the dot color only; the label picks up the ambient text style so Badges
-// slot cleanly into tables, forms and inline captions without a shape.
+// Flat inline text label with a 6px semantic indicator dot — zero pill/chip styling.
 const BADGE_DOT_COLOR: Record<BadgeTone, string> = {
   neutral: 'bg-ms-muted',
   brand: 'bg-ms-brand',
@@ -177,7 +171,7 @@ export const Badge: React.FC<{
   className?: string;
 }> = ({ tone = 'neutral', children, className = '' }) => (
   <span
-    className={`inline-flex items-center gap-1.5 whitespace-nowrap text-inherit ${className}`}
+    className={`inline-flex items-center gap-1.5 text-[13px] font-normal whitespace-nowrap text-inherit ${className}`}
   >
     <span
       aria-hidden="true"
@@ -228,9 +222,7 @@ const STATUS_TEXT_COLOR: Record<OperationalStatus, string> = {
   archived: 'text-ms-secondary',
 };
 
-// StatusIndicator — dot + plain text, 13px body size, no pill shape, no
-// uppercase, no emphasis weight. Matches the Badge visual so lists carry a
-// single quiet status language across every workspace.
+// Quiet status indicator: 6px dot + 13px plain text, no pill shape, no bold uppercase.
 export const StatusIndicator: React.FC<{
   status: OperationalStatus;
   label: string;
@@ -258,10 +250,10 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, hint
   const effectiveHint = hint ?? (description && description.length > 72 ? description : undefined);
   const inlineSub = !effectiveHint ? description : undefined;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 bg-ms-surface border border-ms-border rounded-[6px] px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 bg-ms-surface px-4 py-3">
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
-          <h1 className="font-display text-[20px] leading-snug font-bold tracking-[-0.01em] text-ms-ink truncate">
+          <h1 className="font-display text-[20px] leading-snug font-bold text-ms-ink truncate">
             {title}
           </h1>
           {effectiveHint && <InfoHint label={title} content={effectiveHint} />}
@@ -272,7 +264,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, hint
           </p>
         )}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">{actions}</div>}
     </div>
   );
 };
@@ -301,12 +293,12 @@ export const SectionCard: React.FC<{
   const inlineSub = !effectiveHint ? rawSub : undefined;
   return (
     <section
-      className={`bg-ms-surface border border-ms-border rounded-[6px] ${noPadding ? '' : 'p-4 space-y-3'} ${className}`}
+      className={`bg-ms-surface ${noPadding ? '' : 'p-4 space-y-3'} ${className}`}
     >
       {(title || actions) && (
         <div
           className={`flex flex-wrap items-center justify-between gap-2 ${
-            noPadding ? 'px-4 pt-3.5 pb-2 border-b border-ms-border' : ''
+            noPadding ? 'px-4 pt-3.5 pb-2' : ''
           }`}
         >
           <div className="min-w-0">
@@ -318,9 +310,9 @@ export const SectionCard: React.FC<{
                 {effectiveHint && <InfoHint label={title} content={effectiveHint} />}
               </div>
             )}
-            {inlineSub && <p className="text-[12px] text-ms-secondary mt-0.5">{inlineSub}</p>}
+            {inlineSub && <p className="text-[13px] text-ms-secondary mt-0.5">{inlineSub}</p>}
           </div>
-          {actions && <div className="flex items-center gap-1.5 shrink-0">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-1.5 shrink-0">{actions}</div>}
         </div>
       )}
       {children}
@@ -338,7 +330,7 @@ export const TabsBar: React.FC<{
   const current = activeId ?? activeKey ?? '';
   return (
     <div
-      className={`flex flex-wrap items-center gap-1 bg-ms-surface border border-ms-border rounded-[6px] p-1 ${className}`}
+      className={`flex flex-wrap items-center gap-1 bg-ms-surface p-1 ${className}`}
     >
       {tabs.map((tab) => {
         const tabId = tab.id ?? tab.key ?? tab.label;
@@ -348,24 +340,16 @@ export const TabsBar: React.FC<{
             key={tabId}
             type="button"
             onClick={() => onChange(tabId)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[13px] transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 h-9 px-3 text-[13px] transition-colors cursor-pointer ${
               active
-                ? 'bg-[var(--msb-action)] text-[var(--msb-on-action)] border border-[var(--msb-action-edge)] font-bold'
-                : 'bg-transparent text-ms-secondary border border-transparent font-medium hover:bg-ms-surface-secondary hover:text-ms-ink'
+                ? 'bg-[var(--msb-action)] text-[var(--msb-on-action)] font-bold'
+                : 'bg-transparent text-ms-secondary font-medium hover:bg-ms-surface-secondary hover:text-ms-ink'
             }`}
           >
             {tab.icon}
             <span>{tab.label}</span>
             {typeof tab.count === 'number' && (
-              <span
-                className={`font-mono text-[11px] px-1.5 py-0.25 rounded-full ${
-                  active
-                    ? 'bg-black/15 text-[var(--msb-on-action)]'
-                    : 'bg-ms-surface-secondary text-ms-secondary'
-                }`}
-              >
-                {tab.count}
-              </span>
+              <span className="font-mono text-[12px] opacity-80">({tab.count})</span>
             )}
           </button>
         );
@@ -374,11 +358,8 @@ export const TabsBar: React.FC<{
   );
 };
 
-// A NoticeBanner is a thin inline notice — one line of text with a single
-// 2px left-border accent in the tone's semantic color. No card surface, no
-// rounded corners, no emoji, no bold title block. Multi-line callers can
-// still pass `description` or `children` which render underneath in the
-// same type scale; nothing is ever elevated off the page.
+// Flat inline notice — calm one-line text with a 2px left-border accent in brand tone.
+// No elevated card, no pill, no emoji, no AI toast block.
 export const NoticeBanner: React.FC<{
   tone: 'info' | 'warning' | 'error' | 'success';
   title?: string;
@@ -400,7 +381,7 @@ export const NoticeBanner: React.FC<{
       className={`flex items-start justify-between gap-3 border-l-2 pl-3 py-1.5 text-[13px] text-ms-ink ${accent} ${className}`}
     >
       <div className="flex-1 min-w-0 leading-snug">
-        {title && <span className="text-ms-ink">{title}</span>}
+        {title && <span className="font-semibold text-ms-ink">{title}</span>}
         {title && (description || children) && ' — '}
         {description && <span className="text-ms-secondary">{description}</span>}
         {children}
@@ -410,7 +391,7 @@ export const NoticeBanner: React.FC<{
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss notice"
-          className="text-[12px] text-ms-secondary hover:text-ms-ink shrink-0 cursor-pointer"
+          className="text-[13px] text-ms-secondary hover:text-ms-ink shrink-0 cursor-pointer"
         >
           Dismiss
         </button>
@@ -425,7 +406,7 @@ export const EmptyState: React.FC<{
   description: string;
   action?: React.ReactNode;
 }> = ({ icon, title, description, action }) => (
-  <div className="py-8 px-6 text-center space-y-2 bg-ms-surface border border-ms-border rounded-[6px]">
+  <div className="py-8 px-6 text-center space-y-2 bg-ms-surface">
     {icon && <div className="flex justify-center text-ms-secondary mb-1">{icon}</div>}
     <div className="font-display text-[15px] font-bold text-ms-ink">{title}</div>
     <p className="text-[13px] text-ms-secondary max-w-md mx-auto">{description}</p>

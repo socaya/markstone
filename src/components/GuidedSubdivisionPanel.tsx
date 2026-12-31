@@ -301,7 +301,7 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
 
   if (!activeParcel) {
     return (
-      <div className="bg-ms-surface border border-ms-border rounded-lg p-6 text-center text-sm text-ms-text-secondary">
+      <div className="bg-ms-surface border border-ms-border p-6 text-center text-sm text-ms-secondary">
         Select or draw a land parcel to run Guided Land Subdivision &amp; Road Access Planning.
       </div>
     );
@@ -310,10 +310,10 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
   return (
     <div className="space-y-3" data-testid="guided-subdivision-panel">
       {/* Pinned Jurisdiction & Stepper Bar */}
-      <div className="bg-ms-surface border border-ms-border rounded-lg p-3 space-y-2.5">
+      <div className="bg-ms-surface border border-ms-border p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-bold font-display text-ms-text">
+            <h2 className="text-sm font-bold font-display text-ms-ink">
               Guided Land Subdivision &amp; Road Access Planner
             </h2>
             <Badge tone="warning">
@@ -338,10 +338,10 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
               data-guided-step={s.id}
               aria-selected={step === s.id}
               onClick={() => setStep(s.id)}
-              className={`px-2.5 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer ${
+              className={`px-2.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
                 step === s.id
-                  ? 'bg-ms-brand text-ms-brand-on border-ms-brand-edge font-bold'
-                  : 'bg-ms-subtle text-ms-text-secondary border-ms-border hover:text-ms-text'
+                  ? 'bg-ms-brand text-ms-brand-fg border-ms-brand-edge font-bold'
+                  : 'bg-ms-surface-secondary text-ms-secondary border-ms-border hover:text-ms-ink'
               }`}
             >
               {s.label}
@@ -359,17 +359,17 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
       {/* Main Split Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-3 items-start">
         {/* Left Step Controls */}
-        <div className="bg-ms-surface border border-ms-border rounded-lg p-4 space-y-4 text-xs">
+        <div className="bg-ms-surface border border-ms-border p-4 space-y-4 text-xs">
           {step === 'L01' && (
             <div className="space-y-3">
-              <div className="font-bold text-sm text-ms-text">L01 · Choose Parent Land Holding</div>
+              <div className="font-bold text-sm text-ms-ink">L01 · Choose Parent Land Holding</div>
               <label className="block space-y-1">
-                <span className="text-ms-text-secondary font-semibold">Authorised Holding</span>
+                <span className="text-ms-secondary font-semibold">Authorised Holding</span>
                 <select
                   aria-label="Select parent land parcel"
                   value={activeParcel.id}
                   onChange={(e) => onSelectParcel(e.target.value)}
-                  className="w-full px-2.5 py-2 bg-ms-subtle border border-ms-border rounded text-ms-text"
+                  className="w-full px-2.5 py-2 bg-ms-surface-secondary border border-ms-border text-ms-ink"
                 >
                   {parcels.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -379,17 +379,17 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                 </select>
               </label>
               <div className="grid grid-cols-2 gap-2 font-mono">
-                <div className="p-2.5 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[10px] text-ms-text-muted">Gross Area</div>
-                  <div className="font-bold text-ms-text">{formatArea(activeParcel.revision.metrics.grossM2, areaUnit)}</div>
+                <div className="p-2.5 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-muted">Gross Area</div>
+                  <div className="font-bold text-ms-ink">{formatArea(activeParcel.revision.metrics.grossM2, areaUnit)}</div>
                 </div>
-                <div className="p-2.5 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[10px] text-ms-text-muted">Excluded / Holes</div>
-                  <div className="font-bold text-ms-text">{formatArea(activeParcel.revision.metrics.excludedM2, areaUnit)}</div>
+                <div className="p-2.5 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-muted">Excluded / Holes</div>
+                  <div className="font-bold text-ms-ink">{formatArea(activeParcel.revision.metrics.excludedM2, areaUnit)}</div>
                 </div>
               </div>
               <label className="block space-y-1">
-                <span className="text-ms-text-secondary font-semibold">Intended Land Use (32-category catalogue)</span>
+                <span className="text-ms-secondary font-semibold">Intended Land Use (32-category catalogue)</span>
                 <select
                   aria-label="Intended land use"
                   value={config.useCode}
@@ -399,7 +399,7 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                       includeCommercialServiceLane: e.target.value === 'LU02',
                     })
                   }
-                  className="w-full px-2.5 py-2 bg-ms-subtle border border-ms-border rounded text-ms-text"
+                  className="w-full px-2.5 py-2 bg-ms-surface-secondary border border-ms-border text-ms-ink"
                 >
                   {STARTER_LAND_USE_CATALOGUE.map((lu) => (
                     <option key={lu.code} value={lu.code}>
@@ -408,7 +408,7 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                   ))}
                 </select>
               </label>
-              <p className="text-[11px] text-ms-text-secondary">
+              <p className="text-[11px] text-ms-secondary">
                 Parent revision <span className="font-mono">{activeParcel.revision.revisionId.slice(0, 10)}</span> is preserved immutably. Selecting a land use never implies development permission.
               </p>
               <Button size="sm" variant="primary" className="w-full" onClick={() => setStep('L02')}>
@@ -419,7 +419,7 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
 
           {step === 'L02' && (
             <div className="space-y-3">
-              <div className="font-bold text-sm text-ms-text">L02 · Set Plot Targets &amp; Units</div>
+              <div className="font-bold text-sm text-ms-ink">L02 · Set Plot Targets &amp; Units</div>
               <div className="flex flex-wrap gap-1.5">
                 {[
                   { label: '50 × 100 ft', w: 50, d: 100 },
@@ -438,11 +438,11 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <label className="space-y-1">
-                  <span className="text-ms-text-secondary">Sizing Mode</span>
+                  <span className="text-ms-secondary">Sizing Mode</span>
                   <select
                     value={config.sizingMode}
                     onChange={(e) => updateConfig({ sizingMode: e.target.value as SubdivisionSizingMode })}
-                    className="w-full px-2 py-1.5 bg-ms-subtle border border-ms-border rounded text-ms-text"
+                    className="w-full px-2 py-1.5 bg-ms-surface-secondary border border-ms-border text-ms-ink"
                   >
                     <option value="dimensions">Dimensions (ft / m)</option>
                     <option value="equal-area">Equal-Area Subdivision</option>
@@ -451,55 +451,55 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                   </select>
                 </label>
                 <label className="space-y-1">
-                  <span className="text-ms-text-secondary">Min Frontage (m)</span>
+                  <span className="text-ms-secondary">Min Frontage (m)</span>
                   <input
                     type="number"
                     min={3}
                     value={config.minFrontageM}
                     onChange={(e) => updateConfig({ minFrontageM: Number(e.target.value) || 6 })}
-                    className="w-full px-2 py-1.5 font-mono bg-ms-subtle border border-ms-border rounded text-ms-text"
+                    className="w-full px-2 py-1.5 font-mono bg-ms-surface-secondary border border-ms-border text-ms-ink"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-ms-text-secondary">Width (ft) · {(config.lotWidthFt * METRES_PER_FOOT).toFixed(2)} m</span>
+                  <span className="text-ms-secondary">Width (ft) · {(config.lotWidthFt * METRES_PER_FOOT).toFixed(2)} m</span>
                   <input
                     type="number"
                     min={15}
                     value={config.lotWidthFt}
                     onChange={(e) => updateConfig({ lotWidthFt: Number(e.target.value) || 50 })}
-                    className="w-full px-2 py-1.5 font-mono bg-ms-subtle border border-ms-border rounded text-ms-text"
+                    className="w-full px-2 py-1.5 font-mono bg-ms-surface-secondary border border-ms-border text-ms-ink"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-ms-text-secondary">Depth (ft) · {(config.lotDepthFt * METRES_PER_FOOT).toFixed(2)} m</span>
+                  <span className="text-ms-secondary">Depth (ft) · {(config.lotDepthFt * METRES_PER_FOOT).toFixed(2)} m</span>
                   <input
                     type="number"
                     min={15}
                     value={config.lotDepthFt}
                     onChange={(e) => updateConfig({ lotDepthFt: Number(e.target.value) || 100 })}
-                    className="w-full px-2 py-1.5 font-mono bg-ms-subtle border border-ms-border rounded text-ms-text"
+                    className="w-full px-2 py-1.5 font-mono bg-ms-surface-secondary border border-ms-border text-ms-ink"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-ms-text-secondary">Road Reserve (m)</span>
+                  <span className="text-ms-secondary">Road Reserve (m)</span>
                   <input
                     type="number"
                     min={4}
                     max={30}
                     value={config.roadWidthM}
                     onChange={(e) => updateConfig({ roadWidthM: Number(e.target.value) || 8 })}
-                    className="w-full px-2 py-1.5 font-mono bg-ms-subtle border border-ms-border rounded text-ms-text"
+                    className="w-full px-2 py-1.5 font-mono bg-ms-surface-secondary border border-ms-border text-ms-ink"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-ms-text-secondary">Public Open Space (%)</span>
+                  <span className="text-ms-secondary">Public Open Space (%)</span>
                   <input
                     type="number"
                     min={0}
                     max={35}
                     value={config.publicOpenSpacePct}
                     onChange={(e) => updateConfig({ publicOpenSpacePct: Number(e.target.value) || 0 })}
-                    className="w-full px-2 py-1.5 font-mono bg-ms-subtle border border-ms-border rounded text-ms-text"
+                    className="w-full px-2 py-1.5 font-mono bg-ms-surface-secondary border border-ms-border text-ms-ink"
                   />
                 </label>
               </div>
@@ -511,8 +511,8 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
 
           {step === 'L03' && (
             <div className="space-y-3">
-              <div className="font-bold text-sm text-ms-text">L03 · Mark External Access &amp; Commercial Servicing</div>
-              <label className="flex items-center gap-2 p-2.5 bg-ms-subtle border border-ms-border rounded cursor-pointer">
+              <div className="font-bold text-sm text-ms-ink">L03 · Mark External Access &amp; Commercial Servicing</div>
+              <label className="flex items-center gap-2 p-2.5 bg-ms-surface-secondary border border-ms-border cursor-pointer">
                 <input
                   type="checkbox"
                   checked={config.entrancesPermitted}
@@ -521,11 +521,11 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                 <span>Permitted external road entrance confirmed (uncheck to test invalidation)</span>
               </label>
               <label className="block space-y-1">
-                <span className="text-ms-text-secondary font-semibold">Documentary Access Right</span>
+                <span className="text-ms-secondary font-semibold">Documentary Access Right</span>
                 <select
                   value={config.entranceDocStatus}
                   onChange={(e) => updateConfig({ entranceDocStatus: e.target.value as DocumentaryAccessStatus })}
-                  className="w-full px-2 py-1.5 bg-ms-subtle border border-ms-border rounded text-ms-text"
+                  className="w-full px-2 py-1.5 bg-ms-surface-secondary border border-ms-border text-ms-ink"
                 >
                   <option value="public_dedicated">Public dedicated road</option>
                   <option value="easement_recorded">Recorded access easement</option>
@@ -533,7 +533,7 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                   <option value="assumed">Assumed (no documentary proof)</option>
                 </select>
               </label>
-              <label className="flex items-center gap-2 p-2.5 bg-ms-subtle border border-ms-border rounded cursor-pointer">
+              <label className="flex items-center gap-2 p-2.5 bg-ms-surface-secondary border border-ms-border cursor-pointer">
                 <input
                   type="checkbox"
                   checked={config.includeCommercialServiceLane}
@@ -544,7 +544,7 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                 </span>
               </label>
               {config.includeCommercialServiceLane && (
-                <label className="flex items-center gap-2 p-2.5 bg-ms-subtle border border-ms-border rounded cursor-pointer">
+                <label className="flex items-center gap-2 p-2.5 bg-ms-surface-secondary border border-ms-border cursor-pointer">
                   <input
                     type="checkbox"
                     checked={config.disconnectRearServiceLaneForTest}
@@ -561,14 +561,14 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
 
           {step === 'L04' && (
             <div className="space-y-3">
-              <div className="font-bold text-sm text-ms-text">L04 · Optimisation Priority &amp; Trade-Offs</div>
+              <div className="font-bold text-sm text-ms-ink">L04 · Optimisation Priority &amp; Trade-Offs</div>
               <label className="block space-y-1">
-                <span className="text-ms-text-secondary font-semibold">Ranking Objective</span>
+                <span className="text-ms-secondary font-semibold">Ranking Objective</span>
                 <select
                   aria-label="Optimisation priority"
                   value={config.objective}
                   onChange={(e) => updateConfig({ objective: e.target.value as OptimisationObjective })}
-                  className="w-full px-2 py-1.5 bg-ms-subtle border border-ms-border rounded text-ms-text"
+                  className="w-full px-2 py-1.5 bg-ms-surface-secondary border border-ms-border text-ms-ink"
                 >
                   <option value="max_compliant_yield">Maximum compliant plot yield</option>
                   <option value="min_road_area">Minimum road reserve area</option>
@@ -581,22 +581,22 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <label className="space-y-1">
-                  <span className="text-ms-text-secondary">Road Rate / m (optional)</span>
+                  <span className="text-ms-secondary">Road Rate / m (optional)</span>
                   <input
                     type="number"
                     placeholder="e.g. 250000"
                     value={config.roadCostPerLinearM}
                     onChange={(e) => updateConfig({ roadCostPerLinearM: e.target.value })}
-                    className="w-full px-2 py-1.5 font-mono bg-ms-subtle border border-ms-border rounded text-ms-text"
+                    className="w-full px-2 py-1.5 font-mono bg-ms-surface-secondary border border-ms-border text-ms-ink"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-ms-text-secondary">Currency</span>
+                  <span className="text-ms-secondary">Currency</span>
                   <input
                     type="text"
                     value={config.costCurrency}
                     onChange={(e) => updateConfig({ costCurrency: e.target.value })}
-                    className="w-full px-2 py-1.5 font-mono bg-ms-subtle border border-ms-border rounded text-ms-text"
+                    className="w-full px-2 py-1.5 font-mono bg-ms-surface-secondary border border-ms-border text-ms-ink"
                   />
                 </label>
               </div>
@@ -608,14 +608,14 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
 
           {step === 'L05' && (
             <div className="space-y-3">
-              <div className="font-bold text-sm text-ms-text">L05 · Per-Plot Connected Access Audit</div>
+              <div className="font-bold text-sm text-ms-ink">L05 · Per-Plot Connected Access Audit</div>
               <label className="block space-y-1">
-                <span className="text-ms-text-secondary font-semibold">Inspect Proposed Plot</span>
+                <span className="text-ms-secondary font-semibold">Inspect Proposed Plot</span>
                 <select
                   aria-label="Select proposed plot to inspect"
                   value={inspectedLot?.id ?? ''}
                   onChange={(e) => setSelectedLotId(e.target.value)}
-                  className="w-full px-2 py-1.5 font-mono bg-ms-subtle border border-ms-border rounded text-ms-text"
+                  className="w-full px-2 py-1.5 font-mono bg-ms-surface-secondary border border-ms-border text-ms-ink"
                 >
                   {buildableLots.map((l) => (
                     <option key={l.id} value={l.id}>
@@ -625,30 +625,30 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                 </select>
               </label>
               {inspectedLot && (
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded space-y-2">
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-ms-text">{inspectedLot.label}</span>
+                    <span className="font-bold text-ms-ink">{inspectedLot.label}</span>
                     <Badge tone={inspectedLot.overallStatus === 'connected_in_model' ? 'success' : 'error'}>
                       {inspectedLot.overallStatus}
                     </Badge>
                   </div>
-                  <div className="font-mono text-[11px] text-ms-text-secondary">
+                  <div className="font-mono text-[11px] text-ms-secondary">
                     Area: {formatArea(inspectedLot.areaM2, areaUnit)} · Contiguous frontage: {inspectedLot.contiguousFrontageM} m
                   </div>
                   <div className="space-y-1.5">
                     {inspectedLot.modeChecks.map((mc) => (
-                      <div key={mc.mode} className="p-2 bg-ms-surface border border-ms-border rounded text-[11px]">
-                        <div className="flex items-center justify-between font-semibold text-ms-text">
+                      <div key={mc.mode} className="p-2 bg-ms-surface border border-ms-border text-[11px]">
+                        <div className="flex items-center justify-between font-semibold text-ms-ink">
                           <span>{mc.mode}</span>
                           <span className="font-mono">{mc.status}</span>
                         </div>
-                        <div className="text-ms-text-secondary mt-0.5">{mc.reason}</div>
+                        <div className="text-ms-secondary mt-0.5">{mc.reason}</div>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
-              <div className="text-[11px] text-ms-text-secondary">
+              <div className="text-[11px] text-ms-secondary">
                 Exceptions in active layout: <strong>{exceptionLots.length}</strong> plot(s).
               </div>
               <Button size="sm" variant="primary" className="w-full" onClick={() => setStep('L06')}>
@@ -659,13 +659,13 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
 
           {step === 'L06' && (
             <div className="space-y-3">
-              <div className="font-bold text-sm text-ms-text">L06 · Refine Road Reserve &amp; Orientation</div>
+              <div className="font-bold text-sm text-ms-ink">L06 · Refine Road Reserve &amp; Orientation</div>
               <label className="block space-y-1">
-                <span className="text-ms-text-secondary">Entrance Edge</span>
+                <span className="text-ms-secondary">Entrance Edge</span>
                 <select
                   value={config.entranceSide}
                   onChange={(e) => updateConfig({ entranceSide: e.target.value as GuidedConfigState['entranceSide'] })}
-                  className="w-full px-2 py-1.5 bg-ms-subtle border border-ms-border rounded text-ms-text"
+                  className="w-full px-2 py-1.5 bg-ms-surface-secondary border border-ms-border text-ms-ink"
                 >
                   <option value="south">South edge</option>
                   <option value="north">North edge</option>
@@ -674,7 +674,7 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="text-ms-text-secondary">Road Reserve Width (m)</span>
+                <span className="text-ms-secondary">Road Reserve Width (m)</span>
                 <input
                   type="range"
                   min={5}
@@ -684,13 +684,13 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                   onChange={(e) => updateConfig({ roadWidthM: Number(e.target.value) })}
                   className="w-full"
                 />
-                <span className="font-mono text-ms-text">{config.roadWidthM} m</span>
+                <span className="font-mono text-ms-ink">{config.roadWidthM} m</span>
               </label>
               {activeAlt && activeAlt.repairSuggestions.length > 0 && (
-                <div className="p-2.5 bg-ms-subtle border border-ms-border rounded space-y-1.5">
-                  <div className="font-semibold text-ms-text">Suggested Repairs</div>
+                <div className="p-2.5 bg-ms-surface-secondary border border-ms-border space-y-1.5">
+                  <div className="font-semibold text-ms-ink">Suggested Repairs</div>
                   {activeAlt.repairSuggestions.map((s, idx) => (
-                    <div key={idx} className="text-[11px] text-ms-text-secondary">• {s}</div>
+                    <div key={idx} className="text-[11px] text-ms-secondary">• {s}</div>
                   ))}
                   {config.disconnectRearServiceLaneForTest && (
                     <Button
@@ -711,14 +711,14 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
 
           {step === 'L07' && (
             <div className="space-y-3">
-              <div className="font-bold text-sm text-ms-text">L07 · Save Offline Concept or Commit Linked Children</div>
+              <div className="font-bold text-sm text-ms-ink">L07 · Save Offline Concept or Commit Linked Children</div>
               <label className="block space-y-1">
-                <span className="text-ms-text-secondary">Concept Draft Name</span>
+                <span className="text-ms-secondary">Concept Draft Name</span>
                 <input
                   type="text"
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-ms-subtle border border-ms-border rounded text-ms-text"
+                  className="w-full px-2.5 py-1.5 bg-ms-surface-secondary border border-ms-border text-ms-ink"
                 />
               </label>
               <Button size="sm" variant="secondary" className="w-full" onClick={handleSaveConceptDraft}>
@@ -726,9 +726,9 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
               </Button>
 
               {onCommitLotsToPortfolio ? (
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded space-y-2">
-                  <div className="font-semibold text-ms-text">Create Linked Child Parcels</div>
-                  <p className="text-[11px] text-ms-text-secondary">
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border space-y-2">
+                  <div className="font-semibold text-ms-ink">Create Linked Child Parcels</div>
+                  <p className="text-[11px] text-ms-secondary">
                     Preserves the parent parcel and tags children so portfolio area is never double-counted. Blocked automatically if any lot lacks connected access.
                   </p>
                   {!confirmCommitArmed ? (
@@ -748,19 +748,19 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="p-2.5 bg-ms-subtle border border-ms-border rounded text-[11px] text-ms-text-secondary">
+                <div className="p-2.5 bg-ms-surface-secondary border border-ms-border text-[11px] text-ms-secondary">
                   Read-only / local planning mode: save offline concept drafts freely; committing shared workspace parcels requires editor permission.
                 </div>
               )}
 
               {savedDrafts.length > 0 && (
                 <div className="space-y-1">
-                  <div className="font-semibold text-ms-text">Saved Offline Drafts ({savedDrafts.length})</div>
+                  <div className="font-semibold text-ms-ink">Saved Offline Drafts ({savedDrafts.length})</div>
                   {savedDrafts.slice(0, 4).map((d) => (
-                    <div key={d.id} className="p-2 bg-ms-subtle border border-ms-border rounded flex items-center justify-between gap-2">
+                    <div key={d.id} className="p-2 bg-ms-surface-secondary border border-ms-border flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-semibold text-ms-text truncate">{d.name}</div>
-                        <div className="text-[10px] font-mono text-ms-text-muted">
+                        <div className="font-semibold text-ms-ink truncate">{d.name}</div>
+                        <div className="text-[11px] font-mono text-ms-muted">
                           {d.strategyLabel} · {d.lotCount} plots · {d.profileLabel}
                         </div>
                       </div>
@@ -779,8 +779,8 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
 
           {step === 'L08' && activeAlt && (
             <div className="space-y-3">
-              <div className="font-bold text-sm text-ms-text">L08 · Issue Concept Plan &amp; Schedule</div>
-              <div className="p-3 bg-ms-subtle border border-ms-border rounded space-y-1 text-[11px] font-mono">
+              <div className="font-bold text-sm text-ms-ink">L08 · Issue Concept Plan &amp; Schedule</div>
+              <div className="p-3 bg-ms-surface-secondary border border-ms-border space-y-1 text-[11px] font-mono">
                 <div>Parent: {activeParcel.revision.alias}</div>
                 <div>Profile: {pinnedSnapshot.label} ({pinnedSnapshot.profileId} v{pinnedSnapshot.version})</div>
                 <div>Layout: {activeAlt.label}</div>
@@ -788,7 +788,7 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                 <div>Gross: {formatArea(activeAlt.grossAreaM2, areaUnit)} · Yield: {activeAlt.netPlotYieldPct}%</div>
                 <div>Reconciled: {activeAlt.reconciled ? 'PASS' : 'FAIL'} (Δ {activeAlt.reconciliationDeltaM2} m²)</div>
               </div>
-              <p className="text-[11px] text-ms-text-secondary">
+              <p className="text-[11px] text-ms-secondary">
                 Indicative planning concept only. Geometry reachability does not establish legal road access, title, or governmental planning approval.
               </p>
               <div className="flex gap-2">
@@ -817,14 +817,14 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                     setSelectedScenarioId(alt.scenarioId);
                     setSelectedLotId(null);
                   }}
-                  className={`p-3 rounded-lg border text-left transition-colors cursor-pointer space-y-1.5 ${
+                  className={`p-3 border text-left transition-colors cursor-pointer space-y-1.5 ${
                     selected
-                      ? 'bg-ms-selected border-ms-brand ring-1 ring-ms-brand'
-                      : 'bg-ms-surface border-ms-border hover:bg-ms-subtle'
+                      ? 'bg-ms-brand-subtle border-ms-brand ring-1 ring-ms-brand'
+                      : 'bg-ms-surface border-ms-border hover:bg-ms-surface-secondary'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-bold text-ms-text truncate">{alt.label}</span>
+                    <span className="text-xs font-bold text-ms-ink truncate">{alt.label}</span>
                     {alt.recommended ? (
                       <Badge tone="success">
                         <Sparkles className="w-3 h-3 mr-0.5 inline" /> Recommended
@@ -835,19 +835,19 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                       <Badge tone="error">Not eligible</Badge>
                     )}
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px] text-ms-text">
+                  <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px] text-ms-ink">
                     <div>Plots: <strong>{alt.totalProposedLots}</strong></div>
                     <div>Yield: <strong>{alt.netPlotYieldPct}%</strong></div>
                     <div>Connected: <strong>{alt.connectedLotsCount}/{alt.totalProposedLots}</strong></div>
                     <div>Roads: <strong>{formatLength(alt.totalRoadLengthM, lengthUnit)}</strong></div>
                   </div>
                   {alt.recommendationReason && (
-                    <div className="text-[11px] text-ms-text-secondary line-clamp-2">
+                    <div className="text-[11px] text-ms-secondary line-clamp-2">
                       {alt.recommendationReason}
                     </div>
                   )}
                   {alt.rejectionReasons.length > 0 && (
-                    <div className="text-[11px] text-ms-danger line-clamp-2">
+                    <div className="text-[11px] text-ms-error line-clamp-2">
                       {alt.rejectionReasons[0]}
                     </div>
                   )}
@@ -858,69 +858,69 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
 
           {/* Active Alternative Area Reconciliation & Network Visual Table */}
           {activeAlt && (
-            <div className="bg-ms-surface border border-ms-border rounded-lg p-4 space-y-3">
+            <div className="bg-ms-surface border border-ms-border p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ms-border pb-2">
                 <div className="flex items-center gap-2">
                   <Route className="w-4 h-4 text-ms-brand-fg" />
-                  <span className="text-sm font-bold text-ms-text">{activeAlt.label}</span>
+                  <span className="text-sm font-bold text-ms-ink">{activeAlt.label}</span>
                   <Badge tone={activeAlt.reconciled ? 'success' : 'error'}>
                     {activeAlt.reconciled ? 'Area Reconciled' : 'Area Discrepancy'}
                   </Badge>
                 </div>
-                <span className="text-[11px] font-mono text-ms-text-muted">
+                <span className="text-[11px] font-mono text-ms-muted">
                   Computed in {activeAlt.computeMs} ms · Connected graph v3.3
                 </span>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-xs">
-                <div className="p-2 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[10px] text-ms-text-muted">Gross Area</div>
-                  <div className="font-bold text-ms-text">{formatArea(activeAlt.grossAreaM2, areaUnit)}</div>
+                <div className="p-2 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-muted">Gross Area</div>
+                  <div className="font-bold text-ms-ink">{formatArea(activeAlt.grossAreaM2, areaUnit)}</div>
                 </div>
-                <div className="p-2 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[10px] text-ms-text-muted">Plots Area</div>
-                  <div className="font-bold text-ms-text">{formatArea(activeAlt.totalLotsAreaM2, areaUnit)}</div>
+                <div className="p-2 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-muted">Plots Area</div>
+                  <div className="font-bold text-ms-ink">{formatArea(activeAlt.totalLotsAreaM2, areaUnit)}</div>
                 </div>
-                <div className="p-2 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[10px] text-ms-text-muted">Road Reserve</div>
-                  <div className="font-bold text-ms-text">{formatArea(activeAlt.roadReserveAreaM2, areaUnit)}</div>
+                <div className="p-2 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-muted">Road Reserve</div>
+                  <div className="font-bold text-ms-ink">{formatArea(activeAlt.roadReserveAreaM2, areaUnit)}</div>
                 </div>
-                <div className="p-2 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[10px] text-ms-text-muted">Public Space</div>
-                  <div className="font-bold text-ms-text">{formatArea(activeAlt.sharedSpaceAreaM2, areaUnit)}</div>
+                <div className="p-2 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-muted">Public Space</div>
+                  <div className="font-bold text-ms-ink">{formatArea(activeAlt.sharedSpaceAreaM2, areaUnit)}</div>
                 </div>
-                <div className="p-2 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[10px] text-ms-text-muted">Residual</div>
-                  <div className="font-bold text-ms-text">{formatArea(activeAlt.residualAreaM2, areaUnit)}</div>
+                <div className="p-2 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-muted">Residual</div>
+                  <div className="font-bold text-ms-ink">{formatArea(activeAlt.residualAreaM2, areaUnit)}</div>
                 </div>
-                <div className="p-2 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[10px] text-ms-text-muted">Net Yield</div>
-                  <div className="font-bold text-ms-text">{activeAlt.netPlotYieldPct}%</div>
+                <div className="p-2 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-muted">Net Yield</div>
+                  <div className="font-bold text-ms-ink">{activeAlt.netPlotYieldPct}%</div>
                 </div>
               </div>
 
               {activeAlt.rejectionReasons.length > 0 && (
-                <div className="p-3 bg-ms-subtle border border-ms-danger/50 rounded text-xs space-y-1">
-                  <div className="flex items-center gap-1.5 font-bold text-ms-danger">
+                <div className="p-3 bg-ms-surface-secondary border border-ms-error/50 text-xs space-y-1">
+                  <div className="flex items-center gap-1.5 font-bold text-ms-error">
                     <AlertTriangle className="w-4 h-4" /> Layout Excluded from Recommendation
                   </div>
                   {activeAlt.rejectionReasons.map((r, i) => (
-                    <div key={i} className="text-ms-text">{r}</div>
+                    <div key={i} className="text-ms-ink">{r}</div>
                   ))}
                 </div>
               )}
 
               {activeAlt.warnings.length > 0 && (
-                <div className="p-2.5 bg-ms-subtle border border-ms-border rounded text-xs text-ms-text-secondary flex items-start gap-2">
+                <div className="p-2.5 bg-ms-surface-secondary border border-ms-border text-xs text-ms-secondary flex items-start gap-2">
                   <ShieldAlert className="w-4 h-4 text-ms-brand-fg shrink-0 mt-0.5" />
                   <div>{activeAlt.warnings.join(' ')}</div>
                 </div>
               )}
 
               {/* Compact per-plot schedule */}
-              <div className="overflow-x-auto max-h-56 border border-ms-border rounded">
+              <div className="overflow-x-auto max-h-56 border border-ms-border ">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-ms-subtle text-ms-text-secondary sticky top-0">
+                  <thead className="bg-ms-surface-secondary text-ms-secondary sticky top-0">
                     <tr>
                       <th className="px-2.5 py-1.5">Plot</th>
                       <th className="px-2.5 py-1.5">Use</th>
@@ -937,20 +937,20 @@ export const GuidedSubdivisionPanel: React.FC<GuidedSubdivisionPanelProps> = ({
                           setSelectedLotId(lot.id);
                           setStep('L05');
                         }}
-                        className={`cursor-pointer hover:bg-ms-subtle ${
-                          inspectedLot?.id === lot.id ? 'bg-ms-selected' : ''
+                        className={`cursor-pointer hover:bg-ms-surface-secondary ${
+                          inspectedLot?.id === lot.id ? 'bg-ms-brand-subtle' : ''
                         }`}
                       >
-                        <td className="px-2.5 py-1.5 font-semibold text-ms-text">{lot.label}</td>
-                        <td className="px-2.5 py-1.5 text-ms-text-secondary">{lot.useCode}</td>
-                        <td className="px-2.5 py-1.5 text-ms-text">{formatArea(lot.areaM2, areaUnit)}</td>
-                        <td className="px-2.5 py-1.5 text-ms-text">{lot.contiguousFrontageM.toFixed(2)} m</td>
+                        <td className="px-2.5 py-1.5 font-semibold text-ms-ink">{lot.label}</td>
+                        <td className="px-2.5 py-1.5 text-ms-secondary">{lot.useCode}</td>
+                        <td className="px-2.5 py-1.5 text-ms-ink">{formatArea(lot.areaM2, areaUnit)}</td>
+                        <td className="px-2.5 py-1.5 text-ms-ink">{lot.contiguousFrontageM.toFixed(2)} m</td>
                         <td className="px-2.5 py-1.5">
                           <span className="inline-flex items-center gap-1">
                             {lot.overallStatus === 'connected_in_model' ? (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              <CheckCircle2 className="w-3.5 h-3.5 text-ms-success" />
                             ) : (
-                              <AlertTriangle className="w-3.5 h-3.5 text-ms-danger" />
+                              <AlertTriangle className="w-3.5 h-3.5 text-ms-error" />
                             )}
                             {lot.overallStatus}
                           </span>

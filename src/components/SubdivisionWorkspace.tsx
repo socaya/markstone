@@ -339,17 +339,17 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
 
   return (
     <div className="space-y-3 h-full">
-      <div className="bg-ms-surface border border-ms-border rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-ms-surface border border-ms-border px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5" role="tablist" aria-label="Subdivision planner mode">
           <button
             type="button"
             role="tab"
             aria-selected={plannerTab === 'guided'}
             onClick={() => setPlannerTab('guided')}
-            className={`px-3 py-1.5 rounded text-xs font-semibold cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-semibold cursor-pointer ${
               plannerTab === 'guided'
-                ? 'bg-ms-brand text-ms-brand-on border border-ms-brand-edge'
-                : 'bg-ms-subtle text-ms-text-secondary hover:text-ms-text'
+                ? 'bg-ms-brand text-ms-brand-fg border border-ms-brand-edge'
+                : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
             }`}
           >
             Guided Subdivision &amp; Road Access (L01–L08)
@@ -359,16 +359,16 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
             role="tab"
             aria-selected={plannerTab === 'cad'}
             onClick={() => setPlannerTab('cad')}
-            className={`px-3 py-1.5 rounded text-xs font-semibold cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-semibold cursor-pointer ${
               plannerTab === 'cad'
-                ? 'bg-ms-brand text-ms-brand-on border border-ms-brand-edge'
-                : 'bg-ms-subtle text-ms-text-secondary hover:text-ms-text'
+                ? 'bg-ms-brand text-ms-brand-fg border border-ms-brand-edge'
+                : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
             }`}
           >
             CAD / DXF / Shapefile Studio
           </button>
         </div>
-        <span className="text-[11px] text-ms-text-secondary">
+        <span className="text-[11px] text-ms-secondary">
           Connected-graph access validation · Parent holding preserved without area double-counting
         </span>
       </div>
@@ -478,7 +478,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                   onClick={() => setLayoutPreset(p.id)}
                   className={`py-1 text-[11px] font-medium ${
                     layoutPreset === p.id
-                      ? 'bg-ms-ink text-white'
+                      ? 'bg-ms-rail-bg text-ms-rail-text border border-ms-rail-border'
                       : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
                   }`}
                 >
@@ -777,7 +777,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={handleSaveLotsAsParcels}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-ms-brand text-ms-brand-fg font-semibold font-medium hover:bg-ms-brand-hover"
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-ms-brand text-ms-brand-fg font-semibold hover:bg-ms-brand-hover"
               >
                 <PlusCircle className="w-3.5 h-3.5" />
                 Commit All {activeFullLots.length} Active Lots to Portfolio
@@ -891,12 +891,12 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                     lot.kind === 'road'
                       ? '#4b5563'
                       : isGreen
-                        ? '#15803d'
+                        ? '#35662C'
                         : lot.kind === 'residual'
-                          ? '#b45309'
+                          ? '#B44200'
                           : !lot.hasRoadAccess
-                            ? '#b91c1c'
-                            : '#2f6f55';
+                            ? '#AD2637'
+                            : '#35662C';
 
                   const minPxX = Math.min(...pts.map((p) => p[0]));
                   const maxPxX = Math.max(...pts.map((p) => p[0]));
@@ -931,7 +931,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                         <path
                           d={setbackPath}
                           fill="none"
-                          stroke="#0284c7"
+                          stroke="#2354AC"
                           strokeWidth={0.9}
                           strokeDasharray="3 2"
                         />
@@ -979,7 +979,7 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
 
               <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 bg-ms-surface/95 text-[11px] text-ms-secondary flex items-center gap-3">
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 bg-[#2f6f55]/30 inline-block" />
+                  <span className="w-2.5 h-2.5 bg-[#35662C]/30 inline-block" />
                   Served Lot
                 </span>
                 <span className="inline-flex items-center gap-1">
@@ -987,11 +987,11 @@ export const SubdivisionWorkspace: React.FC<SubdivisionWorkspaceProps> = ({
                   Road Corridor
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 bg-[#15803d]/30 inline-block" />
+                  <span className="w-2.5 h-2.5 bg-[#35662C]/30 inline-block" />
                   Park / Utility
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 bg-[#b45309]/25 inline-block" />
+                  <span className="w-2.5 h-2.5 bg-[#B44200]/25 inline-block" />
                   Residual
                 </span>
               </div>

@@ -367,10 +367,29 @@ function buildOpenApiSpec(baseUrl: string) {
 
 export async function createMarkstoneApp(options: { attachFrontend?: boolean } = {}) {
   const app = express();
-  // Don't fingerprint the server to callers.
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=()');
+    if (IS_PROD) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
   app.use(express.json({ limit: '12mb' }));
+
+  interface PublicInquiryRecord {
+    referenceId: string;
+    name: string;
+    email: string;
+    organisation?: string;
+    topic: string;
+    message: string;
+    submittedAt: string;
+  }
+  const publicInquiries: PublicInquiryRecord[] = [];
 
   // In-memory operational cache (always backed by PostgreSQL when SQL_* env vars are active)
   const parcelStore = new Map<string, PublishedEntry>();
@@ -565,9 +584,9 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
   app.use('/api/v2', optionalFirebaseAuth);
 
   // ==========================================================================
-  // Health, OpenAPI & Session Bootstrap
+  // Health, OpenAPI, Public Inquiries & Session Bootstrap
   // ==========================================================================
-  app.get('/api/v1/health', (_req, res) => {
+  const healthHandler = (_req: Request, res: Response) => {
     res.json({
       status: 'ok',
       service: 'markstone-api',
@@ -580,12 +599,10 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
       publishedParcels: parcelStore.size,
       timestamp: new Date().toISOString(),
     });
-  });
+  };
+  app.get('/api/health', healthHandler);
+  app.get('/api/v1/health', healthHandler);
 
-  // Deep readiness probe — nginx + external uptime checks hit this. Returns 503
-  // if the Postgres pool can't answer `SELECT 1` within 2 seconds, which is the
-  // signal to drain traffic. `/api/v1/health` stays liveness-only (always 200
-  // if the process is up) so systemd / nginx can distinguish the two.
   app.get('/ready', async (_req, res) => {
     const started = Date.now();
     if (!isPostgresConfigured()) {
@@ -609,6 +626,87 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
         elapsedMs: Date.now() - started,
       });
     }
+  });
+
+  const ALLOWED_INQUIRY_TOPICS = new Set([
+    'demo',
+    'enterprise',
+    'pricing',
+    'mobile',
+    'api',
+    'support',
+    'partnership',
+  ]);
+
+  app.post('/api/v1/public/inquiries', (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const organisation =
+      typeof body.organisation === 'string' && body.organisation.trim()
+        ? body.organisation.trim().slice(0, 160)
+        : undefined;
+    const rawTopic = typeof body.topic === 'string' ? body.topic.trim().toLowerCase() : 'demo';
+    const topic = ALLOWED_INQUIRY_TOPICS.has(rawTopic) ? rawTopic : 'demo';
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
+
+    if (name.length < 2 || name.length > 120) {
+      return res.status(400).json({
+        error: 'Name must be between 2 and 120 characters.',
+        code: 'INVALID_NAME',
+      });
+    }
+    if (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        error: 'Please provide a valid email address.',
+        code: 'INVALID_EMAIL',
+      });
+    }
+    if (message.length < 10 || message.length > 2000) {
+      return res.status(400).json({
+        error: 'Message must be between 10 and 2000 characters.',
+        code: 'INVALID_MESSAGE',
+      });
+    }
+
+    const referenceId = `INQ-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const submittedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const record: PublicInquiryRecord = {
+      referenceId,
+      name,
+      email,
+      organisation,
+      topic,
+      message,
+      submittedAt,
+    };
+    publicInquiries.unshift(record);
+    if (publicInquiries.length > 200) publicInquiries.length = 200;
+
+    recordAudit({
+      workspaceId: 'ws-meridian',
+      actor: email,
+      actorRole: 'public_visitor',
+      action: 'public.inquiry.submitted',
+      resourceType: 'inquiry',
+      resourceId: referenceId,
+      outcome: 'allowed',
+      detail: `Public SaaS ${topic} inquiry received from ${name}${organisation ? ` (${organisation})` : ''}.`,
+    });
+
+    return res.status(201).json({
+      ok: true,
+      referenceId,
+      submittedAt,
+      topic,
+    });
+  });
+
+  app.get('/api/v1/public/inquiries', requireScope('audit:read'), (_req, res) => {
+    res.json({
+      count: publicInquiries.length,
+      inquiries: publicInquiries,
+    });
   });
 
   app.get('/api/v1/openapi.json', (req, res) => {
@@ -3399,9 +3497,6 @@ export async function createMarkstoneApp(options: { attachFrontend?: boolean } =
       app.use(vite.middlewares);
     } else {
       const distDir = path.resolve(__dirname, 'dist');
-      // Vite emits hashed filenames under /assets, so they are safe to cache
-      // for a year; the SPA entry (index.html) must never be cached so new
-      // deploys are picked up instantly.
       app.use(
         '/assets',
         express.static(path.join(distDir, 'assets'), {

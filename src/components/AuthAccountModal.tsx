@@ -83,16 +83,16 @@ export const AuthAccountModal: React.FC<Props> = ({
         {error && <NoticeBanner tone="error">{error}</NoticeBanner>}
 
         {user ? (
-          <div className="bg-ms-surface-secondary rounded-[6px] p-3 space-y-2">
+          <div className="bg-ms-surface-secondary p-3 space-y-2">
             <div className="flex items-center gap-2.5">
               {user.photoURL ? (
                 <img
                   src={user.photoURL}
                   alt={user.displayName ?? 'User'}
-                  className="w-9 h-9 rounded-full object-cover"
+                  className="w-9 h-9 object-cover"
                 />
               ) : (
-                <div className="w-9 h-9 rounded-full bg-ms-brand text-ms-brand-fg font-bold flex items-center justify-center text-sm">
+                <div className="w-9 h-9 bg-ms-brand text-ms-brand-fg font-bold flex items-center justify-center text-[14px]">
                   {(user.email ?? 'U')[0].toUpperCase()}
                 </div>
               )}
@@ -109,7 +109,7 @@ export const AuthAccountModal: React.FC<Props> = ({
             </div>
           </div>
         ) : (
-          <div className="bg-ms-surface-secondary rounded-[6px] p-3 space-y-2 text-[12px]">
+          <div className="bg-ms-surface-secondary p-3 space-y-2 text-[12px]">
             <div className="font-semibold text-ms-ink">Offline-First Local Mode Active</div>
             <p className="text-ms-secondary leading-relaxed">
               Markstone works completely offline without mandatory login and syncs to your workspace
@@ -133,7 +133,7 @@ export const AuthAccountModal: React.FC<Props> = ({
           </div>
         )}
 
-        <div className="bg-ms-surface-secondary rounded-[6px] p-3 space-y-2 text-[12px]">
+        <div className="bg-ms-surface-secondary p-3 space-y-2 text-[12px]">
           <div className="flex items-center justify-between">
             <span className="text-ms-muted">Active Workspace</span>
             <span className="font-semibold text-ms-ink">{workspaceName}</span>
@@ -179,7 +179,7 @@ export const AuthAccountModal: React.FC<Props> = ({
               perms.map((p) => (
                 <span
                   key={p}
-                  className="px-1.5 py-0.5 rounded bg-ms-surface-secondary font-mono text-[11px] text-ms-secondary"
+                  className="px-1.5 py-0.5 bg-ms-surface-secondary font-mono text-[11px] text-ms-secondary"
                 >
                   {p}
                 </span>

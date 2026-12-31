@@ -157,7 +157,7 @@ const ColumnVisibilityMenu = <Row,>({
         <Columns3 className="w-3.5 h-3.5" />
         Columns
         {hidden.size > 0 && (
-          <span className="ml-1 px-1 text-[10px] font-semibold bg-ms-brand text-ms-brand-fg font-semibold">
+          <span className="ml-1 px-1 text-[11px] font-semibold bg-ms-brand text-ms-brand-fg font-semibold">
             {configurableColumns.length - hidden.size}/{configurableColumns.length}
           </span>
         )}

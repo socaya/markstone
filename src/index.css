@@ -2,15 +2,10 @@
 @import "./styles/markstone.css";
 
 /*
- * Markstone type system — Arial-family only, no imported web fonts.
- * See /memory/feedback_ui_rules.md: product must feel like a working
- * professional tool, not a generative demo. All custom web fonts (Manrope,
- * Inter, DM Mono) were removed on 2026-12-31.
- */
-
-/*
- * Semantic bridge from Markstone Brand v2.1 (--msb-*) to existing Tailwind tokens (--ms-*).
- * Every role derives from brand/Markstone/Theme/roles.json via ./styles/markstone.css.
+ * Markstone typography & calm flat surface system.
+ * Arial-family only (zero imported web fonts), Markstone brand palette only,
+ * borderless tonal layering and zero decorative corner radii for a calm,
+ * legible, professional surveying workspace.
  */
 :root,
 :root[data-theme="light"] {
@@ -20,7 +15,7 @@
   --ms-brand-fg: var(--msb-on-action);
   --ms-brand-edge: var(--msb-action-edge);
   --ms-brand-subtle: var(--msb-selected);
-  --ms-brand-border: var(--msb-action-edge);
+  --ms-brand-border: var(--msb-divider);
   --ms-link: var(--msb-link);
   --ms-focus: var(--msb-focus);
 
@@ -37,7 +32,7 @@
   --ms-rail-text: var(--msb-on-navigation);
   --ms-rail-muted: #d2d5d8;
 
-  /* Light Workspace Canvas & Panels */
+  /* Light Workspace Canvas & Calm Tonal Panels */
   --ms-canvas: var(--msb-canvas);
   --ms-topbar: var(--msb-surface);
   --ms-surface: var(--msb-surface);
@@ -47,8 +42,8 @@
   --ms-text-secondary: var(--msb-secondary);
   --ms-text-muted: var(--msb-secondary);
 
-  --ms-border: var(--msb-divider);
-  --ms-border-strong: var(--msb-outline);
+  --ms-border: transparent;
+  --ms-border-strong: var(--msb-divider);
   --ms-hairline: var(--msb-divider);
 
   /* Semantic Status States (WCAG AA Verified) */
@@ -58,6 +53,8 @@
   --ms-warning-subtle: var(--msb-selected);
   --ms-error: var(--msb-error);
   --ms-error-subtle: #fbeaea;
+  --ms-danger: var(--msb-danger);
+  --ms-danger-fg: var(--msb-on-danger);
   --ms-info: var(--msb-info);
   --ms-info-subtle: #eaf0fa;
 
@@ -68,16 +65,16 @@
   --ms-casing: var(--msb-casing);
   --ms-halo: var(--msb-halo);
 
-  /* Spatial Geometry & Radii */
-  --ms-radius-sm: 4px;
-  --ms-radius-md: 6px;
-  --ms-radius-lg: 8px;
+  /* Spatial Geometry — Flat zero-radius architecture */
+  --ms-radius-sm: 0px;
+  --ms-radius-md: 0px;
+  --ms-radius-lg: 0px;
   --ms-sidebar-expanded: 214px;
   --ms-sidebar-collapsed: 56px;
-  --ms-topbar-height: 44px;
-  --ms-explorer-nav-height: 66px;
-  --ms-explorer-ribbon-height: 57px;
-  --ms-explorer-status-height: 37px;
+  --ms-topbar-height: 48px;
+  --ms-explorer-nav-height: 56px;
+  --ms-explorer-ribbon-height: 52px;
+  --ms-explorer-status-height: 36px;
   --ms-motion-fast: 140ms;
 }
 
@@ -88,7 +85,7 @@
   --ms-brand-fg: var(--msb-on-action);
   --ms-brand-edge: var(--msb-action-edge);
   --ms-brand-subtle: var(--msb-selected);
-  --ms-brand-border: var(--msb-action-edge);
+  --ms-brand-border: var(--msb-divider);
   --ms-link: var(--msb-link);
   --ms-focus: var(--msb-focus);
 
@@ -96,7 +93,7 @@
   --ms-rail-surface: #252c33;
   --ms-rail-hover: #30373f;
   --ms-rail-active: var(--msb-action);
-  --ms-rail-border: #646c75;
+  --ms-rail-border: #393f44;
   --ms-rail-text: var(--msb-on-navigation);
   --ms-rail-muted: #d2d5d8;
 
@@ -109,8 +106,8 @@
   --ms-text-secondary: var(--msb-secondary);
   --ms-text-muted: var(--msb-secondary);
 
-  --ms-border: var(--msb-divider);
-  --ms-border-strong: var(--msb-outline);
+  --ms-border: transparent;
+  --ms-border-strong: var(--msb-divider);
   --ms-hairline: var(--msb-divider);
 
   --ms-success: var(--msb-success);
@@ -119,23 +116,25 @@
   --ms-warning-subtle: var(--msb-selected);
   --ms-error: var(--msb-error);
   --ms-error-subtle: #3e2226;
+  --ms-danger: var(--msb-danger);
+  --ms-danger-fg: var(--msb-on-danger);
   --ms-info: var(--msb-info);
   --ms-info-subtle: #222e44;
 }
 
 @theme {
-  --font-display: Arial, "Helvetica Neue", Helvetica, system-ui, sans-serif;
-  --font-sans: Arial, "Helvetica Neue", Helvetica, system-ui, sans-serif;
+  --font-display: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-sans: Arial, "Helvetica Neue", Helvetica, sans-serif;
   --font-mono: "Courier New", Courier, ui-monospace, monospace;
   --font-code: "Courier New", Courier, ui-monospace, monospace;
 
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
-  --radius-2xl: 12px;
-  --radius-3xl: 16px;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
 
   /* Shared Tailwind color tokens consuming CSS variables */
   --color-ms-brand: var(--ms-brand);
@@ -176,6 +175,8 @@
   --color-ms-warning-subtle: var(--ms-warning-subtle);
   --color-ms-error: var(--ms-error);
   --color-ms-error-subtle: var(--ms-error-subtle);
+  --color-ms-danger: var(--ms-danger);
+  --color-ms-danger-fg: var(--ms-danger-fg);
   --color-ms-info: var(--ms-info);
   --color-ms-info-subtle: var(--ms-info-subtle);
 }
@@ -193,8 +194,8 @@
 
   body {
     font-family: var(--font-sans);
-    font-size: 0.875rem;
-    line-height: 1.48;
+    font-size: 13px;
+    line-height: 1.5;
   }
 
   button,
@@ -209,16 +210,15 @@
     transition:
       background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
       color 140ms cubic-bezier(0.16, 1, 0.3, 1),
-      border-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
-      opacity 140ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+      opacity 140ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  /* Calm borderless tonal inputs */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   select,
   textarea {
-    border: 1px solid var(--msb-divider);
-    border-radius: 6px;
+    border: 0;
+    border-radius: 0px;
     background-color: var(--ms-surface-secondary);
     color: var(--ms-text);
   }
@@ -226,14 +226,14 @@
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):hover,
   select:hover,
   textarea:hover {
-    border-color: var(--msb-outline);
+    background-color: var(--ms-surface-hover);
   }
 
   aside select,
   aside input {
     background-color: var(--ms-rail-surface);
     color: var(--ms-rail-text);
-    border-color: var(--ms-rail-border);
+    border: 0;
   }
 
   h1,
@@ -247,13 +247,13 @@
 
   h1 {
     font-weight: 700;
-    letter-spacing: -0.015em;
-    line-height: 1.22;
+    letter-spacing: -0.01em;
+    line-height: 1.24;
   }
 
   h2 {
     font-weight: 700;
-    letter-spacing: -0.01em;
+    letter-spacing: 0;
     line-height: 1.28;
   }
 
@@ -276,7 +276,7 @@
     font-family: var(--font-code);
   }
 
-  /* High-contrast WCAG 2.2 AA focus ring (3px blue in light, white in dark + crisp separation) */
+  /* High-contrast WCAG 2.2 AA focus ring */
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
@@ -284,17 +284,17 @@
   textarea:focus-visible,
   [tabindex]:focus-visible {
     outline: 2.5px solid var(--msb-focus);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
 
-  /* Charcoal navigation bar ALWAYS uses a white focus outline (even in light mode) */
+  /* Charcoal navigation bar ALWAYS uses a white focus outline */
   .ms-nav-bar a:focus-visible,
   .ms-nav-bar button:focus-visible,
   .ms-nav-bar select:focus-visible,
   aside a:focus-visible,
   aside button:focus-visible {
     outline: 2.5px solid #ffffff;
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
 
   table {
@@ -307,10 +307,13 @@
   }
 }
 
-/* Brand v2.1 Web Map Explorer reference grid layout (Sections 1B & 1C) */
+/* Responsive Map Explorer full-bleed layout */
 .ms-explorer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
+  inline-size: 100%;
+  max-inline-size: 100vw;
   block-size: 100dvh;
   min-block-size: 0;
   overflow: hidden;
@@ -323,11 +326,14 @@
 }
 
 .ms-explorer__body {
-  display: grid;
-  grid-template-columns: var(--layers-width, 254px) minmax(0, 1fr) var(--details-width, 322px);
+  display: flex;
+  flex-direction: row;
+  position: relative;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+  width: 100%;
+  height: 100%;
 }
 
 .ms-explorer__body > * {
@@ -336,7 +342,7 @@
 }
 
 .ms-explorer__map {
-  grid-column: 2;
+  flex: 1 1 0%;
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -347,20 +353,111 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   background-color: var(--msb-surface);
+  flex-shrink: 0;
+}
+
+.ms-resize-handle {
+  width: 6px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  position: relative;
+  background-color: var(--msb-canvas);
+  transition: background-color 140ms ease;
+  touch-action: none;
+  z-index: 15;
+}
+
+.ms-resize-handle::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 2px;
+  width: 2px;
+  background-color: transparent;
+  transition: background-color 140ms ease;
+}
+
+.ms-resize-handle:hover::after,
+.ms-resize-handle[data-dragging='true']::after {
+  background-color: var(--msb-action);
+}
+
+/* Sleek, slim professional scrollbars across all scrollable panels & tables */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--msb-divider) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--msb-divider);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--msb-secondary);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.ms-ribbon-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.ms-ribbon-scroll:hover {
+  scrollbar-color: var(--msb-divider) transparent;
+}
+
+.ms-ribbon-scroll::-webkit-scrollbar {
+  height: 4px;
+}
+
+.ms-ribbon-scroll::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+
+.ms-ribbon-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: var(--msb-divider);
 }
 
 @media (max-width: 1023px) {
-  .ms-explorer__body {
-    grid-template-columns: 0px minmax(0, 1fr) 0px;
+  .ms-resize-handle {
+    display: none;
+  }
+  .ms-explorer__drawer--mobile-left {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: min(320px, 88vw) !important;
+    z-index: 35;
+    box-shadow: 0 12px 32px rgba(25, 31, 36, 0.22);
+  }
+  .ms-explorer__drawer--mobile-right {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: min(360px, 92vw) !important;
+    z-index: 35;
+    box-shadow: 0 12px 32px rgba(25, 31, 36, 0.22);
   }
 }
 
-/* Primary action pill/button helper matching roles.json (ink on orange + actionEdge) */
+/* Primary action button (ink on Signal Orange, flat calm geometry) */
 .ms-btn-action {
   background-color: var(--msb-action);
   color: var(--msb-on-action);
-  border: 1px solid var(--msb-action-edge);
-  border-radius: 6px;
+  border: 0;
+  border-radius: 0px;
   font-weight: 700;
 }
 
@@ -375,13 +472,12 @@
 .ms-btn-action:disabled {
   background-color: var(--msb-disabled);
   color: var(--msb-on-disabled);
-  border-color: var(--msb-divider);
 }
 
 .ms-plane {
   background-color: var(--ms-surface);
-  border: 1px solid var(--msb-divider);
-  border-radius: 6px;
+  border: 0;
+  border-radius: 0px;
 }
 
 .ms-interactive-tile:hover {

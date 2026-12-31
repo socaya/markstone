@@ -223,7 +223,7 @@ export function buildPrintableDeedPlanHtml(params: {
     .join('');
 
   const watermarkBanner = watermarked
-    ? `<div style="background:#fef3c7;border:2px solid #d97706;color:#92400e;padding:10px 14px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:16px;">DRAFT — UNAPPROVED SURVEY OUTPUT · NOT FOR STATUTORY SUBMISSION</div>`
+    ? `<div style="background:#fef3c7;border:2px solid #FF6500;color:#92400e;padding:10px 14px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:16px;">DRAFT — UNAPPROVED SURVEY OUTPUT · NOT FOR STATUTORY SUBMISSION</div>`
     : `<div style="background:#ecfdf5;border:1px solid #059669;color:#065f46;padding:8px 14px;font-weight:600;margin-bottom:16px;">APPROVED REVISION R${rev.versionNumber} · ${escapeHtml(rev.reviewDecision?.reviewerName || rev.authorName)}</div>`;
 
   const watermarkOverlay = watermarked
@@ -383,7 +383,7 @@ function buildRealDeedPlanPdfBytes(params: {
   // Coordinate & Bearing Schedule Table
   ops.push('0.08 0.1 0.14 rg');
   textLine(40, 446, 11, true, 'BOUNDARY CORNER & BEARING SCHEDULE (WGS84 / UTM)');
-  textLine(40, 430, 8.5, true, 'Corner   Latitude       Longitude      UTM Easting / Northing           Bearing    Length');
+  textLine(40, 430, 8.5, true, 'Corner Latitude Longitude UTM Easting / Northing Bearing Length');
   ops.push('q 0.8 0.82 0.85 RG 0.6 w 40 426 m 555 426 l S Q');
 
   let cursorY = 412;

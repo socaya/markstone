@@ -256,14 +256,14 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
         {tie ? (
           <div className="grid grid-cols-2 gap-1.5 text-[11px] tabular-nums bg-ms-surface-secondary p-2">
             <div>
-              <div className="text-[10px] text-ms-muted uppercase">Tie Vector (Station → P1)</div>
+              <div className="text-[11px] text-ms-muted uppercase">Tie Vector (Station → P1)</div>
               <div className="font-mono font-semibold text-ms-ink inline-flex items-center gap-1">
                 <Compass className="w-3 h-3 text-ms-link" />
                 {tie.tieDistanceM.toFixed(2)} m @ {formatBearing(tie.forwardBearingDeg)}
               </div>
             </div>
             <div>
-              <div className="text-[10px] text-ms-muted uppercase">
+              <div className="text-[11px] text-ms-muted uppercase">
                 Arc 1960 UTM {tie.stationArc1960.zone}
                 {tie.stationArc1960.hemisphere}
               </div>
@@ -279,7 +279,7 @@ export const UgandaLandBoardPanel: React.FC<UgandaLandBoardPanelProps> = ({
                 E {tie.stationArc1960.easting.toFixed(2)} / N {tie.stationArc1960.northing.toFixed(2)}
               </span>
               {classifySurveyPointProvenance(tie.station).kind === 'synthetic_sample' && (
-                <span className="px-1.5 py-0.5 rounded bg-ms-warning-subtle text-ms-warning font-bold">
+                <span className="px-1.5 py-0.5 bg-ms-warning-subtle text-ms-warning font-bold">
                   Sample reference · unverified
                 </span>
               )}

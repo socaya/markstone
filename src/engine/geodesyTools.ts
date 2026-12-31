@@ -120,7 +120,7 @@ export function arc1960UtmToWgs84(
 
 // ============================================================================
 // 2. COGO Solvers: Inverse, Direct, Bearing-Bearing & Distance-Distance
-//    Intersection, and 3-Point Tienstra Resection
+// Intersection, and 3-Point Tienstra Resection
 // ============================================================================
 export interface CogoInverseResult {
   distanceM: number;

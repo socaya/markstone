@@ -192,7 +192,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
       )}
 
       {/* Narrow-screen single-column section picker (v3.0 Beyond the mock-ups) */}
-      <div className="lg:hidden bg-ms-surface border border-ms-border rounded-[6px] p-2.5">
+      <div className="lg:hidden bg-ms-surface border border-ms-border p-2.5">
         <label className="block space-y-1">
           <span className="text-[12px] font-semibold text-ms-secondary">Settings section</span>
           <select
@@ -220,7 +220,7 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-[210px_minmax(0,1fr)] gap-3 items-start">
         <nav
           aria-label="Settings sections"
-          className="hidden lg:flex bg-ms-surface border border-ms-border rounded-[6px] p-1.5 flex-col gap-0.5"
+          className="hidden lg:flex bg-ms-surface border border-ms-border p-1.5 flex-col gap-0.5"
         >
           {visibleSections.map((sec) => {
             const meta = SECTION_META[sec];
@@ -368,11 +368,11 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
                     onChange={(e) => onChangeAreaUnit(e.target.value as AreaUnit)}
                     className="w-full h-8 px-2.5 text-ms-ink"
                   >
-                    <option value="ha">Hectares (ha)</option>
-                    <option value="acres">Acres (ac)</option>
-                    <option value="m2">Square Metres (m²)</option>
-                    <option value="decimals">Decimals (dec)</option>
-                    <option value="ft2">Square Feet (ft²)</option>
+                    <option value="ha">Hectares</option>
+                    <option value="acres">Acres</option>
+                    <option value="m2">Square meters (m²)</option>
+                    <option value="decimals">Decimals</option>
+                    <option value="ft2">Square feet</option>
                   </select>
                 </label>
                 <label className="space-y-1">
@@ -382,10 +382,10 @@ export const SettingsHubWorkspace: React.FC<SettingsHubWorkspaceProps> = ({
                     onChange={(e) => onChangeLengthUnit(e.target.value as LengthUnit)}
                     className="w-full h-8 px-2.5 text-ms-ink"
                   >
-                    <option value="m">Metres (m)</option>
-                    <option value="ft">Feet (ft)</option>
-                    <option value="yd">Yards (yd)</option>
-                    <option value="km">Kilometres (km)</option>
+                    <option value="m">Meters</option>
+                    <option value="ft">Feet</option>
+                    <option value="yd">Yards</option>
+                    <option value="km">Kilometers (km)</option>
                   </select>
                 </label>
                 <label className="space-y-1">

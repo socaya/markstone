@@ -50,6 +50,33 @@ export type DeveloperSection =
   | 'gis-packages'
   | 'usage';
 
+export type PublicPageId =
+  | 'home'
+  | 'features'
+  | 'solutions'
+  | 'pricing'
+  | 'mobile'
+  | 'enterprise'
+  | 'contact'
+  | 'login'
+  | 'signup'
+  | 'privacy'
+  | 'terms';
+
+export const ALL_PUBLIC_PAGES: readonly PublicPageId[] = [
+  'home',
+  'features',
+  'solutions',
+  'pricing',
+  'mobile',
+  'enterprise',
+  'contact',
+  'login',
+  'signup',
+  'privacy',
+  'terms',
+] as const;
+
 export const ALL_DEVELOPER_SECTIONS: readonly DeveloperSection[] = [
   'overview',
   'applications',
@@ -233,6 +260,7 @@ export interface CanonicalLocation {
   action?: string;
   settingsSection?: SettingsSection;
   developerSection?: DeveloperSection;
+  publicPage?: PublicPageId;
   // Compatibility fields
   legacyRoute?: NavRoute;
   isLegacyAlias?: boolean;
@@ -1039,6 +1067,63 @@ function safeEncode(id: string): string {
   return encodeURIComponent(id);
 }
 
+const PUBLIC_PAGE_SET: ReadonlySet<string> = new Set(ALL_PUBLIC_PAGES);
+
+export function resolvePublicPageId(segment?: string): PublicPageId {
+  if (!segment) return 'home';
+  const normalized = segment.toLowerCase();
+  if (normalized === 'landing' || normalized === 'public' || normalized === 'index') return 'home';
+  if (normalized === 'signin' || normalized === 'sign-in') return 'login';
+  if (normalized === 'register' || normalized === 'trial' || normalized === 'start') return 'signup';
+  if (normalized === 'platform') return 'features';
+  if (normalized === 'security') return 'enterprise';
+  if (PUBLIC_PAGE_SET.has(normalized)) return normalized as PublicPageId;
+  return 'home';
+}
+
+export function parseBrowserLocation(
+  pathname: string,
+  rawHash: string,
+  defaultWorkspaceId = 'ws-meridian',
+  experience: WorkspaceExperience = 'professional'
+): CanonicalLocation {
+  const cleanedHash = rawHash.replace(/^#\/?/, '').trim();
+  if (cleanedHash) {
+    return parseCanonicalHash(rawHash, defaultWorkspaceId, experience);
+  }
+  const cleanPath = pathname.replace(/^\/+|\/+$/g, '').trim();
+  if (!cleanPath) {
+    return { surface: 'public', destination: 'dashboard', publicPage: 'home' };
+  }
+  const firstSeg = cleanPath.split('/')[0].toLowerCase();
+  if (firstSeg === 'app' || firstSeg === 'workspace') {
+    return { surface: 'workspace', workspaceId: defaultWorkspaceId, destination: 'dashboard' };
+  }
+  if (firstSeg === 'portal' || firstSeg === 'client-portal') {
+    return { surface: 'client-portal', destination: 'dashboard' };
+  }
+  if (firstSeg === 'operator' || firstSeg === 'platform-operator') {
+    return { surface: 'platform-operator', destination: 'dashboard' };
+  }
+  if (firstSeg === 'developer') {
+    return {
+      surface: 'developer',
+      workspaceId: defaultWorkspaceId,
+      destination: 'settings',
+      developerSection: 'overview',
+    };
+  }
+  if (firstSeg === 'public') {
+    const sub = cleanPath.split('/')[1];
+    return { surface: 'public', destination: 'dashboard', publicPage: resolvePublicPageId(sub) };
+  }
+  return {
+    surface: 'public',
+    destination: 'dashboard',
+    publicPage: resolvePublicPageId(firstSeg),
+  };
+}
+
 export function parseCanonicalHash(
   rawHash: string,
   defaultWorkspaceId = 'ws-meridian',
@@ -1046,7 +1131,7 @@ export function parseCanonicalHash(
 ): CanonicalLocation {
   const cleaned = rawHash.replace(/^#\/?/, '').trim();
   if (!cleaned) {
-    return { surface: 'workspace', workspaceId: defaultWorkspaceId, destination: 'dashboard' };
+    return { surface: 'public', destination: 'dashboard', publicPage: 'home' };
   }
 
   const [pathPart, queryPart] = cleaned.split('?');
@@ -1078,8 +1163,23 @@ export function parseCanonicalHash(
   if (segments[0] === 'operator' || segments[0] === 'platform-operator') {
     return { surface: 'platform-operator', destination: 'dashboard' };
   }
-  if (segments[0] === 'public' || segments[0] === 'pricing' || segments[0] === 'landing') {
-    return { surface: 'public', destination: 'dashboard' };
+  if (segments[0] === 'app') {
+    return { surface: 'workspace', workspaceId: defaultWorkspaceId, destination: 'dashboard' };
+  }
+  if (
+    segments[0] === 'public' ||
+    segments[0] === 'landing' ||
+    PUBLIC_PAGE_SET.has(segments[0]?.toLowerCase() ?? '') ||
+    segments[0] === 'signin' ||
+    segments[0] === 'security' ||
+    segments[0] === 'platform'
+  ) {
+    const targetSeg = segments[0] === 'public' ? segments[1] : segments[0];
+    return {
+      surface: 'public',
+      destination: 'dashboard',
+      publicPage: resolvePublicPageId(targetSeg),
+    };
   }
   if (segments[0] === 'developer') {
     const devSec =
@@ -1263,7 +1363,9 @@ export function parseCanonicalHash(
 export function buildCanonicalHash(loc: CanonicalLocation, fallbackWorkspaceId = 'ws-meridian'): string {
   if (loc.surface === 'client-portal') return '#/portal';
   if (loc.surface === 'platform-operator') return '#/operator';
-  if (loc.surface === 'public') return '#/public';
+  if (loc.surface === 'public') {
+    return loc.publicPage && loc.publicPage !== 'home' ? `#/public/${loc.publicPage}` : '#/public';
+  }
 
   const wsId = safeEncode(loc.workspaceId || fallbackWorkspaceId);
   if (loc.surface === 'developer') {

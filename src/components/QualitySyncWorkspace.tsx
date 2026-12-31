@@ -303,11 +303,11 @@ export const QualitySyncWorkspace: React.FC<QualitySyncWorkspaceProps> = ({
   .brand-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
   .header { border-top: 3px solid #FF6500; border-bottom: 2px solid #191F24; padding: 14px 0; display: flex; justify-content: space-between; gap: 16px; }
   .org { font-family: Arial, "Helvetica Neue", Helvetica, sans-serif; font-size: 18px; font-weight: 700; color: #191F24; }
-  .meta { font-family: "Courier New", Courier, monospace; font-size: 11.5px; text-align: right; color: #44484E; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; background: #F4F5F6; border: 1px solid #D2D5D8; padding: 14px; }
-  .k { font-size: 10.5px; color: #44484E; text-transform: uppercase; letter-spacing: 0.04em; }
+  .meta { font-family: "Courier New", Courier, monospace; font-size: 12px; text-align: right; color: #44484E; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; background: #F4F5F6; padding: 14px; }
+  .k { font-size: 11px; color: #44484E; text-transform: uppercase; letter-spacing: 0.04em; }
   .v { font-family: "Courier New", Courier, monospace; font-size: 14px; font-weight: 700; color: #191F24; margin-top: 3px; }
-  .box { background: #FFFFFF; border: 1px solid #D2D5D8; padding: 14px; margin: 16px 0; }
+  .box { background: #FFFFFF; padding: 14px; margin: 16px 0; }
   .seal { margin-top: 28px; padding-top: 16px; border-top: 1px solid #898E94; display: flex; justify-content: space-between; font-size: 12px; }
   .note { margin-top: 20px; font-size: 11px; color: #44484E; }
   @media print {

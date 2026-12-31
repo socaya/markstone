@@ -112,7 +112,7 @@ const ContextMenuPortal: React.FC<{
               <span className="truncate">{item.label}</span>
             </span>
             {item.hint && (
-              <span className="text-[10px] text-ms-muted shrink-0 font-mono">{item.hint}</span>
+              <span className="text-[11px] text-ms-muted shrink-0 font-mono">{item.hint}</span>
             )}
           </button>
         </React.Fragment>

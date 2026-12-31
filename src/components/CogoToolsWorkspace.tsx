@@ -274,19 +274,19 @@ export const CogoToolsWorkspace: React.FC<Props> = ({
             {inverseOut && (
               <div className="grid grid-cols-2 gap-2 mt-3 bg-ms-surface-secondary p-2.5 font-mono text-[12px]">
                 <div>
-                  <div className="text-[10px] text-ms-muted uppercase">Geodesic Distance</div>
+                  <div className="text-[11px] text-ms-muted uppercase">Geodesic Distance</div>
                   <div className="text-base font-bold text-ms-ink">{inverseOut.distanceM.toFixed(3)} m</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-ms-muted uppercase">Forward Azimuth</div>
+                  <div className="text-[11px] text-ms-muted uppercase">Forward Azimuth</div>
                   <div className="text-base font-bold text-ms-link">{inverseOut.forwardBearingDeg.toFixed(4)}°</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-ms-muted uppercase">Back-Bearing</div>
+                  <div className="text-[11px] text-ms-muted uppercase">Back-Bearing</div>
                   <div className="font-semibold text-ms-ink">{inverseOut.backBearingDeg.toFixed(4)}°</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-ms-muted uppercase">UTM ΔE / ΔN</div>
+                  <div className="text-[11px] text-ms-muted uppercase">UTM ΔE / ΔN</div>
                   <div className="font-semibold text-ms-secondary">
                     {inverseOut.deltaEastingM.toFixed(2)} / {inverseOut.deltaNorthingM.toFixed(2)} m
                   </div>

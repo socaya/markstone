@@ -324,10 +324,10 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
   return (
     <div className="space-y-4" data-testid="surveying-planning-settings">
       {/* Header banner showing active jurisdiction, version, and review status */}
-      <div className="bg-ms-surface border border-ms-border rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-ms-surface border border-ms-border p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-bold font-display text-ms-text">
+            <h2 className="text-base font-bold font-display text-ms-ink">
               Surveying &amp; Land Planning
             </h2>
             <Badge tone="warning">
@@ -340,7 +340,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
               <Badge tone="warning">Jurisdiction unconfirmed</Badge>
             )}
           </div>
-          <p className="text-xs text-ms-text-secondary mt-1">
+          <p className="text-xs text-ms-secondary mt-1">
             Configure country profiles, Survey Control Register rules, 32 land-use categories, 12 road classes, and subdivision parameters. Unverified standards remain in draft status and never imply governmental approval.
           </p>
         </div>
@@ -368,16 +368,16 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
 
       <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-4">
         {/* Left searchable 11-module rail */}
-        <div className="bg-ms-surface border border-ms-border rounded-lg p-3 space-y-2 h-fit">
+        <div className="bg-ms-surface border border-ms-border p-3 space-y-2 h-fit">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-ms-text-muted absolute left-2.5 top-2.5" />
+            <Search className="w-3.5 h-3.5 text-ms-muted absolute left-2.5 top-2.5" />
             <input
               type="search"
               value={moduleSearch}
               onChange={(e) => setModuleSearch(e.target.value)}
               placeholder="Search 11 modules..."
               aria-label="Search surveying and land planning modules"
-              className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-ms-subtle border border-ms-border rounded text-ms-text"
+              className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-ms-surface-secondary border border-ms-border text-ms-ink"
             />
           </div>
           <nav aria-label="Surveying and land planning modules" className="space-y-1">
@@ -390,16 +390,16 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                   type="button"
                   data-planning-module={mod.id}
                   onClick={() => setActiveModule(mod.id)}
-                  className={`w-full flex items-start gap-2 px-2.5 py-2 rounded text-left transition-colors ${
+                  className={`w-full flex items-start gap-2 px-2.5 py-2 text-left transition-colors ${
                     isActive
-                      ? 'bg-ms-selected text-ms-text font-semibold border-l-2 border-ms-brand'
-                      : 'text-ms-text-secondary hover:bg-ms-subtle'
+                      ? 'bg-ms-brand-subtle text-ms-ink font-semibold border-l-2 border-ms-brand'
+                      : 'text-ms-secondary hover:bg-ms-surface-secondary'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-xs leading-tight truncate">{mod.label}</div>
-                    <div className="text-[10px] text-ms-text-muted truncate">{mod.shortDesc}</div>
+                    <div className="text-[11px] text-ms-muted truncate">{mod.shortDesc}</div>
                   </div>
                 </button>
               );
@@ -408,14 +408,14 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
         </div>
 
         {/* Active Module Editor */}
-        <div className="bg-ms-surface border border-ms-border rounded-lg p-4 space-y-4 min-w-0">
+        <div className="bg-ms-surface border border-ms-border p-4 space-y-4 min-w-0">
           {/* 1. Country & Jurisdiction */}
           {activeModule === 'country-jurisdiction' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ms-border pb-3">
                 <div>
-                  <h3 className="text-sm font-bold text-ms-text">Country &amp; Jurisdiction</h3>
-                  <p className="text-xs text-ms-text-secondary">
+                  <h3 className="text-sm font-bold text-ms-ink">Country &amp; Jurisdiction</h3>
+                  <p className="text-xs text-ms-secondary">
                     Multi-level hierarchy: Country → Region → District → Municipality → Authority → Zone → Overlay → Organisation → Project.
                   </p>
                 </div>
@@ -425,7 +425,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                   onChange={(e) =>
                     persistStore({ ...store, activeProfileId: e.target.value, confirmedJurisdiction: false })
                   }
-                  className="px-2.5 py-1.5 text-xs bg-ms-subtle border border-ms-border rounded text-ms-text"
+                  className="px-2.5 py-1.5 text-xs bg-ms-surface-secondary border border-ms-border text-ms-ink"
                 >
                   {store.profiles
                     .filter((p) => !p.fixture)
@@ -438,8 +438,8 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
               </div>
 
               {locationSuggestion && !store.confirmedJurisdiction && (
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-start gap-2 text-xs text-ms-text">
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-start gap-2 text-xs text-ms-ink">
                     <MapPin className="w-4 h-4 text-ms-brand-fg shrink-0 mt-0.5" />
                     <div>
                       <span className="font-semibold">Suggested jurisdiction from map extent:</span>{' '}
@@ -467,28 +467,28 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                <div className="p-3 bg-ms-subtle rounded border border-ms-border space-y-1.5">
-                  <div className="font-semibold text-ms-text">Active Hierarchy Scopes</div>
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border space-y-1.5">
+                  <div className="font-semibold text-ms-ink">Active Hierarchy Scopes</div>
                   {activeProfile.scopes.map((sc) => (
                     <div key={sc.id} className="flex items-center justify-between py-1 border-b border-ms-border/50 last:border-0">
-                      <span className="font-medium text-ms-text">{sc.localName}</span>
-                      <span className="font-mono text-[11px] text-ms-text-muted">
+                      <span className="font-medium text-ms-ink">{sc.localName}</span>
+                      <span className="font-mono text-[11px] text-ms-muted">
                         {sc.level} · {sc.code}
                       </span>
                     </div>
                   ))}
                 </div>
-                <div className="p-3 bg-ms-subtle rounded border border-ms-border space-y-1.5">
-                  <div className="font-semibold text-ms-text">Official Research References (Uganda)</div>
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border space-y-1.5">
+                  <div className="font-semibold text-ms-ink">Official Research References (Uganda)</div>
                   {activeProfile.referenceSources.map((src) => (
                     <div key={src.url} className="py-1 border-b border-ms-border/50 last:border-0">
-                      <div className="font-medium text-ms-text">{src.title}</div>
-                      <div className="text-[11px] text-ms-text-secondary">{src.note}</div>
+                      <div className="font-medium text-ms-ink">{src.title}</div>
+                      <div className="text-[11px] text-ms-secondary">{src.note}</div>
                       <a
                         href={src.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[11px] text-ms-link-fg underline break-all"
+                        className="text-[11px] text-ms-link underline break-all"
                       >
                         {src.url}
                       </a>
@@ -497,7 +497,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                 </div>
               </div>
 
-              <div className="p-3 rounded border border-ms-border bg-ms-canvas text-xs flex items-center justify-between">
+              <div className="p-3 border border-ms-border bg-ms-canvas text-xs flex items-center justify-between">
                 <span>
                   Cross-boundary zone check ({crossZoneSample.zonesEvaluated.join(' + ')}):{' '}
                   {crossZoneSample.hasUnresolvedOverlap
@@ -516,8 +516,8 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ms-border pb-3">
                 <div>
-                  <h3 className="text-sm font-bold text-ms-text">Survey Control Points &amp; Register</h3>
-                  <p className="text-xs text-ms-text-secondary">
+                  <h3 className="text-sm font-bold text-ms-ink">Survey Control Points &amp; Register</h3>
+                  <p className="text-xs text-ms-secondary">
                     Supports SC01–SC09, Temporary Control, and Boundary Monuments. Retains &ldquo;Primary Markstone&rdquo; as a searchable legacy alias. Synthetic or unverified stations are excluded from verified ties.
                   </p>
                 </div>
@@ -548,7 +548,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <label className="text-xs font-semibold text-ms-text block">
+                  <label className="text-xs font-semibold text-ms-ink block">
                     Bulk CSV Import Preview (32-column control-import.csv format)
                   </label>
                   <textarea
@@ -556,17 +556,17 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                     value={controlCsvText}
                     onChange={(e) => setControlCsvText(e.target.value)}
                     placeholder="Paste CSV with headers: station_id,authority,station_code,...,horizontal_crs,verification_status"
-                    className="w-full p-2 text-xs font-mono bg-ms-subtle border border-ms-border rounded text-ms-text"
+                    className="w-full p-2 text-xs font-mono bg-ms-surface-secondary border border-ms-border text-ms-ink"
                   />
                   {controlImportPreview && (
-                    <div className="p-2.5 bg-ms-subtle border border-ms-border rounded text-xs space-y-1">
+                    <div className="p-2.5 bg-ms-surface-secondary border border-ms-border text-xs space-y-1">
                       <div className="flex flex-wrap gap-2 font-mono">
                         <Badge tone="success">Ready: {controlImportPreview.readyCount}</Badge>
                         <Badge tone="neutral">Duplicates: {controlImportPreview.duplicateCount}</Badge>
                         <Badge tone="error">Errors: {controlImportPreview.errorCount}</Badge>
                       </div>
                       {controlImportPreview.rows.map((row) => (
-                        <div key={row.rowIndex} className="text-[11px] text-ms-text-secondary">
+                        <div key={row.rowIndex} className="text-[11px] text-ms-secondary">
                           Row {row.rowIndex} ({row.stationCode || '—'}): <strong>{row.status}</strong>{' '}
                           {[...row.errors, ...row.warnings].join(' ')}
                         </div>
@@ -601,7 +601,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                       value={controlSearch}
                       onChange={(e) => setControlSearch(e.target.value)}
                       placeholder="Search code, authority, or 'Primary Markstone'..."
-                      className="flex-1 px-2.5 py-1.5 text-xs bg-ms-subtle border border-ms-border rounded text-ms-text"
+                      className="flex-1 px-2.5 py-1.5 text-xs bg-ms-surface-secondary border border-ms-border text-ms-ink"
                     />
                     <select
                       aria-label="Filter control station type"
@@ -609,7 +609,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                       onChange={(e) =>
                         setControlTypeFilter(e.target.value as SurveyControlDescriptorCode | 'all')
                       }
-                      className="px-2 py-1.5 text-xs bg-ms-subtle border border-ms-border rounded text-ms-text"
+                      className="px-2 py-1.5 text-xs bg-ms-surface-secondary border border-ms-border text-ms-ink"
                     >
                       <option value="all">All types</option>
                       {Object.entries(CONTROL_DESCRIPTOR_LABELS).map(([k, v]) => (
@@ -619,23 +619,23 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                       ))}
                     </select>
                   </div>
-                  <div className="p-2.5 bg-ms-subtle border border-ms-border rounded text-xs space-y-1.5 max-h-56 overflow-y-auto">
+                  <div className="p-2.5 bg-ms-surface-secondary border border-ms-border text-xs space-y-1.5 max-h-56 overflow-y-auto">
                     {filteredControls.length === 0 ? (
-                      <div className="text-ms-text-muted">
+                      <div className="text-ms-muted">
                         No imported local stations yet. Paste a CSV batch or open the full Survey Control Register.
                       </div>
                     ) : (
                       filteredControls.map(({ station }) => (
-                        <div key={station.stationId} className="p-2 bg-ms-surface rounded border border-ms-border">
+                        <div key={station.stationId} className="p-2 bg-ms-surface border border-ms-border">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono font-semibold text-ms-text">
+                            <span className="font-mono font-semibold text-ms-ink">
                               {station.stationCode} · {station.stationType}
                             </span>
                             <Badge tone={station.verificationStatus === 'synthetic_sample' ? 'warning' : 'neutral'}>
                               {station.verificationStatus}
                             </Badge>
                           </div>
-                          <div className="text-[11px] text-ms-text-secondary">
+                          <div className="text-[11px] text-ms-secondary">
                             {CONTROL_DESCRIPTOR_LABELS[station.stationType]} · CRS: {station.horizontalCrs ?? 'Vertical-only'} · Rev {station.revision}
                             {!station.visitableGroundMark && ' · Non-visitable CORS'}
                           </div>
@@ -651,15 +651,15 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
           {/* 3. Coordinate Systems & Units */}
           {activeModule === 'crs-units' && (
             <div className="space-y-3 text-xs">
-              <h3 className="text-sm font-bold text-ms-text border-b border-ms-border pb-2">
+              <h3 className="text-sm font-bold text-ms-ink border-b border-ms-border pb-2">
                 Coordinate Systems &amp; Units
               </h3>
-              <p className="text-ms-text-secondary">
+              <p className="text-ms-secondary">
                 Canonical geometry calculations run in WGS 84 ellipsoidal / metric projection. Raw observations are preserved immutably; missing datum grids block cross-datum merging rather than silently substituting parameters.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-semibold text-ms-text">Profile Display Unit</div>
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-semibold text-ms-ink">Profile Display Unit</div>
                   <div className="mt-2 flex gap-2">
                     {(['m', 'ft'] as const).map((u) => (
                       <Button
@@ -678,14 +678,14 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                     ))}
                   </div>
                 </div>
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded font-mono">
-                  <div className="font-sans font-semibold text-ms-text mb-1">Exact Conversion Verification</div>
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border font-mono">
+                  <div className="font-sans font-semibold text-ms-ink mb-1">Exact Conversion Verification</div>
                   <div>50 × 100 ft = {convertValueToMetric(50, 'ft')} × {convertValueToMetric(100, 'ft')} m</div>
                   <div>40 ft frontage = {convertValueToMetric(40, 'ft')} m</div>
                 </div>
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-semibold text-ms-text mb-1">Datum Transformation Guard</div>
-                  <div className="text-ms-text-secondary">
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-semibold text-ms-ink mb-1">Datum Transformation Guard</div>
+                  <div className="text-ms-secondary">
                     WGS 84 (EPSG:4326) ↔ UTM 36N supported. Arc 1960 shifts require explicit verified grid metadata before combining control stations.
                   </div>
                 </div>
@@ -698,10 +698,10 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
             <div className="space-y-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ms-border pb-2">
                 <div>
-                  <h3 className="text-sm font-bold text-ms-text">
+                  <h3 className="text-sm font-bold text-ms-ink">
                     Land Use &amp; Zoning ({allLandUses.length} Categories)
                   </h3>
-                  <p className="text-ms-text-secondary">
+                  <p className="text-ms-secondary">
                     Existing land use, proposed land use, zoning designation, tenure, ownership, and development permission are stored as separate concepts. Selecting a category never implies a right to build.
                   </p>
                 </div>
@@ -711,7 +711,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                     value={newCustomUseLabel}
                     onChange={(e) => setNewCustomUseLabel(e.target.value)}
                     placeholder="Add custom local category..."
-                    className="px-2.5 py-1.5 text-xs bg-ms-subtle border border-ms-border rounded text-ms-text"
+                    className="px-2.5 py-1.5 text-xs bg-ms-surface-secondary border border-ms-border text-ms-ink"
                   />
                   <Button size="sm" variant="primary" onClick={handleAddCustomLandUse} disabled={!canEdit}>
                     Add Category
@@ -720,7 +720,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] gap-3">
-                <div className="border border-ms-border rounded bg-ms-subtle max-h-72 overflow-y-auto divide-y divide-ms-border/50">
+                <div className="border border-ms-border bg-ms-surface-secondary max-h-72 overflow-y-auto divide-y divide-ms-border/50">
                   {allLandUses.map((lu) => (
                     <button
                       key={lu.code}
@@ -728,12 +728,12 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                       onClick={() => setSelectedUseCode(lu.code)}
                       className={`w-full px-2.5 py-2 text-left flex items-center justify-between gap-1 ${
                         selectedUseCode === lu.code
-                          ? 'bg-ms-selected text-ms-text font-semibold'
-                          : 'text-ms-text-secondary hover:bg-ms-surface'
+                          ? 'bg-ms-brand-subtle text-ms-ink font-semibold'
+                          : 'text-ms-secondary hover:bg-ms-surface'
                       }`}
                     >
                       <span className="truncate">
-                        <span className="font-mono text-[10px] mr-1.5">{lu.code}</span>
+                        <span className="font-mono text-[11px] mr-1.5">{lu.code}</span>
                         {lu.label}
                       </span>
                       {lu.isOverlay && <Badge tone="neutral">Overlay</Badge>}
@@ -741,9 +741,9 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                   ))}
                 </div>
 
-                <div className="p-3 border border-ms-border rounded bg-ms-subtle space-y-3">
+                <div className="p-3 border border-ms-border bg-ms-surface-secondary space-y-3">
                   <div className="flex items-center justify-between">
-                    <div className="font-bold text-ms-text">
+                    <div className="font-bold text-ms-ink">
                       {selectedUseCode} · {allLandUses.find((x) => x.code === selectedUseCode)?.label}
                     </div>
                     <Badge tone="warning">Source: {selectedUseStandards.sourceStatus}</Badge>
@@ -763,7 +763,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                       const val = selectedUseStandards[key as keyof typeof selectedUseStandards];
                       return (
                         <label key={key} className="block space-y-1">
-                          <span className="text-[11px] text-ms-text-secondary">{label}</span>
+                          <span className="text-[11px] text-ms-secondary">{label}</span>
                           <input
                             type="number"
                             step="any"
@@ -787,7 +787,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                                 `Updated ${selectedUseCode}.${key} = ${parsed ?? 'unknown'}.`
                               );
                             }}
-                            className="w-full px-2 py-1 text-xs font-mono bg-ms-surface border border-ms-border rounded text-ms-text"
+                            className="w-full px-2 py-1 text-xs font-mono bg-ms-surface border border-ms-border text-ms-ink"
                           />
                         </label>
                       );
@@ -802,15 +802,15 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
           {activeModule === 'roads-access' && selectedRoadConfig && (
             <div className="space-y-4 text-xs">
               <div className="border-b border-ms-border pb-2">
-                <h3 className="text-sm font-bold text-ms-text">
+                <h3 className="text-sm font-bold text-ms-ink">
                   Roads &amp; Access Classifications ({STARTER_ROAD_CLASSES.length} Classes)
                 </h3>
-                <p className="text-ms-text-secondary">
+                <p className="text-ms-secondary">
                   Legal right-of-way, reserve polygon, usable carriageway, footpaths, drainage, turning radius, and direct-entry permissions are configured independently.
                 </p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] gap-3">
-                <div className="border border-ms-border rounded bg-ms-subtle max-h-72 overflow-y-auto divide-y divide-ms-border/50">
+                <div className="border border-ms-border bg-ms-surface-secondary max-h-72 overflow-y-auto divide-y divide-ms-border/50">
                   {STARTER_ROAD_CLASSES.map((rc) => (
                     <button
                       key={rc.code}
@@ -818,18 +818,18 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                       onClick={() => setSelectedRoadCode(rc.code)}
                       className={`w-full px-2.5 py-2 text-left ${
                         selectedRoadCode === rc.code
-                          ? 'bg-ms-selected text-ms-text font-semibold'
-                          : 'text-ms-text-secondary hover:bg-ms-surface'
+                          ? 'bg-ms-brand-subtle text-ms-ink font-semibold'
+                          : 'text-ms-secondary hover:bg-ms-surface'
                       }`}
                     >
-                      <span className="font-mono text-[10px] mr-1.5">{rc.code}</span>
+                      <span className="font-mono text-[11px] mr-1.5">{rc.code}</span>
                       {rc.label}
                     </button>
                   ))}
                 </div>
-                <div className="p-3 border border-ms-border rounded bg-ms-subtle space-y-3">
+                <div className="p-3 border border-ms-border bg-ms-surface-secondary space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-ms-text">
+                    <span className="font-bold text-ms-ink">
                       {selectedRoadConfig.code} · {selectedRoadConfig.label}
                     </span>
                     <Badge tone={selectedRoadConfig.directPlotEntry === 'prohibited' ? 'error' : 'neutral'}>
@@ -848,7 +848,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                       const val = selectedRoadConfig[key as keyof typeof selectedRoadConfig];
                       return (
                         <label key={key} className="block space-y-1">
-                          <span className="text-[11px] text-ms-text-secondary">{label}</span>
+                          <span className="text-[11px] text-ms-secondary">{label}</span>
                           <input
                             type="number"
                             step="any"
@@ -872,14 +872,14 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                                 `Updated ${selectedRoadCode}.${key} = ${parsed ?? 'unknown'}.`
                               );
                             }}
-                            className="w-full px-2 py-1 text-xs font-mono bg-ms-surface border border-ms-border rounded text-ms-text"
+                            className="w-full px-2 py-1 text-xs font-mono bg-ms-surface border border-ms-border text-ms-ink"
                           />
                         </label>
                       );
                     })}
                   </div>
                   <div>
-                    <div className="text-[11px] font-semibold text-ms-text mb-1">Permitted Access Modes</div>
+                    <div className="text-[11px] font-semibold text-ms-ink mb-1">Permitted Access Modes</div>
                     <div className="flex flex-wrap gap-1.5">
                       {ALL_ACCESS_MODES.map((mode) => {
                         const enabled = selectedRoadConfig.allowedAccessModes.includes(mode);
@@ -906,10 +906,10 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                                 `Updated ${selectedRoadCode} allowed modes.`
                               );
                             }}
-                            className={`px-2 py-1 rounded text-[11px] border ${
+                            className={`px-2 py-1 text-[11px] border ${
                               enabled
-                                ? 'bg-ms-brand text-ms-brand-on border-ms-brand-edge font-semibold'
-                                : 'bg-ms-surface text-ms-text-secondary border-ms-border'
+                                ? 'bg-ms-brand text-ms-brand-fg border-ms-brand-edge font-semibold'
+                                : 'bg-ms-surface text-ms-secondary border-ms-border'
                             }`}
                           >
                             {mode}
@@ -926,18 +926,18 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
           {/* 6. Commercial Service Lanes */}
           {activeModule === 'commercial-service-lanes' && (
             <div className="space-y-3 text-xs">
-              <h3 className="text-sm font-bold text-ms-text border-b border-ms-border pb-2">
+              <h3 className="text-sm font-bold text-ms-ink border-b border-ms-border pb-2">
                 Commercial Service Lanes &amp; Dual-Mode Access
               </h3>
-              <p className="text-ms-text-secondary">
+              <p className="text-ms-secondary">
                 Commercial sites evaluate customer vehicle entry, pedestrian frontage, deliveries, loading bays, waste collection, rear/side service lanes (RC07), and emergency routes (RC09) using independent graph queries. A pedestrian path never satisfies truck access, and disconnecting a rear service lane flags an explicit service exception even when customer frontage remains connected.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {(['loadingBayRequired', 'rearOrSideServiceLane', 'emergencyAccessRequired'] as const).map((field) => {
                   const comm = activeProfile.landUseStandards['LU02'] ?? createEmptyLandUseStandards('LU02');
                   return (
-                    <label key={field} className="p-3 bg-ms-subtle border border-ms-border rounded space-y-1.5 block">
-                      <span className="font-semibold text-ms-text block">
+                    <label key={field} className="p-3 bg-ms-surface-secondary border border-ms-border space-y-1.5 block">
+                      <span className="font-semibold text-ms-ink block">
                         LU02 Commercial · {field.replace(/([A-Z])/g, ' $1')}
                       </span>
                       <select
@@ -955,7 +955,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                             `Set LU02.${field} to ${e.target.value}.`
                           )
                         }
-                        className="w-full px-2 py-1.5 text-xs bg-ms-surface border border-ms-border rounded text-ms-text"
+                        className="w-full px-2 py-1.5 text-xs bg-ms-surface border border-ms-border text-ms-ink"
                       >
                         <option value="unknown">unknown (unverified)</option>
                         <option value="required">required</option>
@@ -975,7 +975,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
           {activeModule === 'subdivision-rules' && (
             <div className="space-y-3 text-xs">
               <div className="flex items-center justify-between border-b border-ms-border pb-2">
-                <h3 className="text-sm font-bold text-ms-text">Subdivision Rules &amp; Constraints</h3>
+                <h3 className="text-sm font-bold text-ms-ink">Subdivision Rules &amp; Constraints</h3>
                 <Button
                   size="sm"
                   variant="secondary"
@@ -985,23 +985,23 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                   + Add Draft Frontage Rule (12 m)
                 </Button>
               </div>
-              <p className="text-ms-text-secondary">
+              <p className="text-ms-secondary">
                 Declarative rules only (no executable formulas). Local project preferences may tighten targets but cannot weaken binding rules without a recorded exemption.
               </p>
               {activeProfile.rules.length === 0 ? (
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded text-ms-text-muted">
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border text-ms-muted">
                   No statutory subdivision rules are configured for {activeProfile.label} ({activeProfile.profileId}). All regulatory thresholds remain unknown until verified.
                 </div>
               ) : (
                 <div className="space-y-1.5">
                   {activeProfile.rules.map((r) => (
-                    <div key={r.id} className="p-2.5 bg-ms-subtle border border-ms-border rounded flex flex-wrap items-center justify-between gap-2">
+                    <div key={r.id} className="p-2.5 bg-ms-surface-secondary border border-ms-border flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <span className="font-mono font-semibold text-ms-text">{r.id}</span> ·{' '}
+                        <span className="font-mono font-semibold text-ms-ink">{r.id}</span> ·{' '}
                         <span className="font-mono">
                           {r.parameter} {r.operator} {r.value ?? 'unknown'} {r.unit}
                         </span>
-                        <div className="text-[11px] text-ms-text-secondary">
+                        <div className="text-[11px] text-ms-secondary">
                           {r.severity} · {r.reviewState} · {r.evidenceNote}
                         </div>
                       </div>
@@ -1016,31 +1016,31 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
           {/* 8. Development Standards */}
           {activeModule === 'development-standards' && (
             <div className="space-y-3 text-xs">
-              <h3 className="text-sm font-bold text-ms-text border-b border-ms-border pb-2">
+              <h3 className="text-sm font-bold text-ms-ink border-b border-ms-border pb-2">
                 Development Standards Impact Preview
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3 font-mono">
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[11px] text-ms-text-secondary">Max Coverage</div>
-                  <div className="text-sm font-bold text-ms-text mt-1">
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-secondary">Max Coverage</div>
+                  <div className="text-sm font-bold text-ms-ink mt-1">
                     {selectedUseStandards.maxCoveragePct != null ? `${selectedUseStandards.maxCoveragePct}%` : 'Unknown'}
                   </div>
                 </div>
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[11px] text-ms-text-secondary">Max FAR</div>
-                  <div className="text-sm font-bold text-ms-text mt-1">
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-secondary">Max FAR</div>
+                  <div className="text-sm font-bold text-ms-ink mt-1">
                     {selectedUseStandards.maxFloorAreaRatio != null ? selectedUseStandards.maxFloorAreaRatio : 'Unknown'}
                   </div>
                 </div>
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[11px] text-ms-text-secondary">Max Height</div>
-                  <div className="text-sm font-bold text-ms-text mt-1">
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-secondary">Max Height</div>
+                  <div className="text-sm font-bold text-ms-ink mt-1">
                     {selectedUseStandards.maxHeightM != null ? `${selectedUseStandards.maxHeightM} m` : 'Unknown'}
                   </div>
                 </div>
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded">
-                  <div className="font-sans text-[11px] text-ms-text-secondary">Public Open Space</div>
-                  <div className="text-sm font-bold text-ms-text mt-1">
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border ">
+                  <div className="font-sans text-[11px] text-ms-secondary">Public Open Space</div>
+                  <div className="text-sm font-bold text-ms-ink mt-1">
                     {selectedUseStandards.publicOpenSpacePct != null ? `${selectedUseStandards.publicOpenSpacePct}%` : 'Unknown'}
                   </div>
                 </div>
@@ -1051,21 +1051,21 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
           {/* 9. Environmental Restrictions */}
           {activeModule === 'environmental-restrictions' && (
             <div className="space-y-3 text-xs">
-              <h3 className="text-sm font-bold text-ms-text border-b border-ms-border pb-2">
+              <h3 className="text-sm font-bold text-ms-ink border-b border-ms-border pb-2">
                 Environmental Restrictions &amp; Protected Overlays
               </h3>
-              <p className="text-ms-text-secondary">
+              <p className="text-ms-secondary">
                 Water bodies (LU24), wetlands (LU25), conservation (LU26), and hazard zones (LU27) operate as overlays across any land use. Union of exclusions is deducted once (no double deduction), and absent environmental data is reported as unknown rather than clear land.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {STARTER_LAND_USE_CATALOGUE.filter((c) => c.isOverlay).map((ov) => (
-                  <div key={ov.code} className="p-3 bg-ms-subtle border border-ms-border rounded flex items-center justify-between">
+                  <div key={ov.code} className="p-3 bg-ms-surface-secondary border border-ms-border flex items-center justify-between">
                     <div>
-                      <div className="font-semibold text-ms-text">
+                      <div className="font-semibold text-ms-ink">
                         <span className="font-mono mr-1.5">{ov.code}</span>
                         {ov.label}
                       </div>
-                      <div className="text-[11px] text-ms-text-secondary">
+                      <div className="text-[11px] text-ms-secondary">
                         Buffer: {activeProfile.landUseStandards[ov.code]?.environmentalBufferM ?? 'Unknown (verify NEMA / local plan)'}
                       </div>
                     </div>
@@ -1081,10 +1081,10 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
             <div className="space-y-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ms-border pb-2">
                 <div>
-                  <h3 className="text-sm font-bold text-ms-text">
+                  <h3 className="text-sm font-bold text-ms-ink">
                     Standards &amp; Regulations — Lifecycle, Diff &amp; Audit Trail
                   </h3>
-                  <p className="text-ms-text-secondary">
+                  <p className="text-ms-secondary">
                     Internal review/activation is strictly distinct from governmental approval.
                   </p>
                 </div>
@@ -1102,10 +1102,10 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
               </div>
 
               {latestDiff.length > 0 && (
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded space-y-1">
-                  <div className="font-semibold text-ms-text">Changes vs Previous Revision</div>
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border space-y-1">
+                  <div className="font-semibold text-ms-ink">Changes vs Previous Revision</div>
                   {latestDiff.map((d, idx) => (
-                    <div key={idx} className="font-mono text-[11px] text-ms-text-secondary">
+                    <div key={idx} className="font-mono text-[11px] text-ms-secondary">
                       [{d.kind}] {d.key}: {d.beforeVal} → {d.afterVal}
                     </div>
                   ))}
@@ -1113,10 +1113,10 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded space-y-1.5">
-                  <div className="font-semibold text-ms-text">Version History ({store.revisionHistory.length})</div>
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border space-y-1.5">
+                  <div className="font-semibold text-ms-ink">Version History ({store.revisionHistory.length})</div>
                   {store.revisionHistory.length === 0 ? (
-                    <div className="text-ms-text-muted">No archived revisions yet.</div>
+                    <div className="text-ms-muted">No archived revisions yet.</div>
                   ) : (
                     store.revisionHistory.slice(0, 8).map((rev) => (
                       <div key={`${rev.profileId}-${rev.version}`} className="flex items-center justify-between py-1 border-b border-ms-border/50">
@@ -1139,17 +1139,17 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                     ))
                   )}
                 </div>
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded space-y-1.5">
-                  <div className="font-semibold text-ms-text">Audit Trail ({store.auditLog.length})</div>
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border space-y-1.5">
+                  <div className="font-semibold text-ms-ink">Audit Trail ({store.auditLog.length})</div>
                   {store.auditLog.length === 0 ? (
-                    <div className="text-ms-text-muted">No configuration audit events recorded yet.</div>
+                    <div className="text-ms-muted">No configuration audit events recorded yet.</div>
                   ) : (
                     store.auditLog.slice(0, 8).map((ev) => (
                       <div key={ev.id} className="text-[11px] py-1 border-b border-ms-border/50">
-                        <div className="font-semibold text-ms-text">
+                        <div className="font-semibold text-ms-ink">
                           {ev.action} · {ev.actor}
                         </div>
-                        <div className="text-ms-text-secondary">{ev.summary}</div>
+                        <div className="text-ms-secondary">{ev.summary}</div>
                       </div>
                     ))
                   )}
@@ -1162,7 +1162,7 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
           {activeModule === 'import-export' && (
             <div className="space-y-3 text-xs">
               <div className="flex items-center justify-between border-b border-ms-border pb-2">
-                <h3 className="text-sm font-bold text-ms-text">Versioned Profile Import &amp; Export</h3>
+                <h3 className="text-sm font-bold text-ms-ink">Versioned Profile Import &amp; Export</h3>
                 <Button size="sm" variant="secondary" onClick={handleExportProfileJson}>
                   <Download className="w-3.5 h-3.5 mr-1" /> Export Active Profile JSON
                 </Button>
@@ -1172,25 +1172,25 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                 value={importJsonText}
                 onChange={(e) => setImportJsonText(e.target.value)}
                 placeholder='Paste versioned profile JSON (e.g., {"profileId":"UG-draft-02","label":"Uganda Local Draft","rules":[]})'
-                className="w-full p-2 text-xs font-mono bg-ms-subtle border border-ms-border rounded text-ms-text"
+                className="w-full p-2 text-xs font-mono bg-ms-surface-secondary border border-ms-border text-ms-ink"
               />
               {importPreview && (
-                <div className="p-3 bg-ms-subtle border border-ms-border rounded space-y-2">
+                <div className="p-3 bg-ms-surface-secondary border border-ms-border space-y-2">
                   <div className="flex items-center gap-2">
                     {importPreview.valid ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <CheckCircle2 className="w-4 h-4 text-ms-success" />
                     ) : (
-                      <AlertTriangle className="w-4 h-4 text-ms-danger" />
+                      <AlertTriangle className="w-4 h-4 text-ms-error" />
                     )}
-                    <span className="font-semibold text-ms-text">
+                    <span className="font-semibold text-ms-ink">
                       Dry-run preview: {importPreview.valid ? `Valid (${importPreview.action})` : 'Validation failed'}
                     </span>
                   </div>
                   {importPreview.errors.map((err, i) => (
-                    <div key={i} className="text-ms-danger font-medium">{err}</div>
+                    <div key={i} className="text-ms-error font-medium">{err}</div>
                   ))}
                   {importPreview.diffs.map((d, i) => (
-                    <div key={i} className="font-mono text-[11px] text-ms-text-secondary">
+                    <div key={i} className="font-mono text-[11px] text-ms-secondary">
                       [{d.kind}] {d.key}: {d.beforeVal} → {d.afterVal}
                     </div>
                   ))}
@@ -1215,8 +1215,8 @@ export const SurveyingPlanningSettingsPanel: React.FC<SurveyingPlanningSettingsP
                 </div>
               )}
               {showAdvanced && (
-                <div className="p-3 bg-ms-canvas border border-ms-border rounded flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-ms-text-secondary">
+                <div className="p-3 bg-ms-canvas border border-ms-border flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-ms-secondary">
                     <ShieldAlert className="w-4 h-4 text-ms-brand-fg" />
                     <span>Schema v{store.schemaVersion} · Offline local cache active</span>
                   </div>

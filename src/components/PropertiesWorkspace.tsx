@@ -1304,7 +1304,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                           >,
                         })
                       }
-                      className="h-9 w-24 px-2 border border-ms-border rounded-[6px] bg-ms-surface text-xs font-mono text-ms-ink"
+                      className="h-9 w-24 px-2 border border-ms-border bg-ms-surface text-xs font-mono text-ms-ink"
                     >
                       <option value="UGX">UGX</option>
                       <option value="USD">USD</option>
@@ -1382,7 +1382,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                     value={form.notes}
                     onChange={(e) => setForm({ ...form, notes: e.target.value })}
                     placeholder="Field monument observations, neighbouring boundary confirmations, or title mutation notes…"
-                    className="w-full px-3 py-2 border border-ms-border rounded-[6px] bg-ms-surface text-[13px] text-ms-ink placeholder:text-ms-muted"
+                    className="w-full px-3 py-2 border border-ms-border bg-ms-surface text-[13px] text-ms-ink placeholder:text-ms-muted"
                   />
                 </label>
               </div>
@@ -1736,7 +1736,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                     <h3 className="font-display text-sm font-semibold text-ms-ink">
                       Administrative Location Hierarchy
                     </h3>
-                    <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 bg-ms-surface-secondary border border-ms-border rounded-[6px] p-4 text-xs">
+                    <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 bg-ms-surface-secondary border border-ms-border p-4 text-xs">
                       <div>
                         <dt className="text-ms-muted">District</dt>
                         <dd className="font-medium text-ms-ink mt-0.5">{selectedProp.district}</dd>
@@ -1786,7 +1786,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                     <h3 className="font-display text-sm font-semibold text-ms-ink">
                       Encumbrances, Easements &amp; Field Notes
                     </h3>
-                    <div className="p-4 rounded-[6px] border border-ms-border bg-ms-surface-secondary/50 space-y-2 text-xs">
+                    <div className="p-4 border border-ms-border bg-ms-surface-secondary/50 space-y-2 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium text-ms-ink">Encumbrance Status</span>
                         <StatusIndicator
@@ -2019,7 +2019,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                           <div key={m.id} className="p-2.5 bg-ms-surface-secondary text-xs flex flex-wrap items-start justify-between gap-2">
                             <div className="space-y-0.5">
                               <div className="font-semibold text-ms-ink">
-                                <span className="uppercase text-[10px] font-mono text-ms-link mr-1.5">
+                                <span className="uppercase text-[11px] font-mono text-ms-link mr-1.5">
                                   {m.eventType.replace(/_/g, ' ')}
                                 </span>
                                 {m.notes}
@@ -2084,7 +2084,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                   {showDocForm && (
                     <form
                       onSubmit={handleAddDocument}
-                      className="p-4 rounded-[8px] border border-ms-brand-border bg-ms-brand-subtle/40 space-y-3.5 text-xs"
+                      className="p-4 border border-ms-brand-border bg-ms-brand-subtle/40 space-y-3.5 text-xs"
                     >
                       <div className="font-display text-sm font-semibold text-ms-ink">
                         Attach Title, Sales Agreement or Proof of Ownership Document
@@ -2216,7 +2216,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                       </div>
 
                       {docFileMeta && (
-                        <div className="px-3 py-2 rounded-[6px] bg-ms-surface border border-ms-border font-mono text-[11px] text-ms-secondary flex flex-wrap items-center justify-between gap-2">
+                        <div className="px-3 py-2 bg-ms-surface border border-ms-border font-mono text-[11px] text-ms-secondary flex flex-wrap items-center justify-between gap-2">
                           <span>
                             File: <strong className="text-ms-ink">{docFileMeta.fileName}</strong> (
                             {formatBytes(docFileMeta.fileSizeBytes)})
@@ -2238,7 +2238,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
 
                   {/* Document Evidence Table */}
                   {docs.length === 0 ? (
-                    <div className="border border-ms-border rounded-[6px]">
+                    <div className="border border-ms-border ">
                       <EmptyState
                         title="No proof-of-ownership documents attached"
                         description="Attach the Certificate of Title, Sales Agreement, Land Registry Search, Deed Plan, or LC1 endorsement to maintain a complete local evidence dossier."
@@ -2312,7 +2312,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                               </div>
                               {doc.sha256 && (
                                 <div
-                                  className="text-[10px] text-ms-muted"
+                                  className="text-[11px] text-ms-muted"
                                   title={`SHA-256: ${doc.sha256}`}
                                 >
                                   sha256:{doc.sha256.slice(0, 14)}…
@@ -2523,7 +2523,7 @@ export const PropertiesWorkspace: React.FC<PropertiesWorkspaceProps> = ({
                   <a
                     href={previewDoc.url}
                     download={previewDoc.fileName || 'document'}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-ms-brand text-ms-brand-fg font-semibold font-medium"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-ms-brand text-ms-brand-fg font-semibold"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download File

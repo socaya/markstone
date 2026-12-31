@@ -11,10 +11,10 @@ import { BookmarkPlus, Check, ChevronDown, Pencil, Trash2, X } from 'lucide-reac
  * Usage:
  *
  *   <SavedViews
- *     viewsId="landregister.parcels"
- *     currentState={{ search, methodFilter, showArchived }}
- *     onApply={(s) => { setSearch(s.search); setMethodFilter(s.methodFilter); setShowArchived(s.showArchived); }}
- *     isEmpty={(s) => !s.search && s.methodFilter === 'all' && !s.showArchived}
+ * viewsId="landregister.parcels"
+ * currentState={{ search, methodFilter, showArchived }}
+ * onApply={(s) => { setSearch(s.search); setMethodFilter(s.methodFilter); setShowArchived(s.showArchived); }}
+ * isEmpty={(s) => !s.search && s.methodFilter === 'all' && !s.showArchived}
  *   />
  */
 

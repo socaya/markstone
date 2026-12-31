@@ -454,10 +454,10 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             })()}
           </svg>
 
-          <div className="absolute top-2.5 right-2.5 px-2 py-1 bg-white/95 text-[10px] font-semibold flex items-center gap-1 text-[#141c27]">
+          <div className="absolute top-2.5 right-2.5 px-2 py-1 bg-white/95 text-[11px] font-semibold flex items-center gap-1 text-[#141c27]">
             <Compass className="w-3 h-3" /> True North (WGS84)
           </div>
-          <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 bg-white/95 text-[10px] text-[#141c27]">
+          <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 bg-white/95 text-[11px] text-[#141c27]">
             <div className="font-semibold">
               Scale 1:{svg.effectiveScaleDenom.toLocaleString()} · Bar = {svg.barMetres.toFixed(1)} m
             </div>
@@ -810,7 +810,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                   </div>
 
                   {isOpen && (
-                    <pre className="mt-2.5 p-3 bg-[#181D23] text-slate-100 text-[11px] font-mono overflow-x-auto max-h-64">
+                    <pre className="mt-2.5 p-3 bg-ms-rail-bg text-ms-rail-text text-[11px] font-mono overflow-x-auto max-h-64">
                       {JSON.stringify(
                         r.payload,
                         (_k, v) => (typeof v === 'number' && Number.isNaN(v) ? 'NaN' : v),
@@ -934,13 +934,13 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                     }
                     className="w-full h-8 px-2"
                   >
-                    <option value="m2">Square Metres (m²)</option>
-                    <option value="ha">Hectares (ha)</option>
-                    <option value="acres">Acres (ac)</option>
-                    <option value="decimals">Decimals (dec)</option>
-                    <option value="ft2">Square Feet (ft²)</option>
-                    <option value="yd2">Square Yards (yd²)</option>
-                    <option value="km2">Square Km (km²)</option>
+                    <option value="m2">Square meters (m²)</option>
+                    <option value="ha">Hectares</option>
+                    <option value="acres">Acres</option>
+                    <option value="decimals">Decimals</option>
+                    <option value="ft2">Square feet</option>
+                    <option value="yd2">Square yards</option>
+                    <option value="km2">Square kilometers (km²)</option>
                   </select>
                 </label>
 
@@ -956,8 +956,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                     }
                     className="w-full h-8 px-2"
                   >
-                    <option value="m">Metres (m)</option>
-                    <option value="ft">Feet (ft)</option>
+                    <option value="m">Meters</option>
+                    <option value="ft">Feet</option>
                     <option value="yd">Yards (yd)</option>
                     <option value="km">Kilometres (km)</option>
                     <option value="mi">Miles (mi)</option>

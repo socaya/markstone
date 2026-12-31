@@ -813,7 +813,7 @@ export const DEFAULT_MAP_LAYERS: MapLayerRecord[] = [
     geojson: null,
     visible: true,
     opacity: 1,
-    color: '#1b7242',
+    color: '#35662C',
     offlineCachedTiles: 168,
     bounds: { minLon: 32.56, maxLon: 32.61, minLat: 0.29, maxLat: 0.34 },
     minZoom: 14,

@@ -1,27 +1,28 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bell,
+  AlertTriangle,
   Check,
-  ChevronDown,
-  ChevronRight,
   Crosshair,
   Edit3,
   FileText,
   Layers,
+  MapPin,
   Minus,
-  Moon,
-  MoreHorizontal,
-  PanelLeftOpen,
-  PanelRightOpen,
   Plus,
+  Save,
+  Scan,
+  Scissors,
   Search,
+  Share2,
+  Sliders,
   Square,
-  Sun,
+  Upload,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
   formatArea,
+  formatBearing,
   formatLength,
   normalizeGeometryToParts,
 } from '../engine/surveyEngine';
@@ -38,14 +39,22 @@ import type {
   WorkspaceTenant,
 } from '../types/parcel';
 import type { CanonicalDestinationId, CanonicalLocation } from '../engine/navigationRouter';
-import { MapExplorerRibbon, type ExplorerBasemap, type RibbonMode } from './MapExplorerRibbon';
+import {
+  MapExplorerRibbon,
+  type ExplorerBasemap,
+  type PlotToolPreset,
+  type RibbonMode,
+} from './MapExplorerRibbon';
 import { ParcelInspector } from './ParcelInspector';
 import { ParcelVectorCanvas } from './ParcelVectorCanvas';
 import { SatelliteGisMap, type RemotePlotMetadata } from './SatelliteGisMap';
 import { MapLayersWorkspace } from './MapLayersWorkspace';
+import { SubdivisionWorkspace } from './SubdivisionWorkspace';
+import { SurveyPointsWorkspace } from './SurveyPointsWorkspace';
+import { WorkspaceTopNav } from './WorkspaceTopNav';
 import type { PlatformState } from '../engine/platformStore';
 import { ContextMenuButton, type ContextMenuItem } from './ui/ContextMenu';
-import { MarkstoneLogo } from './ui/MarkstoneLogo';
+import { NoticeBanner, StatusIndicator } from './ui/DesignSystem';
 
 export interface MapExplorerWorkspaceProps {
   activeWorkspace: WorkspaceTenant;
@@ -64,6 +73,9 @@ export interface MapExplorerWorkspaceProps {
   // Sync & storage status
   pendingSyncCount: number;
   lastCloudSyncUtc?: string | null;
+  // Inline notice feedback (rendered calmly inside Map Explorer)
+  notice?: { tone: 'info' | 'warning' | 'error' | 'success'; text: string } | null;
+  onDismissNotice?: () => void;
   // Parcels & selection
   workspaceParcels: LocalParcelRecord[];
   filteredParcels: LocalParcelRecord[];
@@ -74,6 +86,7 @@ export interface MapExplorerWorkspaceProps {
   compareRevisionId: string | null;
   wsMapLayers: MapLayerRecord[];
   wsSurveyPoints: SurveyPointRecord[];
+  wsProperties?: PropertyRecord[];
   linkedPropertyForSelected: PropertyRecord | null;
   // Units & preferences
   areaUnit: AreaUnit;
@@ -107,6 +120,12 @@ export interface MapExplorerWorkspaceProps {
     revision: ParcelRevision,
     vertexMeta: import('../engine/boundaryEditor').PersistedVertexLockMeta[],
   ) => void;
+  onCommitLotsToPortfolio?: (
+    records: LocalParcelRecord[],
+    summary: string,
+    parentPropertyId?: string,
+  ) => void;
+  onShapefileExported?: () => void;
   onShareParcel: (parcel: LocalParcelRecord) => void;
   onDeleteParcel?: (parcelId: string) => void;
   onImportFile: () => void;
@@ -115,11 +134,25 @@ export interface MapExplorerWorkspaceProps {
   onNotice: (tone: 'info' | 'warning' | 'error' | 'success', text: string) => void;
 }
 
-const LAYER_STORAGE_KEY = 'markstone.explorer.panels.v21';
+const LAYER_STORAGE_KEY = 'markstone.explorer.panels.v22';
+const DEFAULT_LEFT_WIDTH = 276;
+const DEFAULT_RIGHT_WIDTH = 348;
+const MIN_LEFT_WIDTH = 220;
+const MAX_LEFT_WIDTH = 480;
+const MIN_RIGHT_WIDTH = 264;
+const MAX_RIGHT_WIDTH = 540;
+const STANDARD_UGANDA_PLOT_M2 = 50 * 100 * 0.09290304; // ~464.5152 m²
 
 interface PanelPersistence {
   layersOpen: boolean;
   detailsOpen: boolean;
+  leftWidth: number;
+  rightWidth: number;
+  ribbonCollapsed: boolean;
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
 }
 
 function loadPanelPrefs(): PanelPersistence {
@@ -130,12 +163,27 @@ function loadPanelPrefs(): PanelPersistence {
       return {
         layersOpen: typeof parsed.layersOpen === 'boolean' ? parsed.layersOpen : true,
         detailsOpen: typeof parsed.detailsOpen === 'boolean' ? parsed.detailsOpen : true,
+        leftWidth:
+          typeof parsed.leftWidth === 'number'
+            ? clamp(parsed.leftWidth, MIN_LEFT_WIDTH, MAX_LEFT_WIDTH)
+            : DEFAULT_LEFT_WIDTH,
+        rightWidth:
+          typeof parsed.rightWidth === 'number'
+            ? clamp(parsed.rightWidth, MIN_RIGHT_WIDTH, MAX_RIGHT_WIDTH)
+            : DEFAULT_RIGHT_WIDTH,
+        ribbonCollapsed: typeof parsed.ribbonCollapsed === 'boolean' ? parsed.ribbonCollapsed : false,
       };
     }
   } catch {
     // ignore storage failures
   }
-  return { layersOpen: true, detailsOpen: true };
+  return {
+    layersOpen: true,
+    detailsOpen: true,
+    leftWidth: DEFAULT_LEFT_WIDTH,
+    rightWidth: DEFAULT_RIGHT_WIDTH,
+    ribbonCollapsed: false,
+  };
 }
 
 function formatCoordAxis(val: number, posHem: string, negHem: string): string {
@@ -162,10 +210,6 @@ function countCorners(rev: ParcelRevision | null): number {
   );
 }
 
-/**
- * Derive Length × Width ONLY for valid 4-corner near-rectangles (opposite edges within 1.5%).
- * Per Section 1B: never prescribe width or length for arbitrary irregular polygons.
- */
 function deriveRectangularDimensions(
   analysis: SurveyAnalysis | null,
 ): { lengthM: number; widthM: number } | null {
@@ -179,11 +223,29 @@ function deriveRectangularDimensions(
   return { lengthM: Math.max(a, b), widthM: Math.min(a, b) };
 }
 
+type LeftTab = 'parcels' | 'layers' | 'beacons';
+type RightTab = 'summary' | 'properties' | 'schedule' | 'tool';
+type ActiveOverlay = null | 'layers' | 'subdivide' | 'beacons';
+
+export interface SelectedMapFeature {
+  kind: 'corner' | 'edge';
+  label: string;
+  parcelId: string;
+  parcelAlias: string;
+  cornerIndex?: number;
+  edgeId?: string;
+  lat: number;
+  lon: number;
+  lengthM?: number;
+  bearingDeg?: number;
+}
+
 /**
- * Markstone Brand v2.1 Web Map Explorer (V01 Light & V02 Dark · Pages 1–3).
- * Reference geometry at 1440×864: 66px charcoal top nav, 57px compact GIS ribbon,
- * 254px collapsible layer drawer, fluid center map, 322px collapsible parcel details panel,
- * 37px DM Mono coordinate status bar, and Esc-capable Map Focus Mode.
+ * Workstation-grade, calm, borderless, resizable Web Map Explorer.
+ * - Professional tabbed & collapsible GIS Ribbon reinstating all plotting, GNSS, overlay & view commands.
+ * - Drag-to-resize split panes for Left Panel (Parcels / Layers / Beacons) and Right Panel (Summary / Properties / Schedule).
+ * - Non-destructive slide-over overlays for Layers & Offline Packs, Subdivision Planner, and Control Register
+ *   so users NEVER lose their active map viewport, parcel selection, or edits.
  */
 export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
   activeWorkspace,
@@ -201,6 +263,8 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
   onNavigateCanonical,
   pendingSyncCount,
   lastCloudSyncUtc,
+  notice,
+  onDismissNotice,
   workspaceParcels,
   filteredParcels,
   selectedParcel,
@@ -210,6 +274,7 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
   compareRevisionId,
   wsMapLayers,
   wsSurveyPoints,
+  wsProperties = [],
   linkedPropertyForSelected,
   areaUnit,
   lengthUnit,
@@ -234,6 +299,8 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
   onCreateDrawnParcel,
   onSaveRoadLayer,
   onSaveEditedParcel,
+  onCommitLotsToPortfolio,
+  onShapefileExported,
   onShareParcel,
   onDeleteParcel,
   onImportFile,
@@ -241,23 +308,54 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
   onOpenContextMenu,
   onNotice,
 }) => {
-  const [panelPrefs, setPanelPrefs] = useState<PanelPersistence>(loadPanelPrefs);
+  const [panelPrefs, setPanelPrefs] = useState<PanelPersistence>(() => {
+    const saved = loadPanelPrefs();
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      return { ...saved, layersOpen: false, detailsOpen: false };
+    }
+    return saved;
+  });
+
+  const [leftTab, setLeftTab] = useState<LeftTab>('parcels');
+  const [rightTab, setRightTab] = useState<RightTab>('summary');
+  const [activeToolTitle, setActiveToolTitle] = useState<string | null>(null);
+  const [selectedFeature, setSelectedFeature] = useState<SelectedMapFeature | null>(null);
+  const [activeOverlay, setActiveOverlay] = useState<ActiveOverlay>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [preFocusPanels, setPreFocusPanels] = useState<PanelPersistence | null>(null);
   const [activeMode, setActiveMode] = useState<RibbonMode>('select');
   const [basemap, setBasemap] = useState<ExplorerBasemap>(
     mapsQuotaExceeded ? 'vector' : 'satellite',
   );
-  const [manageLayersOpen, setManageLayersOpen] = useState(false);
-  const [moreNavOpen, setMoreNavOpen] = useState(false);
-  const [advancedDetailsOpen, setAdvancedDetailsOpen] = useState(false);
   const [layerFilter, setLayerFilter] = useState('');
+  const [blockFilter, setBlockFilter] = useState<string>('ALL');
   const [mapSearchQuery, setMapSearchQuery] = useState('');
   const [remotePlotNonce, setRemotePlotNonce] = useState(0);
   const [locationBusy, setLocationBusy] = useState(false);
+  const [followMeActive, setFollowMeActive] = useState(false);
+  const [setbackM, setSetbackM] = useState<number>(0);
+  const [allBlocksVisible, setAllBlocksVisible] = useState<boolean>(true);
+  const [pinsVisible, setPinsVisible] = useState<boolean>(true);
+  const [legendVisible, setLegendVisible] = useState<boolean>(false);
+  const [rtkOpen, setRtkOpen] = useState<boolean>(false);
+  const [primaryTieVisible, setPrimaryTieVisible] = useState<boolean>(true);
+  const [fillOpacityPct, setFillOpacityPct] = useState<number>(28);
+  const [customLayerVis, setCustomLayerVis] = useState<Record<string, boolean>>({});
   const [liveCoord, setLiveCoord] = useState<[number, number] | null>(null);
 
-  // Built-in survey layer visibility flags matching Reference Pages 1 & 2 order
+  // Interactive split-pane drag resizing
+  const [draggingPane, setDraggingPane] = useState<'left' | 'right' | null>(null);
+
+  // Inline editable parcel properties state (Right panel -> Properties tab)
+  const [propDraft, setPropDraft] = useState<PropertyMetadata>({});
+  const [propDirty, setPropDirty] = useState(false);
+
+  useEffect(() => {
+    setPropDraft(selectedParcel?.metadata ? { ...selectedParcel.metadata } : {});
+    setPropDirty(false);
+    setSelectedFeature(null);
+  }, [selectedParcel?.id, selectedParcel?.metadata]);
+
   const [surveyLayers, setSurveyLayers] = useState({
     parcelBoundaries: true,
     cornerLabels: true,
@@ -266,12 +364,10 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
     contours: false,
   });
 
-  // Track available viewport width for adaptive breakpoints (Section 1B)
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1440,
   );
   const mapHostRef = useRef<HTMLDivElement | null>(null);
-  const moreNavRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onResize = () => setViewportWidth(window.innerWidth);
@@ -279,7 +375,6 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Trigger native map resize cleanly when panel tracks collapse or expand
   useEffect(() => {
     const el = mapHostRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -290,21 +385,56 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  // Persist explicit user drawer states
+  // Persist desktop panel layout + custom widths
   useEffect(() => {
+    if (viewportWidth < 1024) return;
     try {
       localStorage.setItem(LAYER_STORAGE_KEY, JSON.stringify(panelPrefs));
     } catch {
       // ignore
     }
-  }, [panelPrefs]);
+  }, [panelPrefs, viewportWidth]);
 
-  // Escape exits Focus Mode (after nested menus)
+  // Drag-to-resize mouse/pointer handler
+  const startResize = useCallback(
+    (side: 'left' | 'right', startClientX: number) => {
+      if (viewportWidth < 1024) return;
+      const startWidth = side === 'left' ? panelPrefs.leftWidth : panelPrefs.rightWidth;
+      setDraggingPane(side);
+
+      const onMove = (e: PointerEvent) => {
+        const dx = e.clientX - startClientX;
+        const maxAllowed = Math.max(260, Math.floor(window.innerWidth * 0.42));
+        if (side === 'left') {
+          const next = clamp(startWidth + dx, MIN_LEFT_WIDTH, Math.min(MAX_LEFT_WIDTH, maxAllowed));
+          setPanelPrefs((p) => ({ ...p, leftWidth: Math.round(next) }));
+        } else {
+          const next = clamp(
+            startWidth - dx,
+            MIN_RIGHT_WIDTH,
+            Math.min(MAX_RIGHT_WIDTH, maxAllowed),
+          );
+          setPanelPrefs((p) => ({ ...p, rightWidth: Math.round(next) }));
+        }
+      };
+
+      const onUp = () => {
+        setDraggingPane(null);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [panelPrefs.leftWidth, panelPrefs.rightWidth, viewportWidth],
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (moreNavOpen) {
-          setMoreNavOpen(false);
+        if (activeOverlay) {
+          setActiveOverlay(null);
           return;
         }
         if (focusMode) {
@@ -313,18 +443,49 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
         }
       }
     };
-    const onClickOutside = (e: MouseEvent) => {
-      if (moreNavOpen && moreNavRef.current && !moreNavRef.current.contains(e.target as Node)) {
-        setMoreNavOpen(false);
+    const onSelectedFeature = (e: Event) => {
+      const detail = (e as CustomEvent<SelectedMapFeature | null>).detail;
+      setSelectedFeature(detail);
+      if (detail) {
+        setLiveCoord([detail.lon, detail.lat]);
+        if (detail.edgeId) onSelectEdge(detail.edgeId);
+        if (window.innerWidth >= 1024) {
+          setPanelPrefs((prev) => ({
+            ...prev,
+            detailsOpen: true,
+            layersOpen: window.innerWidth < 1280 ? false : prev.layersOpen,
+          }));
+          setRightTab('summary');
+        }
+      }
+    };
+    const onToolPanel = (e: Event) => {
+      const detail = (e as CustomEvent<{ active: boolean; title: string | null }>).detail;
+      if (!detail) return;
+      setActiveToolTitle(detail.active ? detail.title : null);
+      if (detail.active) {
+        setRightTab('tool');
+        if (window.innerWidth >= 768) {
+          setPanelPrefs((prev) => ({
+            ...prev,
+            detailsOpen: true,
+            layersOpen: window.innerWidth < 1280 ? false : prev.layersOpen,
+          }));
+        }
+      } else {
+        setRightTab((prev) => (prev === 'tool' ? 'summary' : prev));
+        setActiveMode((m) => (m === 'draw' || m === 'edit' || m === 'measure' ? 'select' : m));
       }
     };
     document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('mousedown', onClickOutside);
+    window.addEventListener('markstone:map-selected-feature', onSelectedFeature);
+    window.addEventListener('markstone:explorer-tool-panel', onToolPanel);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousedown', onClickOutside);
+      window.removeEventListener('markstone:map-selected-feature', onSelectedFeature);
+      window.removeEventListener('markstone:explorer-tool-panel', onToolPanel);
     };
-  }, [focusMode, preFocusPanels, moreNavOpen]);
+  }, [focusMode, preFocusPanels, activeOverlay, onSelectEdge]);
 
   const toggleFocusMode = () => {
     if (!focusMode) {
@@ -336,11 +497,25 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
     }
   };
 
+  const resetLayout = () => {
+    setFocusMode(false);
+    setPanelPrefs({
+      layersOpen: viewportWidth >= 1024,
+      detailsOpen: viewportWidth >= 1280,
+      leftWidth: DEFAULT_LEFT_WIDTH,
+      rightWidth: DEFAULT_RIGHT_WIDTH,
+      ribbonCollapsed: false,
+    });
+    onNotice('info', 'Restored default workspace panel sizes and ribbon.');
+  };
+
+  const isMobileViewport = viewportWidth < 1024;
+  const isDesktopCompact = viewportWidth >= 1024 && viewportWidth < 1280;
+
   const setLayersOpen = (open: boolean) => {
     setPanelPrefs((prev) => {
-      // On 1024-1279px keep one docked drawer at a time
-      if (open && viewportWidth >= 1024 && viewportWidth < 1280) {
-        return { layersOpen: true, detailsOpen: false };
+      if (open && (isDesktopCompact || isMobileViewport)) {
+        return { ...prev, layersOpen: true, detailsOpen: false };
       }
       return { ...prev, layersOpen: open };
     });
@@ -348,76 +523,67 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
 
   const setDetailsOpen = (open: boolean) => {
     setPanelPrefs((prev) => {
-      if (open && viewportWidth >= 1024 && viewportWidth < 1280) {
-        return { layersOpen: false, detailsOpen: true };
+      if (open && (isDesktopCompact || isMobileViewport)) {
+        return { ...prev, layersOpen: false, detailsOpen: true };
       }
       return { ...prev, detailsOpen: open };
     });
   };
 
-  const isDesktopWide = viewportWidth >= 1280;
-  const isDesktopCompact = viewportWidth >= 1024 && viewportWidth < 1280;
-  const effectiveLayersOpen =
-    !focusMode && panelPrefs.layersOpen && (isDesktopWide || (isDesktopCompact && !panelPrefs.detailsOpen));
-  const effectiveDetailsOpen = !focusMode && panelPrefs.detailsOpen && (isDesktopWide || isDesktopCompact);
+  const effectiveLayersOpen = !focusMode && panelPrefs.layersOpen;
+  const effectiveDetailsOpen = !focusMode && panelPrefs.detailsOpen;
 
-  const builtInLayerItems = useMemo(
-    () => [
-      {
-        id: 'parcelBoundaries' as const,
-        label: 'Parcel boundaries',
-        checked: surveyLayers.parcelBoundaries,
-        available: true,
-        hasMenu: true,
-      },
-      {
-        id: 'cornerLabels' as const,
-        label: 'Corner labels',
-        checked: surveyLayers.cornerLabels,
-        available: true,
-        hasMenu: true,
-      },
-      {
-        id: 'controlPoints' as const,
-        label: 'Control points',
-        checked: surveyLayers.controlPoints,
-        available: true,
-        hasMenu: true,
-      },
-      {
-        id: 'roadReserves' as const,
-        label: 'Road reserves',
-        checked: surveyLayers.roadReserves,
-        available: true,
-        hasMenu: true,
-      },
-      {
-        id: 'contours' as const,
-        label: 'Contours',
-        checked: surveyLayers.contours,
-        available: wsMapLayers.some((l) => /contour/i.test(l.name)),
-        hasMenu: false,
-      },
-    ],
-    [surveyLayers, wsMapLayers],
-  );
+  // Distinct blocks / districts for Block filter
+  const availableBlocks = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of workspaceParcels) {
+      const blk = p.metadata?.blockNo?.trim() || p.metadata?.district?.trim() || p.metadata?.location?.trim();
+      if (blk) set.add(blk);
+    }
+    return Array.from(set).sort();
+  }, [workspaceParcels]);
 
-  const visibleBuiltInLayers = useMemo(() => {
-    const q = layerFilter.trim().toLowerCase();
-    if (!q) return builtInLayerItems;
-    return builtInLayerItems.filter((item) => item.label.toLowerCase().includes(q));
-  }, [builtInLayerItems, layerFilter]);
+  const blockScopedParcels = useMemo(() => {
+    if (blockFilter === 'ALL') return workspaceParcels;
+    return workspaceParcels.filter((p) => {
+      const blk = p.metadata?.blockNo?.trim() || p.metadata?.district?.trim() || p.metadata?.location?.trim();
+      return blk === blockFilter;
+    });
+  }, [workspaceParcels, blockFilter]);
 
   const filteredDrawerParcels = useMemo(() => {
     const q = layerFilter.trim().toLowerCase();
-    if (!q) return filteredParcels;
-    return filteredParcels.filter(
+    const base =
+      blockFilter === 'ALL'
+        ? filteredParcels
+        : filteredParcels.filter((p) => {
+            const blk =
+              p.metadata?.blockNo?.trim() || p.metadata?.district?.trim() || p.metadata?.location?.trim();
+            return blk === blockFilter;
+          });
+    if (!q) return base;
+    return base.filter(
       (p) =>
         p.revision.alias.toLowerCase().includes(q) ||
         (p.metadata?.reference ?? '').toLowerCase().includes(q) ||
-        (p.metadata?.location ?? '').toLowerCase().includes(q),
+        (p.metadata?.location ?? '').toLowerCase().includes(q) ||
+        (p.metadata?.blockNo ?? '').toLowerCase().includes(q),
     );
-  }, [filteredParcels, layerFilter]);
+  }, [filteredParcels, layerFilter, blockFilter]);
+
+  const filteredBeacons = useMemo(() => {
+    const q = layerFilter.trim().toLowerCase();
+    if (!q) return wsSurveyPoints;
+    return wsSurveyPoints.filter(
+      (pt) =>
+        pt.code.toLowerCase().includes(q) ||
+        pt.name.toLowerCase().includes(q) ||
+        pt.pointType.toLowerCase().includes(q),
+    );
+  }, [wsSurveyPoints, layerFilter]);
+
+  const hasGoogleMapsKey = Boolean((import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim());
+  const effectiveBasemap: ExplorerBasemap = mapsQuotaExceeded ? 'vector' : basemap;
 
   const handleMyLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -429,6 +595,11 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
       (pos) => {
         setLocationBusy(false);
         setLiveCoord([pos.coords.longitude, pos.coords.latitude]);
+        window.dispatchEvent(
+          new CustomEvent('markstone:map-pan-to', {
+            detail: { lat: pos.coords.latitude, lng: pos.coords.longitude, zoom: 18 },
+          }),
+        );
         onNotice(
           'success',
           `Location fix acquired (±${Math.round(pos.coords.accuracy)} m): ${pos.coords.latitude.toFixed(5)}°, ${pos.coords.longitude.toFixed(5)}°`,
@@ -448,33 +619,154 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
     );
   };
 
+  const handleToggleFollowMe = () => {
+    const next = !followMeActive;
+    setFollowMeActive(next);
+    window.dispatchEvent(new CustomEvent('markstone:map-toggle-follow'));
+    onNotice('info', next ? 'Live GPS Follow Me enabled.' : 'Live GPS Follow Me paused.');
+  };
+
+  const handleChangeSetback = (m: number) => {
+    setSetbackM(m);
+    window.dispatchEvent(new CustomEvent('markstone:map-setback', { detail: m }));
+    onNotice('info', m > 0 ? `Setback overlay set to ${m} m.` : 'Setback overlay turned off.');
+  };
+
+  const handleToggleAllBlocks = () => {
+    const next = !allBlocksVisible;
+    setAllBlocksVisible(next);
+    window.dispatchEvent(new CustomEvent('markstone:map-toggle-neighbors', { detail: next }));
+  };
+
+  const handleTogglePins = () => {
+    const next = !pinsVisible;
+    setPinsVisible(next);
+    setSurveyLayers((l) => ({ ...l, cornerLabels: next }));
+    window.dispatchEvent(new CustomEvent('markstone:map-toggle-pins', { detail: next }));
+  };
+
+  const handleToggleLegend = () => {
+    const next = !legendVisible;
+    setLegendVisible(next);
+    window.dispatchEvent(new CustomEvent('markstone:map-toggle-legend', { detail: next }));
+  };
+
+  const handleToggleRtk = () => {
+    const next = !rtkOpen;
+    setRtkOpen(next);
+    if (next) {
+      setActiveToolTitle('GNSS / RTK');
+      setRightTab('tool');
+      setDetailsOpen(true);
+    }
+    window.dispatchEvent(new CustomEvent('markstone:map-toggle-rtk', { detail: next }));
+  };
+
+  const handleTogglePrimaryTie = () => {
+    const next = !primaryTieVisible;
+    setPrimaryTieVisible(next);
+    window.dispatchEvent(new CustomEvent('markstone:map-toggle-primary-tie', { detail: next }));
+  };
+
+  const handleChangeFillOpacity = (pct: number) => {
+    const clamped = clamp(pct, 0, 80);
+    setFillOpacityPct(clamped);
+    window.dispatchEvent(new CustomEvent('markstone:map-fill-opacity', { detail: clamped / 100 }));
+  };
+
+  const handleStartDraw = (preset: PlotToolPreset = 'trace') => {
+    setActiveMode('draw');
+    setActiveOverlay(null);
+    setActiveToolTitle('Plot on Map');
+    setRightTab('tool');
+    setDetailsOpen(true);
+    if (hasGoogleMapsKey && !mapsQuotaExceeded) {
+      if (effectiveBasemap === 'vector') {
+        setBasemap('hybrid');
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('markstone:map-start-plot', { detail: preset }));
+          setRemotePlotNonce((n) => n + 1);
+        }, 80);
+      } else {
+        window.dispatchEvent(new CustomEvent('markstone:map-start-plot', { detail: preset }));
+        setRemotePlotNonce((n) => n + 1);
+      }
+    } else {
+      window.dispatchEvent(new CustomEvent('markstone:map-toggle-draw', { detail: true }));
+    }
+  };
+
+  const handleInlineEditBoundary = () => {
+    if (!selectedParcel || !canEditSurvey) return;
+    if (effectiveBasemap === 'vector' && hasGoogleMapsKey && !mapsQuotaExceeded) {
+      setBasemap('hybrid');
+    }
+    const nextMode = activeMode === 'edit' ? 'select' : 'edit';
+    setActiveMode(nextMode);
+    if (nextMode === 'edit') {
+      setActiveToolTitle('Edit Boundary');
+      setRightTab('tool');
+      setDetailsOpen(true);
+    }
+    if (hasGoogleMapsKey && !mapsQuotaExceeded && onSaveEditedParcel) {
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('markstone:map-toggle-edit'));
+      }, 60);
+    } else {
+      onNotice(
+        'info',
+        'Opening parcel boundary editor in the field survey workflow (offline CAD Vector mode).',
+      );
+      onStartNewSurvey(selectedParcel.id);
+    }
+  };
+
+  const handleSaveProperties = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedParcel || !onUpdateParcelMetadata) return;
+    onUpdateParcelMetadata(selectedParcel.id, {
+      ...selectedParcel.metadata,
+      ...propDraft,
+    });
+    setPropDirty(false);
+    onNotice('success', `Saved parcel properties for "${selectedParcel.revision.alias}".`);
+  };
+
   const handleMapSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const q = mapSearchQuery.trim();
     if (!q) return;
-    // Check direct lat, lon coordinates
     const coordMatch = q.match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/);
     if (coordMatch) {
       const a = Number(coordMatch[1]);
       const b = Number(coordMatch[2]);
       if (Math.abs(a) <= 90 && Math.abs(b) <= 180) {
         setLiveCoord([b, a]);
-        onNotice('info', `Centered coordinates: ${formatCoordAxis(a, 'N', 'S')} ${formatCoordAxis(b, 'E', 'W')}`);
+        window.dispatchEvent(
+          new CustomEvent('markstone:map-pan-to', {
+            detail: { lat: a, lng: b, zoom: 18 },
+          }),
+        );
+        onNotice(
+          'info',
+          `Centered coordinates: ${formatCoordAxis(a, 'N', 'S')} ${formatCoordAxis(b, 'E', 'W')}`,
+        );
         return;
       }
     }
-    // Otherwise match parcel name/reference
     const match = workspaceParcels.find(
       (p) =>
         p.revision.alias.toLowerCase().includes(q.toLowerCase()) ||
-        (p.metadata?.reference ?? '').toLowerCase().includes(q.toLowerCase()),
+        (p.metadata?.reference ?? '').toLowerCase().includes(q.toLowerCase()) ||
+        (p.metadata?.blockNo ?? '').toLowerCase().includes(q.toLowerCase()),
     );
     if (match) {
       onSelectParcel(match.id);
       setDetailsOpen(true);
-      onNotice('success', `Selected parcel "${match.revision.alias}".`);
+      window.dispatchEvent(new CustomEvent('markstone:map-fit-plot'));
+      onNotice('success', `Selected and centered parcel "${match.revision.alias}".`);
     } else {
-      onNotice('info', `No matching parcel for "${q}". Try parcel name or decimal lat, lon.`);
+      onNotice('info', `No matching parcel for "${q}". Try parcel name, block, or decimal lat, lon.`);
     }
   };
 
@@ -482,502 +774,325 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
   const rectDims = useMemo(() => deriveRectangularDimensions(selectedAnalysis), [selectedAnalysis]);
   const cornerCount = useMemo(() => countCorners(activeRevision), [activeRevision]);
   const statusCoord = liveCoord ?? selectedAnalysis?.centroid ?? [32.5835, 0.3465];
+  const standardPlotEquiv = displayMetrics
+    ? (displayMetrics.netM2 / STANDARD_UGANDA_PLOT_M2).toFixed(2)
+    : null;
 
-  const userInitials = useMemo(() => {
-    const raw = authUser?.displayName || authUser?.email || activeWorkspace.name || 'MS';
-    const parts = raw.trim().split(/[\s@._-]+/).filter(Boolean);
-    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-    return raw.slice(0, 2).toUpperCase();
-  }, [authUser, activeWorkspace.name]);
-
-  const storageStatusLabel =
-    pendingSyncCount > 0
-      ? `${pendingSyncCount} pending sync`
-      : lastCloudSyncUtc
-        ? 'Synced'
-        : 'Saved locally';
-
-  // Enforce role & experience-scoped navigation destinations (A07 / Section 0).
-  // Never expose Projects or Clients to Personal or restricted accounts.
-  const permittedMap = useMemo(() => {
-    const m = new Map<CanonicalDestinationId, string>();
-    for (const d of allowedDestinations ?? []) {
-      m.set(d.id, d.label);
-    }
-    return m;
-  }, [allowedDestinations]);
-
-  const primaryIds: CanonicalDestinationId[] = ['dashboard', 'map', 'surveys', 'reports'];
-  const navDestinations: Array<{ id: CanonicalDestinationId; label: string }> = useMemo(() => {
-    const preferredLabels: Partial<Record<CanonicalDestinationId, string>> = {
-      dashboard: 'Overview',
-      map: 'Map Explorer',
-      surveys: 'Surveys',
-      reports: 'Reports',
-    };
-    if (!allowedDestinations || allowedDestinations.length === 0) {
-      return primaryIds.map((id) => ({ id, label: preferredLabels[id] ?? id }));
-    }
-    return primaryIds
-      .filter((id) => permittedMap.has(id))
-      .map((id) => ({ id, label: preferredLabels[id] ?? permittedMap.get(id)! }));
-  }, [allowedDestinations, permittedMap]);
-
-  const extraNavDestinations: Array<{ id: CanonicalDestinationId; label: string }> = useMemo(() => {
-    if (!allowedDestinations || allowedDestinations.length === 0) {
-      return [
-        { id: 'land', label: 'Land & Properties' },
-        { id: 'tools', label: 'Survey Tools' },
-        { id: 'settings', label: 'Settings' },
-      ];
-    }
-    return allowedDestinations.filter((d) => !primaryIds.includes(d.id));
-  }, [allowedDestinations]);
-
-  // Filtered map layers honoring built-in toggles (filtering text NEVER hides features)
   const effectiveMapLayers = useMemo(
     () =>
       wsMapLayers.map((layer) => {
+        if (customLayerVis[layer.id] !== undefined) {
+          return { ...layer, visible: customLayerVis[layer.id] };
+        }
         if (/road/i.test(layer.name)) {
           return { ...layer, visible: surveyLayers.roadReserves };
         }
         return layer;
       }),
-    [wsMapLayers, surveyLayers.roadReserves],
+    [wsMapLayers, surveyLayers.roadReserves, customLayerVis],
   );
 
-  const hasGoogleMapsKey = Boolean((import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim());
   const effectiveSurveyPoints = surveyLayers.controlPoints ? wsSurveyPoints : [];
-  const effectiveBasemap: ExplorerBasemap = mapsQuotaExceeded ? 'vector' : basemap;
-
-  const gridStyle = {
-    '--layers-width': effectiveLayersOpen ? '254px' : '0px',
-    '--details-width': effectiveDetailsOpen ? '322px' : '0px',
-  } as React.CSSProperties;
 
   return (
     <div
       data-testid="map-explorer-root"
-      className={`ms-explorer ${focusMode ? 'ms-explorer--focus' : ''}`}
+      className={`ms-explorer ${focusMode ? 'ms-explorer--focus' : ''} ${draggingPane ? 'select-none' : ''}`}
     >
-      {/* 1. TOP NAVIGATION BAR (66px charcoal #191F24 in both light & dark modes — hidden in Focus Mode) */}
+      {/* 1. UNIFIED PERSISTENT TOP NAVIGATION BAR (56px Charcoal #191F24 — same across every module) */}
       {!focusMode && (
-        <header
-          data-testid="explorer-top-nav"
-          className="ms-nav-bar no-print h-[66px] bg-[var(--msb-navigation)] text-[var(--msb-on-navigation)] px-5 flex items-center justify-between gap-4 shrink-0 relative z-30"
-        >
-          {/* Left: Compact Reverse Logo + Workspace Switcher */}
-          <div className="flex items-center gap-4 min-w-0">
-            <button
-              type="button"
-              onClick={() =>
-                onNavigateCanonical({
-                  surface: 'workspace',
-                  workspaceId: activeWorkspace.id,
-                  destination: 'dashboard',
-                })
-              }
-              aria-label="Markstone home"
-              className="flex items-center shrink-0 cursor-pointer rounded-[4px]"
-            >
-              <MarkstoneLogo
-                layout="compact"
-                treatment="reverse"
-                width={176}
-                accessibilityLabel="Markstone home"
-              />
-            </button>
-
-            <span className="h-7 w-px bg-[#393F44] shrink-0 hidden sm:inline-block" aria-hidden="true" />
-
-            <button
-              type="button"
-              onClick={onOpenWorkspaceModal}
-              className="hidden sm:inline-flex items-center gap-2 text-[14px] font-medium text-white/95 hover:text-white px-2 py-1.5 rounded-[6px] hover:bg-white/10 truncate max-w-[200px] cursor-pointer"
-              title="Switch workspace or project"
-            >
-              <span className="truncate">{activeWorkspace.name}</span>
-              <ChevronDown className="w-4 h-4 text-[#D2D5D8] shrink-0" aria-hidden="true" />
-            </button>
-          </div>
-
-          {/* Center: Primary Navigation Tabs with Orange Active Underline */}
-          <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-7 h-full">
-            {navDestinations.map((dest) => {
-              const isActive = dest.id === 'map';
-              return (
-                <button
-                  key={dest.id}
-                  type="button"
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() =>
-                    onNavigateCanonical({
-                      surface: 'workspace',
-                      workspaceId: activeWorkspace.id,
-                      destination: dest.id,
-                    })
-                  }
-                  className={`relative h-full inline-flex items-center text-[14px] transition-colors cursor-pointer ${
-                    isActive
-                      ? 'text-white font-bold'
-                      : 'text-[#D2D5D8] font-medium hover:text-white'
-                  }`}
-                >
-                  <span>{dest.label}</span>
-                  {isActive && (
-                    <span
-                      className="absolute bottom-0 left-0 right-0 h-[3px] bg-[var(--msb-action)]"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-
-            {/* Overflow link to remaining workspaces (Land, Projects, Clients, Tools, Settings) */}
-            <div ref={moreNavRef} className="relative h-full flex items-center">
-              <button
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={moreNavOpen}
-                onClick={() => setMoreNavOpen((v) => !v)}
-                className="inline-flex items-center gap-1 text-[14px] text-[#D2D5D8] hover:text-white px-2 py-1 rounded-[6px] hover:bg-white/10 cursor-pointer"
-              >
-                <span>Workspaces</span>
-                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              {moreNavOpen && (
-                <div
-                  role="menu"
-                  className="absolute left-0 top-full mt-1 w-52 rounded-[8px] bg-[var(--msb-surface)] text-[var(--msb-text)] border border-[var(--msb-divider)] shadow-xl py-1.5 z-50 text-[13px]"
-                >
-                  {extraNavDestinations.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMoreNavOpen(false);
-                        onNavigateCanonical({
-                          surface: 'workspace',
-                          workspaceId: activeWorkspace.id,
-                          destination: item.id,
-                        });
-                      }}
-                      className="w-full px-3.5 py-2 text-left hover:bg-[var(--msb-subtle)] cursor-pointer"
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                  <div className="border-t border-[var(--msb-divider)] my-1" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMoreNavOpen(false);
-                      onOpenCommandModal();
-                    }}
-                    className="w-full px-3.5 py-2 text-left flex items-center justify-between hover:bg-[var(--msb-subtle)] cursor-pointer"
-                  >
-                    <span>Quick search</span>
-                    <kbd className="font-mono text-[11px] text-[var(--msb-secondary)]">⌘K</kbd>
-                  </button>
-                </div>
-              )}
-            </div>
-          </nav>
-
-          {/* Right: Storage Status, Global Search, Notifications, Theme Switcher, Account Avatar */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenAccountModal}
-              className="hidden md:inline-flex items-center gap-1.5 text-[13px] text-[#D2D5D8] hover:text-white cursor-pointer px-2 py-1 rounded-[6px] hover:bg-white/10"
-              title="Storage and sync status"
-            >
-              <Check className="w-4 h-4 text-[#B9E5A8] shrink-0" aria-hidden="true" />
-              <span>{storageStatusLabel}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenCommandModal}
-              aria-label="Global workspace search"
-              title="Global search (⌘K)"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-[6px] text-[#D2D5D8] hover:text-white hover:bg-white/10 cursor-pointer"
-            >
-              <Search className="w-5 h-5" aria-hidden="true" />
-            </button>
-
-            {onOpenNotifications && (
-              <button
-                type="button"
-                onClick={onOpenNotifications}
-                aria-label={`Notifications (${notificationCount})`}
-                title="Workspace alerts"
-                className="relative inline-flex items-center justify-center w-9 h-9 rounded-[6px] text-[#D2D5D8] hover:text-white hover:bg-white/10 cursor-pointer"
-              >
-                <Bell className="w-5 h-5" aria-hidden="true" />
-                {notificationCount > 0 && (
-                  <span
-                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--msb-action)]"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-            )}
-
-            <button
-              type="button"
-              data-testid="explorer-theme-toggle"
-              onClick={onToggleTheme}
-              aria-label={darkTheme ? 'Switch to light appearance' : 'Switch to dark appearance'}
-              title={darkTheme ? 'Switch to light appearance' : 'Switch to dark appearance'}
-              className="inline-flex items-center justify-center w-9 h-9 rounded-[6px] text-white hover:bg-white/10 cursor-pointer"
-            >
-              {darkTheme ? (
-                <Sun className="w-5 h-5" aria-hidden="true" />
-              ) : (
-                <Moon className="w-5 h-5" aria-hidden="true" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenAccountModal}
-              aria-label="Account and workspace settings"
-              className="inline-flex items-center gap-1.5 rounded-[6px] px-1 py-1 hover:bg-white/10 cursor-pointer"
-            >
-              <span className="w-8 h-8 rounded-[6px] bg-[#44484E] text-white text-[13px] font-bold inline-flex items-center justify-center">
-                {userInitials}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-[#D2D5D8]" aria-hidden="true" />
-            </button>
-          </div>
-        </header>
+        <WorkspaceTopNav
+          activeDestination="map"
+          activeWorkspace={activeWorkspace}
+          authUser={authUser}
+          allowedDestinations={allowedDestinations}
+          darkTheme={darkTheme}
+          pendingSyncCount={pendingSyncCount}
+          lastCloudSyncUtc={lastCloudSyncUtc}
+          notificationCount={notificationCount}
+          onNavigateCanonical={onNavigateCanonical}
+          onOpenWorkspaceModal={onOpenWorkspaceModal}
+          onOpenAccountModal={onOpenAccountModal}
+          onOpenCommandModal={onOpenCommandModal}
+          onOpenNotifications={onOpenNotifications}
+          onToggleTheme={onToggleTheme}
+        />
       )}
 
-      {/* 2. COMPACT GIS RIBBON (57px · V03) */}
-      <MapExplorerRibbon
-        activeMode={activeMode}
-        canEdit={canEditSurvey}
-        hasSelectedParcel={Boolean(selectedParcel)}
-        hasBounds={Boolean(selectedAnalysis && selectedAnalysis.edges.length > 0)}
-        layersOpen={panelPrefs.layersOpen}
-        inspectorOpen={panelPrefs.detailsOpen}
-        roadsVisible={surveyLayers.roadReserves}
-        focusMode={focusMode}
-        basemap={effectiveBasemap}
-        mapsQuotaExceeded={mapsQuotaExceeded}
-        locationBusy={locationBusy}
-        onSelectMode={() => setActiveMode('select')}
-        onStartDraw={() => {
-          setActiveMode('draw');
-          setManageLayersOpen(false);
-          setRemotePlotNonce((n) => n + 1);
-        }}
-        onEditBoundary={() => {
-          if (!selectedParcel || !canEditSurvey) return;
-          setActiveMode('edit');
-          onStartNewSurvey(selectedParcel.id);
-        }}
-        onToggleMeasure={() => {
-          setActiveMode((m) => (m === 'measure' ? 'select' : 'measure'));
-          setDetailsOpen(true);
-        }}
-        onOpenPoints={() =>
-          onNavigateCanonical({
-            surface: 'workspace',
-            workspaceId: activeWorkspace.id,
-            destination: 'tools',
-            tab: 'control-points',
-          })
-        }
-        onToggleRoads={() =>
-          setSurveyLayers((prev) => ({ ...prev, roadReserves: !prev.roadReserves }))
-        }
-        onToggleLayers={() => setLayersOpen(!panelPrefs.layersOpen)}
-        onFitPlot={() => {
-          if (selectedParcel) {
-            onSelectParcel(selectedParcel.id);
-            onNotice('info', `Fit bounds to "${selectedParcel.revision.alias}".`);
+      {/* 2. STREAMLINED TABBED GIS RIBBON (ZERO DUPLICATES) + INLINE NOTICE */}
+      <div>
+        <MapExplorerRibbon
+          activeMode={activeMode}
+          canEdit={canEditSurvey}
+          hasSelectedParcel={Boolean(selectedParcel)}
+          hasBounds={Boolean(selectedAnalysis && selectedAnalysis.edges.length > 0)}
+          hasMultipleParcels={workspaceParcels.length > 0}
+          layersOpen={effectiveLayersOpen}
+          inspectorOpen={effectiveDetailsOpen}
+          beaconsOpen={effectiveLayersOpen && leftTab === 'beacons'}
+          beaconCount={wsSurveyPoints.length}
+          parcelCount={filteredDrawerParcels.length}
+          roadsVisible={surveyLayers.roadReserves}
+          allBlocksVisible={allBlocksVisible}
+          pinsVisible={pinsVisible}
+          legendVisible={legendVisible}
+          rtkOpen={rtkOpen}
+          primaryTieVisible={primaryTieVisible}
+          followMeActive={followMeActive}
+          setbackM={setbackM}
+          focusMode={focusMode}
+          ribbonCollapsed={panelPrefs.ribbonCollapsed}
+          basemap={effectiveBasemap}
+          mapsQuotaExceeded={mapsQuotaExceeded}
+          locationBusy={locationBusy}
+          mapSearchQuery={mapSearchQuery}
+          onMapSearchQueryChange={setMapSearchQuery}
+          onMapSearchSubmit={handleMapSearchSubmit}
+          onSelectMode={() => {
+            setActiveMode('select');
+            window.dispatchEvent(new CustomEvent('markstone:map-interaction-mode', { detail: 'select' }));
+            window.dispatchEvent(new CustomEvent('markstone:map-toggle-ruler', { detail: false }));
+            window.dispatchEvent(new CustomEvent('markstone:map-toggle-draw', { detail: false }));
+            setActiveToolTitle(null);
+            if (rightTab === 'tool') setRightTab('summary');
+            onNotice('info', 'Select mode active — click any parcel, boundary edge, or corner on the map to inspect.');
+          }}
+          onPanMode={() => {
+            setActiveMode('pan');
+            window.dispatchEvent(new CustomEvent('markstone:map-interaction-mode', { detail: 'pan' }));
+            window.dispatchEvent(new CustomEvent('markstone:map-toggle-ruler', { detail: false }));
+            window.dispatchEvent(new CustomEvent('markstone:map-toggle-draw', { detail: false }));
+            setActiveToolTitle(null);
+            if (rightTab === 'tool') setRightTab('summary');
+            onNotice('info', 'Pan mode active — drag the map canvas to move around.');
+          }}
+          onStartDraw={handleStartDraw}
+          onEditBoundary={handleInlineEditBoundary}
+          onToggleMeasure={() => {
+            const next = activeMode === 'measure' ? 'select' : 'measure';
+            setActiveMode(next);
+            window.dispatchEvent(
+              new CustomEvent('markstone:map-toggle-ruler', { detail: next === 'measure' }),
+            );
+            if (next === 'measure') {
+              setDetailsOpen(true);
+              setRightTab('tool');
+              setActiveToolTitle('Geodesic Ruler');
+            } else {
+              setActiveToolTitle(null);
+              if (rightTab === 'tool') setRightTab('summary');
+              window.dispatchEvent(new CustomEvent('markstone:map-interaction-mode', { detail: 'select' }));
+            }
+          }}
+          onToggleBeacons={() => {
+            setSurveyLayers((prev) => ({ ...prev, controlPoints: true }));
+            if (effectiveLayersOpen && leftTab === 'beacons') {
+              setLayersOpen(false);
+            } else {
+              setLeftTab('beacons');
+              setLayersOpen(true);
+            }
+          }}
+          onToggleRoads={() =>
+            setSurveyLayers((prev) => ({ ...prev, roadReserves: !prev.roadReserves }))
           }
-        }}
-        onMyLocation={handleMyLocation}
-        onChangeBasemap={(next) => {
-          setManageLayersOpen(false);
-          setBasemap(next);
-        }}
-        onToggleFocusMode={toggleFocusMode}
-        onToggleInspector={() => setDetailsOpen(!panelPrefs.detailsOpen)}
-        onManageLayers={() => setManageLayersOpen((v) => !v)}
-        onNewSurvey={() => onStartNewSurvey(selectedParcel?.id)}
-        onImportFile={onImportFile}
-        onPrintPlan={() => {
-          if (selectedParcel) onOpenPrintPlan(selectedParcel);
-        }}
-      />
+          onToggleAllBlocks={handleToggleAllBlocks}
+          onTogglePins={handleTogglePins}
+          onToggleLegend={handleToggleLegend}
+          onToggleRtk={handleToggleRtk}
+          onTogglePrimaryTie={handleTogglePrimaryTie}
+          onChangeSetback={handleChangeSetback}
+          onToggleLayers={() => setLayersOpen(!panelPrefs.layersOpen)}
+          onToggleInspector={() => setDetailsOpen(!panelPrefs.detailsOpen)}
+          onFitPlot={() => {
+            if (selectedParcel) {
+              onSelectParcel(selectedParcel.id);
+              window.dispatchEvent(new CustomEvent('markstone:map-fit-plot'));
+            }
+          }}
+          onFitAll={() => {
+            window.dispatchEvent(new CustomEvent('markstone:map-fit-all'));
+          }}
+          onMyLocation={handleMyLocation}
+          onToggleFollowMe={handleToggleFollowMe}
+          onChangeBasemap={(next) => setBasemap(next)}
+          onToggleFocusMode={toggleFocusMode}
+          onToggleRibbonCollapsed={() =>
+            setPanelPrefs((p) => ({ ...p, ribbonCollapsed: !p.ribbonCollapsed }))
+          }
+          onResetLayout={resetLayout}
+          onManageLayers={() => setActiveOverlay((o) => (o === 'layers' ? null : 'layers'))}
+          onOpenSubdivide={() => setActiveOverlay((o) => (o === 'subdivide' ? null : 'subdivide'))}
+          onNewSurvey={() => onStartNewSurvey(selectedParcel?.id)}
+          onImportFile={onImportFile}
+          onPrintPlan={() => {
+            if (selectedParcel) onOpenPrintPlan(selectedParcel);
+          }}
+          onShareParcel={() => {
+            if (selectedParcel) onShareParcel(selectedParcel);
+          }}
+        />
+      </div>
 
-      {/* 3. MAIN 3-COLUMN EXPLORER BODY (OR MANAGE LAYERS OVERLAY WITH RETURN PATH) */}
-      {manageLayersOpen ? (
-        <div className="min-h-0 overflow-y-auto p-4 bg-[var(--msb-canvas)]">
-          <div className="max-w-5xl mx-auto space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-[18px] font-bold text-[var(--msb-text)]">
-                Manage layers &amp; offline packs
+      {/* 3. RESIZABLE 3-PANE WORKSPACE BODY (Map stays mounted under all overlays) */}
+      <div className="ms-explorer__body">
+        {/* Mobile drawer backdrop (scoped to workspace body so ribbon remains interactive) */}
+        {isMobileViewport && (effectiveLayersOpen || effectiveDetailsOpen) && (
+          <div
+            className="absolute inset-0 bg-black/30 z-30"
+            onClick={() => {
+              setLayersOpen(false);
+              setDetailsOpen(false);
+            }}
+            aria-hidden="true"
+          />
+        )}
+
+        {/* LEFT RESIZABLE DRAWER: Parcels · Layers & Display · Beacons */}
+        <aside
+          data-testid="explorer-layers-drawer"
+          aria-label="Parcels, map layers, and control beacons"
+          aria-hidden={!effectiveLayersOpen}
+          style={!isMobileViewport && effectiveLayersOpen ? { width: `${panelPrefs.leftWidth}px` } : undefined}
+          className={`ms-explorer__drawer flex flex-col justify-between ${
+            effectiveLayersOpen
+              ? isMobileViewport
+                ? 'ms-explorer__drawer--mobile-left'
+                : ''
+              : 'hidden'
+          }`}
+        >
+          {/* Left Panel Header + 3 Tabs */}
+          <div className="bg-[var(--msb-subtle)] px-3 pt-2.5 pb-0 shrink-0">
+            <div className="flex items-center justify-between gap-2 pb-2">
+              <h2 className="font-display text-[14px] font-bold text-[var(--msb-text)] truncate">
+                Workspace data
               </h2>
               <button
                 type="button"
-                onClick={() => setManageLayersOpen(false)}
-                className="ms-btn-action px-3.5 h-9 text-[13px] inline-flex items-center gap-1.5 cursor-pointer"
+                onClick={() => setLayersOpen(false)}
+                aria-label="Hide left panel"
+                title="Hide left panel"
+                className="w-7 h-7 inline-flex items-center justify-center text-[var(--msb-secondary)] hover:text-[var(--msb-text)] hover:bg-[var(--msb-surface)] cursor-pointer shrink-0"
               >
-                <ChevronRight className="w-4 h-4 rotate-180" />
-                Return to Map Explorer
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
-            <MapLayersWorkspace
-              platform={platformState}
-              parcels={workspaceParcels}
-              selectedParcelId={selectedParcel?.id ?? ''}
-              onUpdatePlatform={setPlatformState}
-            />
-          </div>
-        </div>
-      ) : (
-        <div className="ms-explorer__body" style={gridStyle}>
-          {/* LEFT DRAWER: Map layers & Parcels (254px) */}
-          <aside
-            data-testid="explorer-layers-drawer"
-            aria-label="Map layers and parcels"
-            aria-hidden={!effectiveLayersOpen}
-            className={`ms-explorer__drawer border-r border-[var(--msb-divider)] flex flex-col justify-between ${
-              effectiveLayersOpen ? '' : 'hidden'
-            }`}
-          >
-            <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
-              {/* Heading + Add Layer */}
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-[18px] font-bold text-[var(--msb-text)] leading-tight">
-                  Map layers
-                </h2>
-                <div className="flex items-center gap-1">
+            <div role="tablist" aria-label="Left panel views" className="grid grid-cols-3 gap-0.5">
+              {(
+                [
+                  { id: 'parcels', label: `Parcels (${filteredDrawerParcels.length})` },
+                  { id: 'layers', label: 'Layers' },
+                  { id: 'beacons', label: `Beacons (${wsSurveyPoints.length})` },
+                ] as const
+              ).map((t) => {
+                const active = leftTab === t.id;
+                return (
                   <button
+                    key={t.id}
                     type="button"
-                    onClick={() => setManageLayersOpen(true)}
-                    aria-label="Add or manage layers"
-                    title="Add or manage layers"
-                    className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-[var(--msb-text)] hover:bg-[var(--msb-subtle)] cursor-pointer"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setLeftTab(t.id)}
+                    className={`h-8 px-1.5 text-[12px] whitespace-nowrap truncate cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[var(--msb-surface)] text-[var(--msb-text)] font-bold'
+                        : 'text-[var(--msb-secondary)] hover:text-[var(--msb-text)]'
+                    }`}
                   >
-                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    {t.label}
                   </button>
-                </div>
-              </div>
+                );
+              })}
+            </div>
+          </div>
 
-              {/* Layer Search */}
-              <div className="relative">
-                <Search
-                  className="w-4 h-4 text-[var(--msb-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={layerFilter}
-                  onChange={(e) => setLayerFilter(e.target.value)}
-                  placeholder="Find a layer"
-                  aria-label="Find a layer or parcel"
-                  className="w-full h-9 pl-9 pr-3 text-[14px] rounded-[6px] bg-[var(--msb-subtle)] border border-transparent focus:border-[var(--msb-focus)] text-[var(--msb-text)] placeholder:text-[var(--msb-secondary)]"
-                />
-              </div>
-
-              {/* SURVEY Group */}
-              <div className="space-y-2.5">
-                <div className="text-[11px] font-mono font-medium uppercase tracking-wider text-[var(--msb-secondary)]">
-                  SURVEY
+          {/* Left Panel Scrollable Body */}
+          <div className="p-3.5 space-y-3.5 flex-1 min-h-0 overflow-y-auto">
+            {/* Filter Search (shared across Parcels & Beacons) */}
+            {leftTab !== 'layers' && (
+              <div className="space-y-2">
+                <div className="relative">
+                  <Search
+                    className="w-4 h-4 text-[var(--msb-secondary)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={layerFilter}
+                    onChange={(e) => setLayerFilter(e.target.value)}
+                    placeholder={leftTab === 'parcels' ? 'Search parcels, refs, blocks' : 'Search beacons or codes'}
+                    aria-label="Filter items"
+                    className="w-full h-9 pl-8 pr-2.5 text-[13px] bg-[var(--msb-subtle)] text-[var(--msb-text)] placeholder:text-[var(--msb-secondary)]"
+                  />
                 </div>
-                <div className="space-y-2">
-                  {visibleBuiltInLayers.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-2 group"
-                    >
-                      <label className="flex items-center gap-2.5 text-[14px] text-[var(--msb-text)] cursor-pointer select-none min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={item.checked}
-                          disabled={!item.available}
-                          onChange={() =>
-                            setSurveyLayers((prev) => ({
-                              ...prev,
-                              [item.id]: !prev[item.id],
-                            }))
-                          }
-                          className="sr-only"
-                        />
-                        <span
-                          aria-hidden="true"
-                          className={`w-[18px] h-[18px] rounded-[4px] inline-flex items-center justify-center shrink-0 border transition-colors ${
-                            item.checked
-                              ? 'bg-[var(--msb-action)] border-[var(--msb-action-edge)] text-[var(--msb-on-action)]'
-                              : 'bg-transparent border-[var(--msb-outline)] text-transparent'
-                          } ${!item.available ? 'opacity-45' : ''}`}
-                        >
-                          <Check className="w-3 h-3 stroke-[3]" />
-                        </span>
-                        <span className={`truncate ${!item.available ? 'opacity-65' : ''}`}>
-                          {item.label}
-                        </span>
-                      </label>
-                      {item.hasMenu && (
+                {leftTab === 'parcels' && availableBlocks.length > 0 && (
+                  <select
+                    aria-label="Filter parcels by block or district"
+                    value={blockFilter}
+                    onChange={(e) => setBlockFilter(e.target.value)}
+                    className="w-full h-8 px-2.5 text-[12px] bg-[var(--msb-subtle)] text-[var(--msb-text)] cursor-pointer"
+                  >
+                    <option value="ALL">All blocks &amp; areas ({workspaceParcels.length})</option>
+                    {availableBlocks.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+
+            {/* TAB 1: PARCELS */}
+            {leftTab === 'parcels' && (
+              <div className="space-y-1 -mx-3.5">
+                {filteredDrawerParcels.length === 0 ? (
+                  <div className="px-3.5 py-4 text-[13px] text-[var(--msb-secondary)] space-y-2">
+                    <p>No parcels match the current filter.</p>
+                    {blockFilter !== 'ALL' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBlockFilter('ALL');
+                          setLayerFilter('');
+                        }}
+                        className="text-[12px] font-bold text-[var(--msb-link)] hover:underline cursor-pointer"
+                      >
+                        Show all blocks
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  filteredDrawerParcels.map((p) => {
+                    const isSel = selectedParcel?.id === p.id;
+                    const ctxItems = onBuildParcelContextItems(p);
+                    return (
+                      <div
+                        key={p.id}
+                        onContextMenu={(e) => onOpenContextMenu(e, ctxItems)}
+                        className={`group flex items-center justify-between gap-2 pl-3.5 pr-2 py-2.5 transition-colors ${
+                          isSel
+                            ? 'bg-[var(--msb-selected)]'
+                            : 'hover:bg-[var(--msb-subtle)]'
+                        }`}
+                      >
                         <button
                           type="button"
-                          onClick={() => setManageLayersOpen(true)}
-                          aria-label={`Layer options for ${item.label}`}
-                          className="w-6 h-6 rounded inline-flex items-center justify-center text-[var(--msb-secondary)] hover:text-[var(--msb-text)] hover:bg-[var(--msb-subtle)] shrink-0 cursor-pointer"
-                        >
-                          <MoreHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="border-t border-[var(--msb-divider)]" />
-
-              {/* PARCELS Group */}
-              <div className="space-y-2">
-                <div className="text-[11px] font-mono font-medium uppercase tracking-wider text-[var(--msb-secondary)]">
-                  PARCELS / {String(filteredDrawerParcels.length).padStart(2, '0')}
-                </div>
-                <div className="space-y-1 -mx-5">
-                  {filteredDrawerParcels.length === 0 ? (
-                    <div className="px-5 py-3 text-[13px] text-[var(--msb-secondary)]">
-                      No matching parcels.
-                    </div>
-                  ) : (
-                    filteredDrawerParcels.map((p) => {
-                      const isSel = selectedParcel?.id === p.id;
-                      const ctxItems = onBuildParcelContextItems(p);
-                      return (
-                        <div
-                          key={p.id}
-                          onContextMenu={(e) => onOpenContextMenu(e, ctxItems)}
-                          className={`group flex items-center justify-between gap-2 pl-5 pr-3 py-2.5 transition-colors border-l-[3px] ${
-                            isSel
-                              ? 'bg-[var(--msb-selected)] border-l-[var(--msb-action)]'
-                              : 'border-l-transparent hover:bg-[var(--msb-subtle)]'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            aria-current={isSel ? 'true' : undefined}
-                            onClick={() => {
-                              onSelectParcel(p.id);
+                          aria-current={isSel ? 'true' : undefined}
+                          onClick={() => {
+                            onSelectParcel(p.id);
+                            window.dispatchEvent(new CustomEvent('markstone:map-fit-plot'));
+                            if (isMobileViewport) {
+                              setLayersOpen(false);
+                            } else {
                               setDetailsOpen(true);
-                            }}
-                            className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left cursor-pointer"
-                          >
-                            <span className="flex items-center gap-2.5 min-w-0">
+                            }
+                          }}
+                          className="flex-1 min-w-0 text-left cursor-pointer space-y-0.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-2 min-w-0">
                               <Square
                                 className={`w-3.5 h-3.5 rotate-12 shrink-0 ${
                                   isSel ? 'text-[var(--msb-action)]' : 'text-[var(--msb-secondary)]'
@@ -985,492 +1100,1227 @@ export const MapExplorerWorkspace: React.FC<MapExplorerWorkspaceProps> = ({
                                 aria-hidden="true"
                               />
                               <span
-                                className={`text-[14px] leading-snug break-words ${
-                                  isSel
-                                    ? 'font-bold text-[var(--msb-text)]'
-                                    : 'font-medium text-[var(--msb-text)]'
+                                className={`text-[13px] leading-snug truncate ${
+                                  isSel ? 'font-bold text-[var(--msb-text)]' : 'text-[var(--msb-text)]'
                                 }`}
                               >
                                 {p.revision.alias}
                               </span>
                             </span>
-                            <span className="font-mono text-[13px] text-[var(--msb-secondary)] shrink-0">
+                            <span className="font-mono text-[12px] text-[var(--msb-secondary)] shrink-0">
                               {formatArea(p.revision.metrics.netM2, areaUnit)}
                             </span>
-                          </button>
-                          <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-                            <ContextMenuButton
-                              ariaLabel={`Actions for ${p.revision.alias}`}
-                              size="sm"
-                              items={ctxItems}
-                            />
                           </div>
+                          {(p.metadata?.reference || p.metadata?.district || p.metadata?.blockNo) && (
+                            <div className="pl-5 text-[11px] text-[var(--msb-secondary)] truncate">
+                              {[p.metadata?.reference, p.metadata?.blockNo, p.metadata?.district]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </div>
+                          )}
+                        </button>
+                        <div className="opacity-75 group-hover:opacity-100 focus-within:opacity-100 shrink-0">
+                          <ContextMenuButton
+                            ariaLabel={`Actions for ${p.revision.alias}`}
+                            size="sm"
+                            items={ctxItems}
+                          />
                         </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* TAB 2: LAYERS & INLINE LAYER PROPERTIES */}
+            {leftTab === 'layers' && (
+              <div className="space-y-4">
+                {/* Basemap Quick Switch */}
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold text-[var(--msb-secondary)]">
+                    Active basemap
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {(
+                      [
+                        { id: 'satellite', label: 'Satellite' },
+                        { id: 'hybrid', label: 'Hybrid' },
+                        { id: 'terrain', label: 'Terrain' },
+                        { id: 'roadmap', label: 'Streets' },
+                        { id: 'vector', label: 'CAD Vector' },
+                      ] as Array<{ id: ExplorerBasemap; label: string }>
+                    ).map((bm) => {
+                      const unavailable = mapsQuotaExceeded && bm.id !== 'vector';
+                      const active = effectiveBasemap === bm.id;
+                      return (
+                        <button
+                          key={bm.id}
+                          type="button"
+                          disabled={unavailable}
+                          onClick={() => setBasemap(bm.id)}
+                          className={`h-8 px-2 text-[12px] text-left cursor-pointer disabled:opacity-45 ${
+                            active
+                              ? 'bg-[var(--msb-action)] text-[var(--msb-on-action)] font-bold'
+                              : 'bg-[var(--msb-subtle)] text-[var(--msb-text)] hover:bg-[var(--msb-selected)]'
+                          }`}
+                        >
+                          {bm.label}
+                        </button>
                       );
-                    })
-                  )}
+                    })}
+                  </div>
                 </div>
+
+                {/* Survey Overlay Visibility Toggles */}
+                <div className="space-y-2">
+                  <div className="text-[11px] font-bold text-[var(--msb-secondary)]">
+                    Survey overlays
+                  </div>
+                  {(
+                    [
+                      {
+                        label: 'Parcel boundaries',
+                        checked: surveyLayers.parcelBoundaries,
+                        onChange: () =>
+                          setSurveyLayers((s) => ({ ...s, parcelBoundaries: !s.parcelBoundaries })),
+                      },
+                      {
+                        label: 'Corner pins & labels',
+                        checked: pinsVisible,
+                        onChange: handleTogglePins,
+                      },
+                      {
+                        label: 'All blocks / neighbors',
+                        checked: allBlocksVisible,
+                        onChange: handleToggleAllBlocks,
+                      },
+                      {
+                        label: 'Control points & beacons',
+                        checked: surveyLayers.controlPoints,
+                        onChange: () =>
+                          setSurveyLayers((s) => ({ ...s, controlPoints: !s.controlPoints })),
+                      },
+                      {
+                        label: 'Primary markstone tie',
+                        checked: primaryTieVisible,
+                        onChange: handleTogglePrimaryTie,
+                      },
+                      {
+                        label: 'Road reserves',
+                        checked: surveyLayers.roadReserves,
+                        onChange: () =>
+                          setSurveyLayers((s) => ({ ...s, roadReserves: !s.roadReserves })),
+                      },
+                      {
+                        label: 'Map legend overlay',
+                        checked: legendVisible,
+                        onChange: handleToggleLegend,
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <label
+                      key={item.label}
+                      className="flex items-center justify-between gap-2 py-1 text-[13px] text-[var(--msb-text)] cursor-pointer select-none"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={item.checked}
+                          onChange={item.onChange}
+                          className="sr-only"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={`w-4 h-4 inline-flex items-center justify-center shrink-0 ${
+                            item.checked
+                              ? 'bg-[var(--msb-action)] text-[var(--msb-on-action)]'
+                              : 'bg-[var(--msb-subtle)] text-transparent'
+                          }`}
+                        >
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </span>
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+
+                {/* Inline Layer Display Properties */}
+                <div className="bg-[var(--msb-subtle)] p-3 space-y-3">
+                  <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--msb-text)]">
+                    <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Layer display properties</span>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[12px] text-[var(--msb-secondary)]">
+                      <label htmlFor="ms-layer-opacity">Parcel fill opacity</label>
+                      <span className="font-mono text-[var(--msb-text)]">{fillOpacityPct}%</span>
+                    </div>
+                    <input
+                      id="ms-layer-opacity"
+                      type="range"
+                      min={0}
+                      max={80}
+                      step={5}
+                      value={fillOpacityPct}
+                      onChange={(e) => handleChangeFillOpacity(Number(e.target.value))}
+                      className="w-full accent-[var(--msb-action)] cursor-pointer"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[12px]">
+                    <label htmlFor="ms-layer-setback" className="text-[var(--msb-secondary)]">
+                      Inward setback
+                    </label>
+                    <select
+                      id="ms-layer-setback"
+                      value={setbackM}
+                      onChange={(e) => handleChangeSetback(Number(e.target.value))}
+                      className="h-7 px-2 text-[12px] font-mono bg-[var(--msb-surface)] text-[var(--msb-text)] cursor-pointer"
+                    >
+                      <option value={0}>Off</option>
+                      <option value={1.5}>1.5 m</option>
+                      <option value={3}>3.0 m</option>
+                      <option value={5}>5.0 m</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Custom / Uploaded Vector Layers */}
+                {wsMapLayers.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold text-[var(--msb-secondary)]">
+                      Workspace custom layers ({wsMapLayers.length})
+                    </div>
+                    {wsMapLayers.map((layer) => {
+                      const vis =
+                        customLayerVis[layer.id] !== undefined
+                          ? customLayerVis[layer.id]
+                          : layer.visible;
+                      return (
+                        <label
+                          key={layer.id}
+                          className="flex items-center justify-between gap-2 py-1 text-[13px] text-[var(--msb-text)] cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={vis}
+                              onChange={() =>
+                                setCustomLayerVis((prev) => ({ ...prev, [layer.id]: !vis }))
+                              }
+                              className="sr-only"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className={`w-4 h-4 inline-flex items-center justify-center shrink-0 ${
+                                vis
+                                  ? 'bg-[var(--msb-action)] text-[var(--msb-on-action)]'
+                                  : 'bg-[var(--msb-subtle)] text-transparent'
+                              }`}
+                            >
+                              <Check className="w-3 h-3 stroke-[3]" />
+                            </span>
+                            <span className="truncate">{layer.name}</span>
+                          </span>
+                          <span className="font-mono text-[11px] text-[var(--msb-secondary)] shrink-0">
+                            {Math.round(layer.opacity * 100)}%
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
+            )}
 
-            {/* Sticky Bottom Action: Manage layers */}
-            <div className="px-5 py-3.5 border-t border-[var(--msb-divider)] bg-[var(--msb-surface)] shrink-0">
-              <button
-                type="button"
-                onClick={() => setManageLayersOpen(true)}
-                className="w-full inline-flex items-center gap-2.5 text-[14px] font-bold text-[var(--msb-text)] hover:text-[var(--msb-link)] cursor-pointer"
-              >
-                <Layers className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
-                <span>Manage layers</span>
-              </button>
-            </div>
-          </aside>
+            {/* TAB 3: BEACONS & PRIMARY MARKSTONES */}
+            {leftTab === 'beacons' && (
+              <div className="space-y-3">
+                {filteredBeacons.length === 0 ? (
+                  <p className="text-[13px] text-[var(--msb-secondary)]">
+                    No control points or primary markstones match this filter.
+                  </p>
+                ) : (
+                  <div className="space-y-1 -mx-3.5">
+                    {filteredBeacons.map((pt) => (
+                      <button
+                        key={pt.id}
+                        type="button"
+                        onClick={() => {
+                          setLiveCoord([pt.lon, pt.lat]);
+                          window.dispatchEvent(
+                            new CustomEvent('markstone:map-pan-to', {
+                              detail: { lat: pt.lat, lng: pt.lon, zoom: 18 },
+                            }),
+                          );
+                          onNotice('info', `Centered on beacon ${pt.code} (${pt.name}).`);
+                          if (isMobileViewport) setLayersOpen(false);
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--msb-subtle)] transition-colors cursor-pointer space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-1.5 text-[13px] font-bold text-[var(--msb-text)] truncate">
+                            <MapPin className="w-3.5 h-3.5 text-[var(--msb-action)] shrink-0" />
+                            <span className="truncate">{pt.code}</span>
+                          </span>
+                          <span className="text-[11px] text-[var(--msb-secondary)] shrink-0">
+                            {pt.pointType === 'primary_markstone' || pt.isOfficialPrimary
+                              ? 'Primary'
+                              : pt.pointType.replace(/_/g, ' ')}
+                          </span>
+                        </div>
+                        <div className="text-[12px] text-[var(--msb-secondary)] truncate">
+                          {pt.name}
+                        </div>
+                        <div className="font-mono text-[11px] text-[var(--msb-secondary)]">
+                          {pt.lat.toFixed(5)}°, {pt.lon.toFixed(5)}°
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveOverlay('beacons')}
+                  className="w-full h-9 px-3 text-[13px] font-bold bg-[var(--msb-subtle)] text-[var(--msb-text)] hover:bg-[var(--msb-selected)] cursor-pointer"
+                >
+                  Open Control Register overlay
+                </button>
+              </div>
+            )}
+          </div>
 
-          {/* CENTER FLUID MAP COLUMN (864 × 704 px at 1440×864 when both panels open) */}
-          <div ref={mapHostRef} data-testid="explorer-map-canvas" className="ms-explorer__map">
-            {/* Floating Search places or coordinates bar (upper-left, ~338×44px per Pages 1 & 2) */}
-            <form
-              onSubmit={handleMapSearchSubmit}
-              className="absolute top-3.5 left-3.5 z-20 w-[min(338px,calc(100%-84px))] flex items-center"
+          {/* Left Panel Sticky Footer */}
+          <div className="px-3.5 py-2.5 bg-[var(--msb-subtle)] shrink-0 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveOverlay('layers')}
+              className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--msb-text)] hover:text-[var(--msb-link)] cursor-pointer"
             >
-              <div className="relative w-full">
-                <Search
-                  className="w-4 h-4 text-[var(--msb-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={mapSearchQuery}
-                  onChange={(e) => setMapSearchQuery(e.target.value)}
-                  placeholder="Search places or coordinates"
-                  aria-label="Search places or coordinates"
-                  className="w-full h-[44px] pl-10 pr-3 rounded-[8px] text-[14px] shadow-md"
-                  style={{
-                    backgroundColor: 'var(--msb-map-plate)',
-                    color: 'var(--msb-on-map-plate)',
-                    border: '1px solid var(--msb-divider)',
-                  }}
-                />
-              </div>
-            </form>
-
-            {/* Independent Reopen Pills when either panel is collapsed */}
-            {!focusMode && (!effectiveLayersOpen || !effectiveDetailsOpen) && (
-              <div className="absolute top-[66px] left-3.5 z-20 flex items-center gap-2">
-                {!effectiveLayersOpen && (
-                  <button
-                    type="button"
-                    data-testid="reopen-layers-btn"
-                    onClick={() => setLayersOpen(true)}
-                    className="h-9 px-3 rounded-[8px] shadow-md inline-flex items-center gap-1.5 text-[13px] font-bold cursor-pointer"
-                    style={{
-                      backgroundColor: 'var(--msb-map-plate)',
-                      color: 'var(--msb-on-map-plate)',
-                      border: '1px solid var(--msb-divider)',
-                    }}
-                  >
-                    <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
-                    <span>Layers</span>
-                  </button>
-                )}
-                {!effectiveDetailsOpen && (
-                  <button
-                    type="button"
-                    data-testid="reopen-details-btn"
-                    onClick={() => setDetailsOpen(true)}
-                    className="h-9 px-3 rounded-[8px] shadow-md inline-flex items-center gap-1.5 text-[13px] font-bold cursor-pointer"
-                    style={{
-                      backgroundColor: 'var(--msb-map-plate)',
-                      color: 'var(--msb-on-map-plate)',
-                      border: '1px solid var(--msb-divider)',
-                    }}
-                  >
-                    <PanelRightOpen className="w-4 h-4" aria-hidden="true" />
-                    <span>Details</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* Focus mode exit pill */}
-            {focusMode && (
-              <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30">
-                <button
-                  type="button"
-                  data-testid="exit-focus-mode-btn"
-                  onClick={toggleFocusMode}
-                  className="ms-btn-action h-9 px-4 text-[13px] shadow-lg inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                  <span>Exit focus mode (Esc)</span>
-                </button>
-              </div>
-            )}
-
-            {/* Floating upper-right Locate / Zoom In / Zoom Out buttons (Pages 1 & 2) */}
-            <div className="absolute top-3.5 right-3.5 z-20 flex flex-col gap-2">
+              <Layers className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Offline packs</span>
+            </button>
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={handleMyLocation}
-                aria-label="Center on my location"
-                title="My location"
-                className="w-10 h-10 rounded-[8px] shadow-md inline-flex items-center justify-center cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--msb-map-plate)',
-                  color: 'var(--msb-on-map-plate)',
-                  border: '1px solid var(--msb-divider)',
-                }}
+                onClick={onImportFile}
+                title="Import GeoJSON, KML, CSV, or Shapefile"
+                className="h-8 px-2 text-[12px] font-semibold text-[var(--msb-text)] hover:bg-[var(--msb-surface)] inline-flex items-center gap-1 cursor-pointer"
               >
-                <Crosshair className="w-[18px] h-[18px]" aria-hidden="true" />
+                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Import</span>
               </button>
-              <div
-                className="flex flex-col rounded-[8px] shadow-md overflow-hidden"
-                style={{
-                  backgroundColor: 'var(--msb-map-plate)',
-                  color: 'var(--msb-on-map-plate)',
-                  border: '1px solid var(--msb-divider)',
-                }}
-              >
+              {canEditSurvey && (
                 <button
                   type="button"
-                  onClick={() => window.dispatchEvent(new CustomEvent('markstone:map-zoom', { detail: 1 }))}
-                  aria-label="Zoom in"
-                  title="Zoom in"
-                  className="w-10 h-10 inline-flex items-center justify-center border-b border-[var(--msb-divider)] hover:opacity-80 cursor-pointer"
+                  onClick={() => handleStartDraw('standard')}
+                  title="Plot standard 50×100 ft parcel on map"
+                  className="ms-btn-action h-8 px-2.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Plus className="w-[18px] h-[18px]" aria-hidden="true" />
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Plot</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => window.dispatchEvent(new CustomEvent('markstone:map-zoom', { detail: -1 }))}
-                  aria-label="Zoom out"
-                  title="Zoom out"
-                  className="w-10 h-10 inline-flex items-center justify-center hover:opacity-80 cursor-pointer"
-                >
-                  <Minus className="w-[18px] h-[18px]" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-
-            {/* Real Map Engine: Satellite GIS or Offline CAD Vector */}
-            <div className="w-full h-full">
-              {effectiveBasemap !== 'vector' && !mapsQuotaExceeded ? (
-                <SatelliteGisMap
-                  parcels={surveyLayers.parcelBoundaries ? workspaceParcels : []}
-                  selectedParcelId={selectedParcel?.id ?? ''}
-                  selectedAnalysis={selectedAnalysis}
-                  compareRevision={compareRevision}
-                  mapLayers={effectiveMapLayers}
-                  surveyPoints={effectiveSurveyPoints}
-                  areaUnit={areaUnit}
-                  lengthUnit={lengthUnit}
-                  startRemotePlotNonce={remotePlotNonce}
-                  hasExplicitTarget={hasExplicitTarget}
-                  workspaceId={activeWorkspace.id}
-                  accountKey={authUser?.uid ?? 'local'}
-                  onSelectParcel={(id) => {
-                    onSelectParcel(id);
-                    setDetailsOpen(true);
-                  }}
-                  onCreateDrawnParcel={canEditSurvey ? onCreateDrawnParcel : undefined}
-                  onSaveRoadLayer={canEditSurvey ? onSaveRoadLayer : undefined}
-                  onSaveEditedParcel={canEditSurvey ? onSaveEditedParcel : undefined}
-                  embeddedExplorer
-                  darkTheme={darkTheme}
-                  showCornerLabels={surveyLayers.cornerLabels}
-                  externalMapType={effectiveBasemap}
-                />
-              ) : (
-                <ParcelVectorCanvas
-                  parcels={surveyLayers.parcelBoundaries ? workspaceParcels : []}
-                  selectedParcelId={selectedParcel?.id ?? ''}
-                  selectedAnalysis={selectedAnalysis}
-                  compareRevision={compareRevision}
-                  mapLayers={effectiveMapLayers}
-                  surveyPoints={effectiveSurveyPoints}
-                  selectedEdgeId={selectedEdgeId}
-                  focusPartIndex={focusPartIndex}
-                  areaUnit={areaUnit}
-                  lengthUnit={lengthUnit}
-                  onSelectParcel={(id) => {
-                    onSelectParcel(id);
-                    setDetailsOpen(true);
-                  }}
-                  onSelectEdge={onSelectEdge}
-                  onClearFocusPart={() => onFocusPart(null)}
-                  onCreateDrawnParcel={
-                    canEditSurvey && onCreateDrawnParcel
-                      ? (ring) => onCreateDrawnParcel(ring)
-                      : undefined
-                  }
-                  embeddedExplorer
-                  darkTheme={darkTheme}
-                  showCornerLabels={surveyLayers.cornerLabels}
-                />
               )}
             </div>
           </div>
+        </aside>
 
-          {/* RIGHT DRAWER: Parcel Details Inspector (322px) */}
-          <aside
-            data-testid="explorer-details-drawer"
-            aria-label="Parcel details"
-            aria-hidden={!effectiveDetailsOpen}
-            className={`ms-explorer__drawer border-l border-[var(--msb-divider)] flex flex-col ${
-              effectiveDetailsOpen ? '' : 'hidden'
-            }`}
-          >
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-[var(--msb-divider)] flex items-center justify-between gap-2 shrink-0">
-              <h2 className="font-display text-[18px] font-bold text-[var(--msb-text)]">
-                Parcel details
+        {/* LEFT DRAG-TO-RESIZE HANDLE (Desktop >= 1024px) */}
+        {!isMobileViewport && effectiveLayersOpen && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize left layers and parcels panel"
+            aria-valuenow={panelPrefs.leftWidth}
+            aria-valuemin={MIN_LEFT_WIDTH}
+            aria-valuemax={MAX_LEFT_WIDTH}
+            tabIndex={0}
+            data-dragging={draggingPane === 'left'}
+            title="Drag to resize left panel · Double-click to reset"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              startResize('left', e.clientX);
+            }}
+            onDoubleClick={() => setPanelPrefs((p) => ({ ...p, leftWidth: DEFAULT_LEFT_WIDTH }))}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') {
+                setPanelPrefs((p) => ({ ...p, leftWidth: clamp(p.leftWidth + 20, MIN_LEFT_WIDTH, MAX_LEFT_WIDTH) }));
+              } else if (e.key === 'ArrowLeft') {
+                setPanelPrefs((p) => ({ ...p, leftWidth: clamp(p.leftWidth - 20, MIN_LEFT_WIDTH, MAX_LEFT_WIDTH) }));
+              }
+            }}
+            data-testid="left-panel-resize"
+            className="ms-resize-handle"
+          />
+        )}
+
+        {/* CENTER FLUID MAP CANVAS (Zero top overlays — never covers error notices or Remote Plotting bar) */}
+        <div
+          ref={mapHostRef}
+          data-testid="explorer-map-canvas"
+          className={`ms-explorer__map ${draggingPane ? 'pointer-events-none' : ''}`}
+        >
+          {/* Focus Mode Exit Control (bottom-center so top banners remain unobstructed) */}
+          {focusMode && (
+            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30">
+              <button
+                type="button"
+                data-testid="exit-focus-mode-btn"
+                onClick={toggleFocusMode}
+                className="ms-btn-action h-9 px-4 text-[13px] shadow-md inline-flex items-center gap-2 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+                <span>Restore workspace panels (Esc)</span>
+              </button>
+            </div>
+          )}
+
+          {/* Sleek Bottom-Right Map Controls (Locate + Zoom — never overlaps top notifications or Remote Plot toolbar) */}
+          <div className="absolute bottom-5 right-3 z-20 flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={handleMyLocation}
+              aria-label="Center on my location"
+              title="My location"
+              className="w-8 h-8 shadow-md inline-flex items-center justify-center cursor-pointer"
+              style={{
+                backgroundColor: 'var(--msb-map-plate)',
+                color: 'var(--msb-on-map-plate)',
+              }}
+            >
+              <Crosshair className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <div
+              className="flex flex-col shadow-md overflow-hidden"
+              style={{
+                backgroundColor: 'var(--msb-map-plate)',
+                color: 'var(--msb-on-map-plate)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('markstone:map-zoom', { detail: 1 }))}
+                aria-label="Zoom in"
+                title="Zoom in"
+                className="w-8 h-8 inline-flex items-center justify-center hover:opacity-80 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('markstone:map-zoom', { detail: -1 }))}
+                aria-label="Zoom out"
+                title="Zoom out"
+                className="w-8 h-8 inline-flex items-center justify-center hover:opacity-80 cursor-pointer"
+              >
+                <Minus className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {/* Non-layout-shifting bottom-left notice bar (never jumps or shrinks the map viewport) */}
+          {notice && (
+            <div
+              data-testid="explorer-notice-anchor"
+              className="absolute bottom-3 left-3 z-20 max-w-[min(440px,calc(100%-68px))] pointer-events-auto shadow-md"
+            >
+              <NoticeBanner tone={notice.tone} onDismiss={onDismissNotice}>
+                {notice.text}
+              </NoticeBanner>
+            </div>
+          )}
+
+          {/* Live Map Engine: Satellite GIS or Offline CAD Vector */}
+          <div className="w-full h-full">
+            {effectiveBasemap !== 'vector' && !mapsQuotaExceeded ? (
+              <SatelliteGisMap
+                parcels={surveyLayers.parcelBoundaries ? blockScopedParcels : []}
+                selectedParcelId={selectedParcel?.id ?? ''}
+                selectedAnalysis={selectedAnalysis}
+                compareRevision={compareRevision}
+                mapLayers={effectiveMapLayers}
+                surveyPoints={effectiveSurveyPoints}
+                areaUnit={areaUnit}
+                lengthUnit={lengthUnit}
+                startRemotePlotNonce={remotePlotNonce}
+                hasExplicitTarget={hasExplicitTarget}
+                workspaceId={activeWorkspace.id}
+                accountKey={authUser?.uid ?? 'local'}
+                onSelectParcel={(id) => {
+                  onSelectParcel(id);
+                  if (!isMobileViewport) setDetailsOpen(true);
+                }}
+                onCreateDrawnParcel={canEditSurvey ? onCreateDrawnParcel : undefined}
+                onSaveRoadLayer={canEditSurvey ? onSaveRoadLayer : undefined}
+                onSaveEditedParcel={canEditSurvey ? onSaveEditedParcel : undefined}
+                selectedEdgeId={selectedEdgeId}
+                onSelectEdge={onSelectEdge}
+                embeddedExplorer
+                darkTheme={darkTheme}
+                showCornerLabels={surveyLayers.cornerLabels}
+                externalMapType={effectiveBasemap}
+              />
+            ) : (
+              <ParcelVectorCanvas
+                parcels={surveyLayers.parcelBoundaries ? blockScopedParcels : []}
+                selectedParcelId={selectedParcel?.id ?? ''}
+                selectedAnalysis={selectedAnalysis}
+                compareRevision={compareRevision}
+                mapLayers={effectiveMapLayers}
+                surveyPoints={effectiveSurveyPoints}
+                selectedEdgeId={selectedEdgeId}
+                focusPartIndex={focusPartIndex}
+                areaUnit={areaUnit}
+                lengthUnit={lengthUnit}
+                onSelectParcel={(id) => {
+                  onSelectParcel(id);
+                  if (!isMobileViewport) setDetailsOpen(true);
+                }}
+                onSelectEdge={onSelectEdge}
+                onClearFocusPart={() => onFocusPart(null)}
+                onCreateDrawnParcel={
+                  canEditSurvey && onCreateDrawnParcel
+                    ? (ring) => onCreateDrawnParcel(ring)
+                    : undefined
+                }
+                embeddedExplorer
+                darkTheme={darkTheme}
+                showCornerLabels={surveyLayers.cornerLabels}
+              />
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT DRAG-TO-RESIZE HANDLE (Desktop >= 1024px) */}
+        {!isMobileViewport && effectiveDetailsOpen && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize right properties and parcel details panel"
+            aria-valuenow={panelPrefs.rightWidth}
+            aria-valuemin={MIN_RIGHT_WIDTH}
+            aria-valuemax={MAX_RIGHT_WIDTH}
+            tabIndex={0}
+            data-dragging={draggingPane === 'right'}
+            title="Drag to resize properties panel · Double-click to reset"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              startResize('right', e.clientX);
+            }}
+            onDoubleClick={() => setPanelPrefs((p) => ({ ...p, rightWidth: DEFAULT_RIGHT_WIDTH }))}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') {
+                setPanelPrefs((p) => ({
+                  ...p,
+                  rightWidth: clamp(p.rightWidth + 20, MIN_RIGHT_WIDTH, MAX_RIGHT_WIDTH),
+                }));
+              } else if (e.key === 'ArrowRight') {
+                setPanelPrefs((p) => ({
+                  ...p,
+                  rightWidth: clamp(p.rightWidth - 20, MIN_RIGHT_WIDTH, MAX_RIGHT_WIDTH),
+                }));
+              }
+            }}
+            data-testid="right-panel-resize"
+            className="ms-resize-handle"
+          />
+        )}
+
+        {/* RIGHT RESIZABLE DRAWER: Properties & Parcel Details (Summary · Properties · Schedule) */}
+        <aside
+          data-testid="explorer-details-drawer"
+          aria-label="Parcel details and layer properties"
+          aria-hidden={!effectiveDetailsOpen}
+          style={!isMobileViewport && effectiveDetailsOpen ? { width: `${panelPrefs.rightWidth}px` } : undefined}
+          className={`ms-explorer__drawer flex flex-col ${
+            effectiveDetailsOpen
+              ? isMobileViewport
+                ? 'ms-explorer__drawer--mobile-right'
+                : ''
+              : 'hidden'
+          }`}
+        >
+          {/* Right Panel Header + 4 Tabs (Summary · Properties · Schedule · Tools) */}
+          <div className="bg-[var(--msb-subtle)] px-4 pt-2.5 pb-0 shrink-0">
+            <div className="flex items-center justify-between gap-2 pb-2">
+              <h2 className="font-display text-[14px] font-bold text-[var(--msb-text)] truncate">
+                {rightTab === 'tool' && activeToolTitle ? activeToolTitle : 'Details & map tools'}
               </h2>
               <button
                 type="button"
                 data-testid="close-details-btn"
                 onClick={() => setDetailsOpen(false)}
-                aria-label="Close parcel details panel"
-                className="w-8 h-8 rounded-[6px] inline-flex items-center justify-center text-[var(--msb-secondary)] hover:text-[var(--msb-text)] hover:bg-[var(--msb-subtle)] cursor-pointer"
+                aria-label="Close details panel"
+                className="w-7 h-7 inline-flex items-center justify-center text-[var(--msb-secondary)] hover:text-[var(--msb-text)] hover:bg-[var(--msb-surface)] cursor-pointer shrink-0"
               >
-                <X className="w-[18px] h-[18px]" aria-hidden="true" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
+            <div role="tablist" aria-label="Details and tool tabs" className="grid grid-cols-4 gap-0.5">
+              {(
+                [
+                  { id: 'summary', label: 'Summary' },
+                  { id: 'properties', label: 'Properties' },
+                  { id: 'schedule', label: 'Schedule' },
+                  { id: 'tool', label: activeToolTitle ? 'Active tool' : 'Tools' },
+                ] as const
+              ).map((t) => {
+                const active = rightTab === t.id;
+                const isLiveTool = t.id === 'tool' && Boolean(activeToolTitle);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setRightTab(t.id)}
+                    className={`h-8 px-1.5 text-[12px] whitespace-nowrap truncate cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[var(--msb-surface)] text-[var(--msb-text)] font-bold'
+                        : isLiveTool
+                          ? 'text-[var(--msb-action)] font-bold hover:bg-[var(--msb-surface)]/50'
+                          : 'text-[var(--msb-secondary)] hover:text-[var(--msb-text)]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-            {selectedParcel && activeRevision && selectedAnalysis && displayMetrics ? (
-              <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5">
-                {/* Parcel Title + Draft Status Pill */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
+            {/* ALWAYS-MOUNTED PORTAL TARGET FOR ACTIVE MAP TOOLS (Plot / Edit / RTK / Ruler)
+                Keeps 100% of the map canvas visible and undisturbed at all times! */}
+            <div
+              id="ms-explorer-tool-portal"
+              data-testid="explorer-tool-portal"
+              className={rightTab === 'tool' ? 'space-y-3' : 'hidden'}
+            />
+
+            {rightTab === 'tool' && !activeToolTitle && (
+              <div className="bg-[var(--msb-subtle)] p-4 space-y-3 text-[12px]">
+                <div className="font-bold text-[var(--msb-text)]">Map plotting &amp; field tools</div>
+                <p className="text-[var(--msb-secondary)] leading-relaxed">
+                  Launch a plotting, boundary editing, ruler, or GNSS/RTK tool from the ribbon or below. Tool controls dock here so the map stays fully visible at all times.
+                </p>
+                <div className="grid grid-cols-1 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!canEditSurvey}
+                    onClick={() => handleStartDraw('trace')}
+                    className="ms-btn-action h-8 px-3 text-[12px] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Plot parcel or road on map</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canEditSurvey || !selectedParcel}
+                    onClick={handleInlineEditBoundary}
+                    className="h-8 px-3 text-[12px] font-semibold bg-[var(--msb-surface)] text-[var(--msb-text)] hover:bg-[var(--msb-selected)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit selected boundary</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selectedParcel}
+                    onClick={() => setActiveOverlay('subdivide')}
+                    className="h-8 px-3 text-[12px] font-semibold bg-[var(--msb-surface)] text-[var(--msb-text)] hover:bg-[var(--msb-selected)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+                  >
+                    <Scissors className="w-3.5 h-3.5" />
+                    <span>Divide land &amp; plan roads</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {rightTab !== 'tool' && selectedParcel && activeRevision && selectedAnalysis && displayMetrics ? (
+              <>
+                {/* Selected Corner / Boundary Edge Readout (when clicked in Select mode) */}
+                {selectedFeature && (
+                  <div
+                    data-testid="selected-feature-card"
+                    className="bg-[var(--msb-selected)] p-3 space-y-1.5 text-[12px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[var(--msb-text)]">
+                        Selected {selectedFeature.kind === 'corner' ? 'Corner' : 'Boundary Edge'}: {selectedFeature.label}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFeature(null)}
+                        className="text-[var(--msb-secondary)] hover:text-[var(--msb-text)] cursor-pointer"
+                        aria-label="Clear selected feature"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="font-mono text-[11px] text-[var(--msb-secondary)] tabular-nums">
+                      {selectedFeature.lat.toFixed(6)}°N, {selectedFeature.lon.toFixed(6)}°E
+                      {selectedFeature.lengthM !== undefined && (
+                        <>
+                          {' · '}
+                          {formatLength(selectedFeature.lengthM, lengthUnit)}
+                        </>
+                      )}
+                      {selectedFeature.bearingDeg !== undefined && (
+                        <>
+                          {' · '}
+                          {formatBearing(selectedFeature.bearingDeg)}
+                        </>
+                      )}
+                    </div>
+                    {canEditSurvey && (
+                      <button
+                        type="button"
+                        onClick={handleInlineEditBoundary}
+                        className="h-7 px-2.5 text-[11px] font-bold bg-[var(--msb-surface)] text-[var(--msb-text)] hover:bg-[var(--msb-action)] hover:text-[var(--msb-on-action)] cursor-pointer"
+                      >
+                        Edit this boundary
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Parcel Header (Always visible across Summary/Properties/Schedule) */}
                 <div className="space-y-1">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-display text-[22px] font-bold text-[var(--msb-text)] leading-tight break-words min-w-0">
+                    <h3 className="font-display text-[17px] font-bold text-[var(--msb-text)] leading-tight break-words min-w-0">
                       {selectedParcel.revision.alias}
                     </h3>
-                    <span className="inline-flex items-center gap-1.5 text-[13px] text-[var(--msb-warning)] shrink-0">
-                      <span
-                        aria-hidden="true"
-                        className="inline-block w-1.5 h-1.5 rounded-full shrink-0 bg-[var(--msb-warning)]"
-                      />
-                      {selectedParcel.metadata?.archived ? 'Archived' : 'Draft'}
-                    </span>
+                    <StatusIndicator
+                      status={selectedParcel.metadata?.archived ? 'archived' : 'draft'}
+                      label={selectedParcel.metadata?.archived ? 'Archived' : 'Active'}
+                    />
                   </div>
-                  <div className="font-mono text-[13px] text-[var(--msb-secondary)] break-words">
+                  <div className="font-mono text-[12px] text-[var(--msb-secondary)] break-words">
                     {selectedParcel.metadata?.reference || `MS-${selectedParcel.id.slice(0, 6).toUpperCase()}`}
-                    {' / '}
+                    {' · '}
                     {selectedParcel.metadata?.district ||
                       selectedParcel.metadata?.location ||
                       activeWorkspace.name}
                   </div>
                 </div>
 
-                {/* Estimated Area Inset Metric Card */}
-                <div className="rounded-[8px] bg-[var(--msb-subtle)] p-4 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13px] text-[var(--msb-secondary)]">Estimated area</span>
-                    <select
-                      aria-label="Area display unit"
-                      value={areaUnit}
-                      onChange={(e) => onAreaUnitChange(e.target.value as AreaUnit)}
-                      className="h-6 px-1.5 text-[11px] font-mono rounded bg-[var(--msb-surface)] text-[var(--msb-text)] border border-[var(--msb-divider)]"
-                    >
-                      <option value="m2">m²</option>
-                      <option value="ha">ha</option>
-                      <option value="acres">ac</option>
-                      <option value="decimals">dec</option>
-                      <option value="sqft">ft²</option>
-                    </select>
-                  </div>
-                  <div className="font-mono text-[28px] leading-tight text-[var(--msb-text)] tracking-tight">
-                    {formatArea(displayMetrics.netM2, areaUnit)}
-                  </div>
-                </div>
+                {/* TAB 1: SUMMARY */}
+                {rightTab === 'summary' && (
+                  <>
+                    {/* Overlap Alert (flat calm notice) */}
+                    {hasOverlap && (
+                      <div className="bg-[var(--ms-warning-subtle)] px-3 py-2 text-[12px] text-[var(--msb-text)] flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-[var(--msb-warning)] shrink-0 mt-0.5" />
+                        <div>
+                          <div className="font-bold">Boundary overlap detected</div>
+                          <div className="font-mono text-[11px] text-[var(--msb-secondary)]">
+                            Shared area: {formatArea(overlapAreaM2, areaUnit)}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
-                {/* Aligned Key-Value Metrics */}
-                <dl className="divide-y divide-[var(--msb-divider)] text-[14px]">
-                  <div className="py-2.5 flex items-center justify-between gap-3">
-                    <dt className="text-[var(--msb-secondary)]">Perimeter</dt>
-                    <dd className="font-mono text-[var(--msb-text)]">
-                      {formatLength(displayMetrics.outerM, lengthUnit)}
-                    </dd>
+                  {/* Area Readout + Uganda 50x100 Equivalent */}
+                  <div className="bg-[var(--msb-subtle)] p-3.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] text-[var(--msb-secondary)]">Estimated area</span>
+                      <select
+                        aria-label="Area display unit"
+                        value={areaUnit}
+                        onChange={(e) => onAreaUnitChange(e.target.value as AreaUnit)}
+                        className="h-7 px-2 text-[12px] font-mono bg-[var(--msb-surface)] text-[var(--msb-text)] cursor-pointer"
+                      >
+                        <option value="m2">Square meters</option>
+                        <option value="ha">Hectares</option>
+                        <option value="acres">Acres</option>
+                        <option value="decimals">Decimals</option>
+                        <option value="sqft">Square feet</option>
+                      </select>
+                    </div>
+                    <div className="font-mono text-[22px] leading-tight text-[var(--msb-text)] font-bold">
+                      {formatArea(displayMetrics.netM2, areaUnit)}
+                    </div>
+                    {standardPlotEquiv && (
+                      <div className="text-[12px] text-[var(--msb-secondary)]">
+                        ≈ {standardPlotEquiv} standard 50×100 feet plots
+                      </div>
+                    )}
                   </div>
-                  {rectDims ? (
-                    <>
-                      <div className="py-2.5 flex items-center justify-between gap-3">
-                        <dt className="text-[var(--msb-secondary)]">Length</dt>
-                        <dd className="font-mono text-[var(--msb-text)]">
-                          {formatLength(rectDims.lengthM, lengthUnit)}
-                        </dd>
-                      </div>
-                      <div className="py-2.5 flex items-center justify-between gap-3">
-                        <dt className="text-[var(--msb-secondary)]">Width</dt>
-                        <dd className="font-mono text-[var(--msb-text)]">
-                          {formatLength(rectDims.widthM, lengthUnit)}
-                        </dd>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="py-2.5 flex items-center justify-between gap-3">
-                      <dt className="text-[var(--msb-secondary)]">Parts / Exclusions</dt>
+
+                  {/* Key Metrics */}
+                  <dl className="space-y-1 text-[13px]">
+                    <div className="py-1.5 flex items-center justify-between gap-3">
+                      <dt className="text-[var(--msb-secondary)]">Perimeter</dt>
                       <dd className="font-mono text-[var(--msb-text)]">
-                        {selectedAnalysis.parts.length} /{' '}
-                        {normalizeGeometryToParts(activeRevision.geometry).reduce(
-                          (sum, poly) => sum + Math.max(0, poly.length - 1),
-                          0,
-                        )}
+                        {formatLength(displayMetrics.outerM, lengthUnit)}
                       </dd>
                     </div>
-                  )}
-                  <div className="py-2.5 flex items-center justify-between gap-3">
-                    <dt className="text-[var(--msb-secondary)]">Corners</dt>
-                    <dd className="font-mono text-[var(--msb-text)]">{cornerCount}</dd>
+                    {rectDims ? (
+                      <>
+                        <div className="py-1.5 flex items-center justify-between gap-3">
+                          <dt className="text-[var(--msb-secondary)]">Length × Width</dt>
+                          <dd className="font-mono text-[var(--msb-text)]">
+                            {formatLength(rectDims.lengthM, lengthUnit)} ×{' '}
+                            {formatLength(rectDims.widthM, lengthUnit)}
+                          </dd>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="py-1.5 flex items-center justify-between gap-3">
+                        <dt className="text-[var(--msb-secondary)]">Parts / Exclusions</dt>
+                        <dd className="font-mono text-[var(--msb-text)]">
+                          {selectedAnalysis.parts.length} /{' '}
+                          {normalizeGeometryToParts(activeRevision.geometry).reduce(
+                            (sum, poly) => sum + Math.max(0, poly.length - 1),
+                            0,
+                          )}
+                        </dd>
+                      </div>
+                    )}
+                    <div className="py-1.5 flex items-center justify-between gap-3">
+                      <dt className="text-[var(--msb-secondary)]">Boundary corners</dt>
+                      <dd className="font-mono text-[var(--msb-text)]">{cornerCount}</dd>
+                    </div>
+                    <div className="py-1.5 flex items-center justify-between gap-3">
+                      <dt className="text-[var(--msb-secondary)]">Land tenure</dt>
+                      <dd className="text-[var(--msb-text)]">
+                        {selectedParcel.metadata?.tenure || 'Unspecified'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex items-center justify-between gap-3">
+                      <dt className="text-[var(--msb-secondary)]">Capture source</dt>
+                      <dd className="text-[var(--msb-text)] text-right">
+                        {methodSourceLabel(activeRevision.methods)}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <p className="text-[12px] text-[var(--msb-secondary)]">
+                    Field survey verification and registered beacons are required for legal boundaries.
+                  </p>
+
+                  {/* Non-Destructive Action Stack (keeps user inside Map Explorer) */}
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={!canEditSurvey}
+                      onClick={handleInlineEditBoundary}
+                      className="ms-btn-action w-full h-10 px-4 text-[13px] inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Edit3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{activeMode === 'edit' ? 'Finish map editing' : 'Edit boundary on map'}</span>
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => window.dispatchEvent(new CustomEvent('markstone:map-fit-plot'))}
+                        className="h-9 px-3 text-[12px] font-semibold bg-[var(--msb-subtle)] text-[var(--msb-text)] hover:bg-[var(--msb-selected)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Scan className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Center plot</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onShareParcel(selectedParcel)}
+                        className="h-9 px-3 text-[12px] font-semibold bg-[var(--msb-subtle)] text-[var(--msb-text)] hover:bg-[var(--msb-selected)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Share link</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      data-testid="explorer-divide-land-btn"
+                      onClick={() => setActiveOverlay('subdivide')}
+                      className="w-full h-9 px-3 text-[13px] font-semibold bg-[var(--msb-subtle)] text-[var(--msb-text)] hover:bg-[var(--msb-selected)] inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Scissors className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Divide land &amp; plan roads</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenPrintPlan(selectedParcel)}
+                      className="w-full h-9 px-3 text-[13px] font-semibold bg-[var(--msb-subtle)] text-[var(--msb-text)] hover:bg-[var(--msb-selected)] inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Deed plan &amp; print report</span>
+                    </button>
                   </div>
-                </dl>
+                </>
+              )}
 
-                {/* Source & Verification Disclaimer */}
-                <div className="space-y-0.5 pt-1">
-                  <div className="text-[14px] font-bold text-[var(--msb-text)]">
-                    {methodSourceLabel(activeRevision.methods)}
+              {/* TAB 2: EDITABLE PARCEL & LAYER PROPERTIES */}
+              {rightTab === 'properties' && (
+                <form onSubmit={handleSaveProperties} className="space-y-3.5">
+                  <div className="text-[12px] font-bold text-[var(--msb-secondary)]">
+                    Cadastral &amp; Land Board properties
                   </div>
-                  <div className="text-[13px] text-[var(--msb-secondary)]">
-                    Field verification required.
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1 text-[12px]">
+                      <span className="text-[var(--msb-secondary)] block">Reference / File No.</span>
+                      <input
+                        type="text"
+                        disabled={!canEditSurvey}
+                        value={propDraft.reference ?? ''}
+                        onChange={(e) => {
+                          setPropDraft((d) => ({ ...d, reference: e.target.value }));
+                          setPropDirty(true);
+                        }}
+                        placeholder="e.g. KLA-BLK24-P12"
+                        className="w-full h-9 px-2.5 text-[13px]"
+                      />
+                    </label>
+                    <label className="space-y-1 text-[12px]">
+                      <span className="text-[var(--msb-secondary)] block">Land tenure</span>
+                      <select
+                        disabled={!canEditSurvey}
+                        value={propDraft.tenure ?? ''}
+                        onChange={(e) => {
+                          setPropDraft((d) => ({
+                            ...d,
+                            tenure: e.target.value as PropertyMetadata['tenure'],
+                          }));
+                          setPropDirty(true);
+                        }}
+                        className="w-full h-9 px-2 text-[13px]"
+                      >
+                        <option value="">Unspecified</option>
+                        <option value="Mailo">Mailo</option>
+                        <option value="Freehold">Freehold</option>
+                        <option value="Leasehold">Leasehold</option>
+                        <option value="Customary">Customary</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </label>
                   </div>
-                </div>
 
-                {/* Primary & Secondary Actions */}
-                <div className="space-y-2.5 pt-1">
-                  <button
-                    type="button"
-                    disabled={!canEditSurvey}
-                    title={
-                      !canEditSurvey
-                        ? 'Read-only workspace role cannot edit boundaries'
-                        : 'Edit boundary in field workflow'
-                    }
-                    onClick={() => onStartNewSurvey(selectedParcel.id)}
-                    className="ms-btn-action w-full h-11 px-4 text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Edit3 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Edit boundary</span>
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1 text-[12px]">
+                      <span className="text-[var(--msb-secondary)] block">District</span>
+                      <input
+                        type="text"
+                        disabled={!canEditSurvey}
+                        value={propDraft.district ?? ''}
+                        onChange={(e) => {
+                          setPropDraft((d) => ({ ...d, district: e.target.value }));
+                          setPropDirty(true);
+                        }}
+                        placeholder="e.g. Wakiso"
+                        className="w-full h-9 px-2.5 text-[13px]"
+                      />
+                    </label>
+                    <label className="space-y-1 text-[12px]">
+                      <span className="text-[var(--msb-secondary)] block">County / Sub-county</span>
+                      <input
+                        type="text"
+                        disabled={!canEditSurvey}
+                        value={propDraft.county ?? ''}
+                        onChange={(e) => {
+                          setPropDraft((d) => ({ ...d, county: e.target.value }));
+                          setPropDirty(true);
+                        }}
+                        placeholder="e.g. Kyadondo"
+                        className="w-full h-9 px-2.5 text-[13px]"
+                      />
+                    </label>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenPrintPlan(selectedParcel)}
-                    className="w-full h-11 px-4 rounded-[6px] text-[14px] font-bold bg-[var(--msb-surface)] text-[var(--msb-text)] border border-[var(--msb-outline)] hover:bg-[var(--msb-subtle)] inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>View report</span>
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1 text-[12px]">
+                      <span className="text-[var(--msb-secondary)] block">Block No.</span>
+                      <input
+                        type="text"
+                        disabled={!canEditSurvey}
+                        value={propDraft.blockNo ?? ''}
+                        onChange={(e) => {
+                          setPropDraft((d) => ({ ...d, blockNo: e.target.value }));
+                          setPropDirty(true);
+                        }}
+                        placeholder="e.g. Block 214"
+                        className="w-full h-9 px-2.5 text-[13px]"
+                      />
+                    </label>
+                    <label className="space-y-1 text-[12px]">
+                      <span className="text-[var(--msb-secondary)] block">Plot No.</span>
+                      <input
+                        type="text"
+                        disabled={!canEditSurvey}
+                        value={propDraft.plotNo ?? ''}
+                        onChange={(e) => {
+                          setPropDraft((d) => ({ ...d, plotNo: e.target.value }));
+                          setPropDirty(true);
+                        }}
+                        placeholder="e.g. Plot 408"
+                        className="w-full h-9 px-2.5 text-[13px]"
+                      />
+                    </label>
+                  </div>
 
-                  <button
-                    type="button"
-                    data-testid="explorer-divide-land-btn"
-                    onClick={() =>
-                      onNavigateCanonical({
-                        surface: 'workspace',
-                        workspaceId: activeWorkspace.id,
-                        destination: 'tools',
-                        tab: 'subdivision',
-                        parcelId: selectedParcel.id,
-                      })
-                    }
-                    className="w-full h-10 px-4 rounded-[6px] text-[13px] font-semibold bg-[var(--msb-subtle)] text-[var(--msb-text)] border border-[var(--msb-outline)] hover:bg-[var(--msb-selected)] inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span>Divide land &amp; plan roads</span>
-                  </button>
-                </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1 text-[12px]">
+                      <span className="text-[var(--msb-secondary)] block">FRV / LRV / Folio</span>
+                      <input
+                        type="text"
+                        disabled={!canEditSurvey}
+                        value={propDraft.frvLrvFolio ?? ''}
+                        onChange={(e) => {
+                          setPropDraft((d) => ({ ...d, frvLrvFolio: e.target.value }));
+                          setPropDirty(true);
+                        }}
+                        placeholder="Volume / Folio"
+                        className="w-full h-9 px-2.5 text-[13px]"
+                      />
+                    </label>
+                    <label className="space-y-1 text-[12px]">
+                      <span className="text-[var(--msb-secondary)] block">Instruction to Survey</span>
+                      <input
+                        type="text"
+                        disabled={!canEditSurvey}
+                        value={propDraft.instructionToSurveyNo ?? ''}
+                        onChange={(e) => {
+                          setPropDraft((d) => ({ ...d, instructionToSurveyNo: e.target.value }));
+                          setPropDirty(true);
+                        }}
+                        placeholder="IS No."
+                        className="w-full h-9 px-2.5 text-[13px]"
+                      />
+                    </label>
+                  </div>
 
-                {/* Full Advanced Technical Inspector Accordion (zero feature loss) */}
-                <div className="border-t border-[var(--msb-divider)] pt-3">
-                  <button
-                    type="button"
-                    aria-expanded={advancedDetailsOpen}
-                    onClick={() => setAdvancedDetailsOpen((v) => !v)}
-                    className="w-full flex items-center justify-between text-[13px] font-bold text-[var(--msb-link)] hover:underline cursor-pointer"
-                  >
-                    <span>Revisions, exports &amp; survey schedule</span>
-                    <ChevronDown
-                      className={`w-4 h-4 transition-transform ${advancedDetailsOpen ? 'rotate-180' : ''}`}
-                      aria-hidden="true"
+                  <label className="space-y-1 text-[12px] block">
+                    <span className="text-[var(--msb-secondary)] block">Location / Village</span>
+                    <input
+                      type="text"
+                      disabled={!canEditSurvey}
+                      value={propDraft.location ?? ''}
+                      onChange={(e) => {
+                        setPropDraft((d) => ({ ...d, location: e.target.value }));
+                        setPropDirty(true);
+                      }}
+                      placeholder="Parish, village, or landmark"
+                      className="w-full h-9 px-2.5 text-[13px]"
                     />
-                  </button>
-                  {advancedDetailsOpen && (
-                    <div className="mt-3 -mx-3">
-                      <ParcelInspector
-                        parcel={selectedParcel}
-                        activeRevision={activeRevision}
-                        compareRevisionId={compareRevisionId}
-                        analysis={selectedAnalysis}
-                        areaUnit={areaUnit}
-                        lengthUnit={lengthUnit}
-                        defaultCoordFormat={coordFormat}
-                        selectedEdgeId={selectedEdgeId}
-                        focusPartIndex={focusPartIndex}
-                        linkedProperty={linkedPropertyForSelected}
-                        surveyPoints={wsSurveyPoints}
-                        hasOverlap={hasOverlap}
-                        overlapAreaM2={overlapAreaM2}
-                        onAreaUnitChange={onAreaUnitChange}
-                        onLengthUnitChange={onLengthUnitChange}
-                        onSelectEdge={onSelectEdge}
-                        onFocusPart={onFocusPart}
-                        onSelectRevision={onSelectRevision}
-                        onToggleCompareRevision={onToggleCompareRevision}
-                        onEditInField={(p) => onStartNewSurvey(p.id)}
-                        onOpenPrintPlan={onOpenPrintPlan}
-                        onUpdateParcelMetadata={onUpdateParcelMetadata}
-                        onShareParcel={onShareParcel}
-                        onDeleteParcel={onDeleteParcel}
-                        onOpenPrimaryMarkstones={() =>
-                          onNavigateCanonical({
-                            surface: 'workspace',
-                            workspaceId: activeWorkspace.id,
-                            destination: 'tools',
-                            tab: 'control-points',
-                          })
-                        }
+                  </label>
+
+                  <label className="space-y-1 text-[12px] block">
+                    <span className="text-[var(--msb-secondary)] block">Surveyor &amp; field notes</span>
+                    <textarea
+                      rows={3}
+                      disabled={!canEditSurvey}
+                      value={propDraft.notes ?? ''}
+                      onChange={(e) => {
+                        setPropDraft((d) => ({ ...d, notes: e.target.value }));
+                        setPropDirty(true);
+                      }}
+                      placeholder="Boundary marks, witness notes, access road width..."
+                      className="w-full p-2.5 text-[13px]"
+                    />
+                  </label>
+
+                  {canEditSurvey && onUpdateParcelMetadata && (
+                    <button
+                      type="submit"
+                      disabled={!propDirty}
+                      className="ms-btn-action w-full h-9 px-4 text-[13px] inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Save className="w-4 h-4" aria-hidden="true" />
+                      <span>{propDirty ? 'Save parcel properties' : 'Properties saved'}</span>
+                    </button>
+                  )}
+
+                  {/* Quick Layer Rendering Properties right inside Properties tab */}
+                  <div className="bg-[var(--msb-subtle)] p-3 space-y-2.5 mt-2">
+                    <div className="text-[12px] font-bold text-[var(--msb-text)]">
+                      Active layer display
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[12px] text-[var(--msb-secondary)]">
+                        <span>Boundary fill opacity</span>
+                        <span className="font-mono text-[var(--msb-text)]">{fillOpacityPct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={80}
+                        step={5}
+                        value={fillOpacityPct}
+                        onChange={(e) => handleChangeFillOpacity(Number(e.target.value))}
+                        className="w-full accent-[var(--msb-action)] cursor-pointer"
                       />
                     </div>
-                  )}
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="text-[var(--msb-secondary)]">Building setback</span>
+                      <select
+                        value={setbackM}
+                        onChange={(e) => handleChangeSetback(Number(e.target.value))}
+                        className="h-7 px-2 text-[12px] font-mono bg-[var(--msb-surface)] text-[var(--msb-text)] cursor-pointer"
+                      >
+                        <option value={0}>Off</option>
+                        <option value={1.5}>1.5 m</option>
+                        <option value={3}>3.0 m</option>
+                        <option value={5}>5.0 m</option>
+                      </select>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              {/* TAB 3: FULL TECHNICAL SCHEDULE, REVISIONS & EXPORTS */}
+              {rightTab === 'schedule' && (
+                <div className="-mx-2">
+                  <ParcelInspector
+                    parcel={selectedParcel}
+                    activeRevision={activeRevision}
+                    compareRevisionId={compareRevisionId}
+                    analysis={selectedAnalysis}
+                    areaUnit={areaUnit}
+                    lengthUnit={lengthUnit}
+                    defaultCoordFormat={coordFormat}
+                    selectedEdgeId={selectedEdgeId}
+                    focusPartIndex={focusPartIndex}
+                    linkedProperty={linkedPropertyForSelected}
+                    surveyPoints={wsSurveyPoints}
+                    hasOverlap={hasOverlap}
+                    overlapAreaM2={overlapAreaM2}
+                    onAreaUnitChange={onAreaUnitChange}
+                    onLengthUnitChange={onLengthUnitChange}
+                    onSelectEdge={onSelectEdge}
+                    onFocusPart={onFocusPart}
+                    onSelectRevision={onSelectRevision}
+                    onToggleCompareRevision={onToggleCompareRevision}
+                    onEditInField={(p) => onStartNewSurvey(p.id)}
+                    onOpenPrintPlan={onOpenPrintPlan}
+                    onUpdateParcelMetadata={onUpdateParcelMetadata}
+                    onShareParcel={onShareParcel}
+                    onDeleteParcel={onDeleteParcel}
+                    onOpenPrimaryMarkstones={() => {
+                      setLeftTab('beacons');
+                      setLayersOpen(true);
+                    }}
+                  />
                 </div>
-              </div>
-            ) : (
+              )}
+              </>
+            ) : rightTab !== 'tool' ? (
               <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
                 <Square className="w-8 h-8 text-[var(--msb-secondary)] rotate-12" aria-hidden="true" />
                 <div className="font-display text-[15px] font-bold text-[var(--msb-text)]">
                   No parcel selected
                 </div>
                 <p className="text-[13px] text-[var(--msb-secondary)]">
-                  Choose a parcel from Map layers or click a boundary on the map to inspect its measurements.
+                  Select a parcel in the left drawer or click any parcel boundary on the map to view and edit its properties.
                 </p>
                 {canEditSurvey && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setActiveMode('draw');
-                      setRemotePlotNonce((n) => n + 1);
-                    }}
+                    onClick={() => handleStartDraw('trace')}
                     className="ms-btn-action h-9 px-4 text-[13px] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
-                    Draw new parcel
+                    Plot parcel on map
                   </button>
                 )}
               </div>
-            )}
-          </aside>
-        </div>
-      )}
+            ) : null}
+          </div>
+        </aside>
 
-      {/* 4. STATUS BAR (37px · DM Mono · WGS 84 / EPSG:4326 + coordinates + honest source state) */}
+        {/* NON-DESTRUCTIVE SLIDE-OVER OVERLAYS (Map stays mounted behind — never loses session!) */}
+        {activeOverlay && (
+          <div
+            data-testid="explorer-slideover-overlay"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setActiveOverlay(null);
+            }}
+            className="fixed inset-0 z-50 flex justify-end bg-black/35"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={
+                activeOverlay === 'layers'
+                  ? 'Layers and offline packs'
+                  : activeOverlay === 'subdivide'
+                    ? 'Subdivision and road planner'
+                    : 'Primary markstones and control register'
+              }
+              className="w-full max-w-4xl h-full bg-[var(--msb-canvas)] text-[var(--msb-text)] flex flex-col shadow-xl overflow-hidden"
+            >
+              <div className="px-5 py-3.5 bg-[var(--msb-surface)] flex items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <h2 className="font-display text-[16px] font-bold text-[var(--msb-text)] truncate">
+                    {activeOverlay === 'layers'
+                      ? 'Layers & offline tile packs'
+                      : activeOverlay === 'subdivide'
+                        ? 'Subdivision & road corridor planner'
+                        : 'Primary markstones & control register'}
+                  </h2>
+                  <p className="text-[12px] text-[var(--msb-secondary)]">
+                    Working inside Map Explorer — close anytime to return directly to your map view.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveOverlay(null)}
+                  className="ms-btn-action h-9 px-3.5 text-[13px] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                  <span>Back to map</span>
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto p-4">
+                {activeOverlay === 'layers' && (
+                  <MapLayersWorkspace
+                    platform={platformState}
+                    parcels={workspaceParcels}
+                    selectedParcelId={selectedParcel?.id ?? ''}
+                    onUpdatePlatform={setPlatformState}
+                  />
+                )}
+                {activeOverlay === 'subdivide' && (
+                  <SubdivisionWorkspace
+                    parcels={workspaceParcels}
+                    selectedParcelId={selectedParcel?.id ?? ''}
+                    areaUnit={areaUnit}
+                    lengthUnit={lengthUnit}
+                    properties={wsProperties}
+                    onSelectParcel={onSelectParcel}
+                    onCommitLotsToPortfolio={canEditSurvey ? onCommitLotsToPortfolio : undefined}
+                    onShapefileExported={onShapefileExported}
+                  />
+                )}
+                {activeOverlay === 'beacons' && (
+                  <SurveyPointsWorkspace
+                    platform={platformState}
+                    parcels={workspaceParcels}
+                    selectedParcelId={selectedParcel?.id ?? ''}
+                    onUpdatePlatform={setPlatformState}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 4. STATUS BAR (36px · Coordinates, active mode, basemap source) */}
       <footer
         data-testid="explorer-status-bar"
-        className="no-print h-[37px] bg-[var(--msb-subtle)] border-t border-[var(--msb-divider)] px-5 flex items-center justify-between gap-4 font-mono text-[12px] text-[var(--msb-secondary)] shrink-0"
+        className="no-print h-[36px] bg-[var(--msb-subtle)] px-3 sm:px-4 flex items-center justify-between gap-4 font-mono text-[12px] text-[var(--msb-secondary)] shrink-0"
       >
-        <div className="flex items-center gap-6 min-w-0 truncate">
+        <div className="flex items-center gap-4 min-w-0 truncate">
           <span className="shrink-0">WGS 84 / EPSG:4326</span>
           <span className="truncate">
             {formatCoordAxis(statusCoord[1], 'N', 'S')}{' '}
             {formatCoordAxis(statusCoord[0], 'E', 'W')}
           </span>
+          {setbackM > 0 && <span className="hidden md:inline shrink-0">Setback {setbackM}m</span>}
+          {followMeActive && <span className="hidden md:inline shrink-0 text-[var(--msb-action)]">GPS Follow On</span>}
         </div>
         <div className="shrink-0 hidden sm:block">
           {selectedParcel?.origin === 'synthetic-fixture' ? 'Synthetic fixture · ' : ''}

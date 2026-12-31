@@ -773,7 +773,7 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
                     onSelectWorkspace(ws.id);
                     onClose();
                   }}
-                  className={`w-full text-left px-2.5 py-2 rounded-[6px] border flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`w-full text-left px-2.5 py-2 border flex items-center justify-between gap-2 cursor-pointer ${
                     active
                       ? 'border-ms-brand bg-ms-brand-subtle text-ms-ink'
                       : 'border-ms-border bg-ms-surface hover:bg-ms-surface-hover text-ms-ink'
@@ -868,11 +868,11 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
               onChange={(e) => onChangeAreaUnit(e.target.value as AreaUnit)}
               className="w-full h-8 px-2 text-[12px] text-ms-ink"
             >
-              <option value="ha">Hectares (ha)</option>
-              <option value="acres">Acres (ac)</option>
-              <option value="m2">Square Metres (m²)</option>
-              <option value="decimals">Decimals (dec)</option>
-              <option value="ft2">Square Feet (ft²)</option>
+              <option value="ha">Hectares</option>
+              <option value="acres">Acres</option>
+              <option value="m2">Square meters (m²)</option>
+              <option value="decimals">Decimals</option>
+              <option value="ft2">Square feet</option>
             </select>
           </label>
           <label className="space-y-1">
@@ -882,10 +882,10 @@ export const WorkspaceContextModal: React.FC<WorkspaceContextModalProps> = ({
               onChange={(e) => onChangeLengthUnit(e.target.value as LengthUnit)}
               className="w-full h-8 px-2 text-[12px] text-ms-ink"
             >
-              <option value="m">Metres (m)</option>
-              <option value="ft">Feet (ft)</option>
-              <option value="yd">Yards (yd)</option>
-              <option value="km">Kilometres (km)</option>
+              <option value="m">Meters</option>
+              <option value="ft">Feet</option>
+              <option value="yd">Yards</option>
+              <option value="km">Kilometers (km)</option>
             </select>
           </label>
         </div>
@@ -980,13 +980,13 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
           {shortcuts.map((s) => (
             <div key={s.keys} className="py-2 flex items-center justify-between gap-3">
               <span className="text-ms-secondary">{s.desc}</span>
-              <kbd className="font-mono text-[11px] bg-ms-surface-secondary px-2 py-0.5 rounded text-ms-ink shrink-0">
+              <kbd className="font-mono text-[11px] bg-ms-surface-secondary px-2 py-0.5 text-ms-ink shrink-0">
                 {s.keys}
               </kbd>
             </div>
           ))}
         </div>
-        <div className="bg-ms-surface-secondary rounded-[6px] p-3 text-[12px] text-ms-secondary space-y-1">
+        <div className="bg-ms-surface-secondary p-3 text-[12px] text-ms-secondary space-y-1">
           <div className="font-semibold text-ms-ink flex items-center gap-1">
             <HelpCircle className="w-3.5 h-3.5 text-ms-link" />
             Offline-First &amp; Cloud Sync Posture

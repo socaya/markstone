@@ -1427,7 +1427,7 @@ export function exportRevisionToKml(revision: ParcelRevision): string {
             `<innerBoundaryIs><LinearRing><coordinates>${ringToCoords(hole)}</coordinates></LinearRing></innerBoundaryIs>`
         )
         .join('\n          ');
-      return `        <Polygon>\n          ${outer}${inners ? `\n          ${inners}` : ''}\n        </Polygon>`;
+      return `        <Polygon>\n ${outer}${inners ? `\n ${inners}` : ''}\n        </Polygon>`;
     })
     .join('\n');
 

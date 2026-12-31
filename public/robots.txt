@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+Allow: /features
+Allow: /solutions
+Allow: /pricing
+Allow: /mobile
+Allow: /enterprise
+Allow: /contact
+Allow: /privacy
+Allow: /terms
+Disallow: /api/
+Disallow: /portal
+Disallow: /operator
+Disallow: /developer
+
+Sitemap: https://markstone.vitalworks.africa/sitemap.xml

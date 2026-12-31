@@ -359,7 +359,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               }
               className={`px-3 py-1 text-[12px] ${
                 effectiveView === 'all'
-                  ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                   : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -378,7 +378,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
             }
             className={`px-3 py-1 text-[12px] ${
               effectiveView === 'assignments'
-                ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
+                ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                 : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
             }`}
           >
@@ -397,7 +397,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               }
               className={`px-3 py-1 text-[12px] ${
                 effectiveView === 'review'
-                  ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                   : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -417,7 +417,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               }
               className={`px-3 py-1 text-[12px] ${
                 effectiveView === 'needs-linking'
-                  ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                   : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -437,7 +437,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               }
               className={`px-3 py-1 text-[12px] ${
                 effectiveView === 'financials'
-                  ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                   : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
               }`}
             >
@@ -457,7 +457,7 @@ export const ProjectDetailWorkspace: React.FC<ProjectDetailWorkspaceProps> = ({
               }
               className={`px-3 py-1 text-[12px] ${
                 effectiveView === 'planning'
-                  ? 'bg-ms-brand text-ms-brand-fg font-semibold font-medium'
+                  ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                   : 'bg-ms-surface-secondary text-ms-secondary hover:text-ms-ink'
               }`}
             >

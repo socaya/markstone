@@ -410,8 +410,8 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
               }
               className={`inline-flex items-center gap-1 px-2 h-7 text-[12px] font-medium cursor-pointer ml-1 ${
                 mapLockedForEdit
-                  ? 'bg-ms-ink text-white'
-                  : 'bg-ms-warning text-white'
+                  ? 'bg-ms-rail-bg text-ms-rail-text border border-ms-rail-border'
+                  : 'bg-ms-brand text-ms-brand-fg border border-ms-brand-edge'
               }`}
             >
               {mapLockedForEdit ? <Lock className="w-3 h-3" /> : <Hand className="w-3 h-3" />}
@@ -558,7 +558,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
           {metrics.overlaps.findings.map((f) => (
             <div key={f.id} className="flex flex-wrap items-center justify-between gap-2 bg-ms-surface px-2.5 py-1.5">
               <span className="text-ms-ink">
-                <strong className="uppercase text-[10px] mr-1.5 text-ms-error">
+                <strong className="uppercase text-[11px] mr-1.5 text-ms-error">
                   {f.classification.replace('_', ' ')}
                 </strong>
                 {f.detail}
@@ -607,7 +607,7 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
 
           <div className="max-h-52 overflow-y-auto border border-ms-border">
             <table className="w-full text-left tabular-nums text-[11px]">
-              <thead className="bg-ms-surface-secondary text-ms-muted uppercase text-[10px]">
+              <thead className="bg-ms-surface-secondary text-ms-muted uppercase text-[11px]">
                 <tr>
                   <th className="py-1.5 px-2 w-7">Sel</th>
                   <th className="py-1.5 px-2">Pt</th>
@@ -668,9 +668,9 @@ export const BoundaryEditorPanel: React.FC<BoundaryEditorPanelProps> = ({
                           onClick={() =>
                             onChangeSession(setVerticesLocked(session, [v.vertexId], !v.locked))
                           }
-                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] cursor-pointer ${
+                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] cursor-pointer ${
                             v.locked
-                              ? 'bg-ms-ink text-white'
+                              ? 'bg-ms-rail-bg text-ms-rail-text border border-ms-rail-border'
                               : 'bg-ms-surface-secondary text-ms-muted hover:text-ms-ink'
                           }`}
                         >

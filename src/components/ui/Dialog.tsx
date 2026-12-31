@@ -125,7 +125,7 @@ export const Dialog: React.FC<DialogProps> = ({
   const panelClass =
     variant === 'drawer-right'
       ? `w-full ${SIZE_CLASS[size]} h-full bg-ms-surface flex flex-col shadow-md focus:outline-none`
-      : `w-full ${SIZE_CLASS[size]} bg-ms-surface border border-ms-border shadow-md overflow-hidden focus:outline-none`;
+      : `w-full ${SIZE_CLASS[size]} max-h-[90dvh] flex flex-col bg-ms-surface shadow-md overflow-hidden focus:outline-none`;
 
   return createPortal(
     <div

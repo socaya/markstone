@@ -892,30 +892,30 @@ export function formatArea(m2: number, unit: AreaUnit): string {
     case 'km2':
       return `${(m2 / M2_PER_KM2).toLocaleString(undefined, { minimumFractionDigits: 6, maximumFractionDigits: 6 })} km²`;
     case 'ft2':
-      return `${(m2 / M2_PER_FT2).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ft²`;
+      return `${(m2 / M2_PER_FT2).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} sq ft`;
     case 'yd2':
-      return `${(m2 / M2_PER_YD2).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} yd²`;
+      return `${(m2 / M2_PER_YD2).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} sq yd`;
     case 'ha':
-      return `${(m2 / M2_PER_HECTARE).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ha`;
+      return `${(m2 / M2_PER_HECTARE).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} hectares`;
     case 'acres':
-      return `${(m2 / M2_PER_ACRE).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ac`;
+      return `${(m2 / M2_PER_ACRE).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} acres`;
     case 'decimals':
-      return `${(m2 / M2_PER_DECIMAL).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} dec`;
+      return `${(m2 / M2_PER_DECIMAL).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} decimals`;
   }
 }
 
 export function formatLength(metres: number, unit: LengthUnit): string {
   switch (unit) {
     case 'm':
-      return `${metres.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
+      return `${metres.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} meters`;
     case 'km':
       return `${(metres / METRES_PER_KM).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} km`;
     case 'ft':
-      return `${(metres / METRES_PER_FOOT).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ft`;
+      return `${(metres / METRES_PER_FOOT).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} feet`;
     case 'yd':
-      return `${(metres / METRES_PER_YARD).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} yd`;
+      return `${(metres / METRES_PER_YARD).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} yards`;
     case 'mi':
-      return `${(metres / METRES_PER_MILE).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} mi`;
+      return `${(metres / METRES_PER_MILE).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} miles`;
   }
 }
 

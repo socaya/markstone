@@ -393,13 +393,13 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                   ? 'Active Diff Overlay Summary'
                   : 'Delta vs Previous Revision'}
               </span>
-              <span className="font-mono text-[10px]">
+              <span className="font-mono text-[11px]">
                 vs {revisionDiff.baseline.savedAt.slice(0, 10)}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2 font-mono tabular-nums text-ms-ink">
               <div>
-                <span className="text-ms-muted block font-sans text-[10px]">Δ Net Area</span>
+                <span className="text-ms-muted block font-sans text-[11px]">Δ Net Area</span>
                 <span className="font-semibold">
                   {revisionDiff.deltaNetM2 >= 0 ? '+' : ''}
                   {revisionDiff.deltaNetM2.toFixed(2)} m² ({revisionDiff.deltaPct >= 0 ? '+' : ''}
@@ -407,14 +407,14 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                 </span>
               </div>
               <div>
-                <span className="text-ms-muted block font-sans text-[10px]">Δ Perimeter</span>
+                <span className="text-ms-muted block font-sans text-[11px]">Δ Perimeter</span>
                 <span className="font-semibold">
                   {revisionDiff.deltaPerimM >= 0 ? '+' : ''}
                   {revisionDiff.deltaPerimM.toFixed(2)} m
                 </span>
               </div>
               <div>
-                <span className="text-ms-muted block font-sans text-[10px]">Δ Corners</span>
+                <span className="text-ms-muted block font-sans text-[11px]">Δ Corners</span>
                 <span className="font-semibold">
                   {revisionDiff.deltaVertices >= 0 ? '+' : ''}
                   {revisionDiff.deltaVertices}
@@ -444,7 +444,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
               aria-label="Side-by-side revision comparison"
             >
               <thead>
-                <tr className="text-ms-muted text-[10px] uppercase tracking-wide">
+                <tr className="text-ms-muted text-[11px] uppercase tracking-wide">
                   <th scope="col" className="text-left font-medium pb-1">
                     Attribute
                   </th>
@@ -543,13 +543,13 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                 onChange={(e) => onAreaUnitChange(e.target.value as AreaUnit)}
                 className="text-[11px] h-7 px-1.5 bg-ms-surface-secondary text-ms-ink"
               >
-                <option value="m2">m²</option>
-                <option value="ha">Hectares (ha)</option>
-                <option value="acres">Acres (ac)</option>
-                <option value="decimals">Decimals (dec)</option>
-                <option value="ft2">Sq Feet (ft²)</option>
-                <option value="yd2">Sq Yards (yd²)</option>
-                <option value="km2">Sq Km (km²)</option>
+                <option value="m2">Square meters (m²)</option>
+                <option value="ha">Hectares</option>
+                <option value="acres">Acres</option>
+                <option value="decimals">Decimals</option>
+                <option value="ft2">Square feet</option>
+                <option value="yd2">Square yards</option>
+                <option value="km2">Square kilometers (km²)</option>
               </select>
               <select
                 aria-label="Length display unit"
@@ -557,11 +557,11 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                 onChange={(e) => onLengthUnitChange(e.target.value as LengthUnit)}
                 className="text-[11px] h-7 px-1.5 bg-ms-surface-secondary text-ms-ink"
               >
-                <option value="m">Metres (m)</option>
-                <option value="ft">Feet (ft)</option>
-                <option value="yd">Yards (yd)</option>
-                <option value="km">Km</option>
-                <option value="mi">Miles (mi)</option>
+                <option value="m">Meters</option>
+                <option value="ft">Feet</option>
+                <option value="yd">Yards</option>
+                <option value="km">Kilometers (km)</option>
+                <option value="mi">Miles</option>
               </select>
             </div>
           </div>
@@ -857,7 +857,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                     </button>
                     {!isCurrent && (
                       <div className="mt-1.5 pt-1 flex items-center justify-between">
-                        <span className="text-[10px] text-ms-muted">
+                        <span className="text-[11px] text-ms-muted">
                           Δ vs active:{' '}
                           <span className="font-mono tabular-nums text-ms-ink">
                             {activeRevision.metrics.netM2 - rev.metrics.netM2 >= 0 ? '+' : ''}
@@ -869,7 +869,7 @@ export const ParcelInspector: React.FC<ParcelInspectorProps> = ({
                           onClick={() =>
                             onToggleCompareRevision(isCompared ? null : rev.revisionId)
                           }
-                          className={`px-2 py-0.5 text-[10px] font-medium ${
+                          className={`px-2 py-0.5 text-[11px] font-medium ${
                             isCompared
                               ? 'bg-ms-brand text-ms-brand-fg font-semibold'
                               : 'bg-ms-surface text-ms-link hover:bg-ms-brand-subtle'
