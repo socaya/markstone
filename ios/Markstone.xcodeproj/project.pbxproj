@@ -249,6 +249,16 @@
 			isa = "PBXBuildFile";
 			fileRef = 00000000000000000000007D;
 		};
+		00000000000000000000007E = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Sources/SurveyCore/PlanningEngine.swift";
+			sourceTree = "<group>";
+		};
+		0000000000000000000000E0 = {
+			isa = "PBXBuildFile";
+			fileRef = 00000000000000000000007E;
+		};
 		000000000000000000000003 = {
 			isa = "PBXFileReference";
 			explicitFileType = "wrapper.application";
@@ -293,6 +303,7 @@
 				00000000000000000000007B,
 				00000000000000000000007C,
 				00000000000000000000007D,
+				00000000000000000000007E,
 				000000000000000000000004,
 			);
 			sourceTree = "<group>";
@@ -313,6 +324,7 @@
 				0000000000000000000000D3,
 				0000000000000000000000D6,
 				0000000000000000000000D7,
+				0000000000000000000000E0,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
